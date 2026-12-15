@@ -10,7 +10,7 @@ const REGIONS = [
   { id: 'yangsan', name: '양산', polity: '삽량', lon: 129.04, lat: 35.36, terrain: 'hill', pop: 2800 },
   { id: 'ulsan', name: '울산', polity: '우시산국', lon: 129.31, lat: 35.55, terrain: 'coast', pop: 3400, iron: true },
   { id: 'busan', name: '부산', polity: '독로국', lon: 129.06, lat: 35.15, terrain: 'coast', pop: 3600 },
-  { id: 'daegu', name: '대구', polity: '달구벌', lon: 128.60, lat: 35.87, terrain: 'plain', pop: 4600 },
+  { id: 'daegu', name: '대구', polity: '달구벌', lon: 128.60, lat: 35.87, terrain: 'plain', pop: 4600, basin: true },
   { id: 'cheongdo', name: '청도', polity: '이서국', lon: 128.73, lat: 35.66, terrain: 'hill', pop: 2600 },
   { id: 'uiseong', name: '의성', polity: '소문국', lon: 128.70, lat: 36.35, terrain: 'hill', pop: 3000 },
   { id: 'andong', name: '안동', polity: '고타야', lon: 128.73, lat: 36.60, terrain: 'hill', pop: 2800 },
@@ -53,7 +53,7 @@ const REGIONS = [
   { id: 'paju', name: '파주', polity: '임진', lon: 126.78, lat: 37.76, terrain: 'river', pop: 2400 },
   { id: 'yangpyeong', name: '양평', polity: '양근', lon: 127.49, lat: 37.49, terrain: 'forest', pop: 2000 },
   // ── 강원 ──
-  { id: 'chuncheon', name: '춘천', polity: '맥국', lon: 127.73, lat: 37.88, terrain: 'hill', pop: 2600 },
+  { id: 'chuncheon', name: '춘천', polity: '맥국', lon: 127.73, lat: 37.88, terrain: 'hill', pop: 2600, basin: true },
   { id: 'gangneung', name: '강릉', polity: '동예', lon: 128.78, lat: 37.72, terrain: 'coast', pop: 3200 },
   { id: 'wonju', name: '원주', polity: '평원', lon: 127.95, lat: 37.34, terrain: 'hill', pop: 2200 },
   { id: 'samcheok', name: '삼척', polity: '실직국', lon: 129.05, lat: 37.40, terrain: 'coast', pop: 2000 },

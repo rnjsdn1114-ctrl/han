@@ -105,7 +105,7 @@ function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { co
 const TECH_BY = {}; TECHS.forEach(t => TECH_BY[t.id] = t);
 function adminCap(f) { return STAGES[f.stage].admin + fx(f, 'adminCap'); }
 function prodMul(f) { return 0.6 + 0.4 * Math.min(1, f.stab / 60); }
-function settlementClass(r) { if (r.wild) return r.colonize ? '개척 중' : '미개척지'; return r.pop >= 9000 ? '대읍' : r.pop >= 5000 ? '국읍' : r.pop >= 2500 ? '읍락' : '촌락'; }
+function settlementClass(r) { if (r.wild) return r.colonize ? '개척 중' : '정착 취락 없음'; return r.pop >= 9000 ? '대읍' : r.pop >= 5000 ? '국읍' : r.pop >= 2500 ? '읍락' : '촌락'; }
 function sphereOf(r) {
   if (r.owner || r.subOf || r.wild) return null;
   let best = null, bv = 29.999;
@@ -141,14 +141,17 @@ function distFrom(fid, maxD = 3) {
   }
   return d;
 }
-function popCap(r) { return TERRAIN[r.terrain].cap * (1 + 0.35 * bl(r, 'settlement')) + 400 * bl(r, 'farm'); }
+function natureOf(r) { return NATURE.region[r.id]; }
+// 자연 조건이 주는 정착 잠재력: 수계(물·교통), 분지(보호된 농경지)
+function natureCapMul(r) { const n = natureOf(r); return (n.watershed ? 1.1 : 1) * (n.basin ? 1.12 : 1) * CLIMATES[n.climate].growth; }
+function popCap(r) { return TERRAIN[r.terrain].cap * natureCapMul(r) * (1 + 0.35 * bl(r, 'settlement')) + 400 * bl(r, 'farm'); }
 function regionProd(r, f) {
   const T = TERRAIN[r.terrain], w = r.pop / 100;
   const F = k => (f ? fx(f, k) : 0);
   const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * T.food * irr * foodM + (T.fish ? w * T.fish : 0)) * m;
+  const food = (w * r.agri * T.food * CLIMATES[natureOf(r).climate].food * irr * foodM + (T.fish ? w * T.fish : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) : 1;
   const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
@@ -180,7 +183,7 @@ function armyStrength(a) { const f = G.factions[a.fid]; return unitPower(a.units
 function armyPower(f) { return armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0) + owned(f.id).reduce((s, r) => s + r.garrison * 0.5, 0); }
 function moveCost(from, to) {
   const r = G.regions[to];
-  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] ? 0.5 : 0);
+  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] ? 0.5 : 0) + (NATURE.passEdge[from + '|' + to] ? 1 : 0);
 }
 // 이동 가능한 지역: 미개척지, 자기·동맹·전쟁 상대 지역. 중립 세력의 땅과 독립 취락은 목적지로만.
 function passable(fid, rid, dest) {
@@ -312,11 +315,13 @@ function battle(rid, atk, def, opts = {}) {
   // 보정
   const aMods = [{ l: `지형(${T.name}) 진입 공격`, v: T.atk }];
   if (crossing) aMods.push({ l: `도하 공격 (${crossing})`, v: RIVER_CROSS });
+  if (opts.from && NATURE.passEdge[opts.from + '|' + rid]) aMods.push({ l: '고개 넘어 공격 (산줄기)', v: PASS_ATK });
   const aSup = wAvg(atk, 'supply'); aMods.push({ l: `보급 ${Math.round(aSup)}`, v: supplyFactor(aSup) });
   const aGen = atk.map(a => a.general).filter(Boolean).sort((x, y) => y.skill - x.skill)[0];
   if (aGen) aMods.push({ l: `지휘관 ${aGen.name} (지휘 ${aGen.skill})`, v: 1 + 0.06 * aGen.skill });
   const aTech = 1 + fx(aF, 'atk'); if (aTech > 1) aMods.push({ l: '기술 (무기·철기)', v: aTech });
   const dMods = [{ l: `지형(${T.name}) 방어`, v: T.def }];
+  if (natureOf(r).basin) dMods.push({ l: '분지 (산으로 둘러싸임)', v: 1.1 });
   const walls = withG ? bl(r, 'walls') : 0;
   if (walls) dMods.push({ l: `방어 시설 ${walls}단계`, v: 1 + 0.2 * walls * (BUILDINGS.walls.eff[r.terrain] || 1) * (1 + fx(dF, 'wallMul')) });
   const dSupN = def.reduce((s, a) => s + armySize(a), 0) + g0;
@@ -463,7 +468,7 @@ function calcFaction(f) {
   for (const r of subs) { const p = regionProd(r, null); t.tribIn += p.wealth * 0.25; t.food += p.food * 0.12; t.inf += 0.6; t.labor += p.labor * 0.2; }
   for (const r of regionList()) {
     const ti = r.ties[f.id]; if (!ti || r.owner) continue;
-    if (ti.trade) t.trade += (1.2 + r.pop / 4000) * (1 + fx(f, 'trade'));
+    if (ti.trade) t.trade += (1.2 + r.pop / 4000) * (1 + fx(f, 'trade')) * (f.capital && natureOf(r).watershed && natureOf(r).watershed === natureOf(G.regions[f.capital]).watershed ? 1.25 : 1);
     if (ti.tribute) { const p = regionProd(r, null); t.tribIn += p.wealth * 0.15; t.food += p.food * 0.08; }
     if (ti.protect) t.inf += 0.3;
   }
@@ -898,7 +903,7 @@ function phasePopulation(fs) {
     const ratio = clamp(t.netFood / Math.max(1, t.cons), -1, 1);
     for (const r of owned(f.id)) {
       const cap = popCap(r);
-      let g = famine ? -0.04 / (1 + 0.5 * bl(r, 'granary')) : (0.006 + 0.03 * Math.max(0, ratio)) * TERRAIN[r.terrain].growth * (1 + fx(f, 'growth'));
+      let g = famine ? -0.04 / (1 + 0.5 * bl(r, 'granary')) : (0.006 + 0.03 * Math.max(0, ratio)) * TERRAIN[r.terrain].growth * CLIMATES[natureOf(r).climate].growth * (1 + fx(f, 'growth'));
       if (r.pop > cap) g = Math.min(g, -0.01); else if (g > 0) g *= 1 - r.pop / cap * 0.6;
       r.pop = Math.max(200, r.pop * (1 + g));
     }
@@ -909,6 +914,25 @@ function phasePopulation(fs) {
     const cap = popCap(r) * 0.75;
     r.pop = Math.max(300, r.pop * (1 + (r.pop < cap ? 0.012 * TERRAIN[r.terrain].growth * (1 - r.pop / cap * 0.5) : -0.005)));
     r.culture = Math.min(6, r.culture + 0.008);
+  }
+  settleDrift();
+}
+// 인구가 수용력에 가까운 취락에서 일부가 이주해, 인접한 정착 가능지에 새 독립 취락을 만든다.
+// 새 취락은 영토가 아니라 모(母)취락 세력의 영향권으로 시작한다.
+function settleDrift() {
+  for (const r of shuffle(regionList())) {
+    if (r.wild || r.pop < 1500) continue;
+    const full = r.pop / (popCap(r) * (r.owner ? 1 : 0.75));
+    if (full < 0.88 || Math.random() > 0.035) continue;
+    const opts = GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.wild && !x.colonize && x.terrain !== 'mountain' && !armiesAt(x.id).length);
+    if (!opts.length) continue;
+    const t = opts.sort((a, b) => popCap(b) - popCap(a))[0], mig = Math.min(500, r.pop * 0.12);
+    r.pop -= mig; t.wild = false; t.pop = mig; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04;
+    t.polity = t.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 마을';
+    const fid = ctlOf(r);
+    if (fid) { t.infl[fid] = 45; t.op[fid] = 30; }
+    if (fid === G.player || (r.infl[G.player] || 0) > 20) log(`🌾 ${r.name}에서 이주한 사람들이 ${t.name}에 새 마을을 일궜다.${fid === G.player ? ' (우리 영향권의 독립 취락)' : ''}`, 'info');
+    return;
   }
 }
 function phaseGrowth(f) {
@@ -952,6 +976,8 @@ function phasePolitics(fs) {
       let g = (d === 1 ? 3 + f.stage * 0.4 : d === 2 ? 1 : 0) + (ti.trade ? 3 : 0) + (ti.marriage ? 4 : 0) + (ti.tribute ? 2 : 0) + (ti.protect ? 3 : 0) + (r.subOf === f.id ? 4 : 0);
       if (d !== undefined) g += Math.max(0, cul[f.id] - r.culture) * 1.5;
       if (nearArmy[f.id].has(r.id)) g += 2;
+      // 같은 수계를 따라 교류가 쉽다
+      const ws = natureOf(r).watershed; if (ws && d === 1 && GEO.adj[r.id].some(n => ctlOf(G.regions[n]) === f.id && natureOf(G.regions[n]).watershed === ws)) g += 1.5;
       g *= 1 + fx(f, 'infl');
       if (f.stab < 35) g -= 2;
       const cur = r.infl[f.id] || 0;

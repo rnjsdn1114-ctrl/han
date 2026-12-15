@@ -358,7 +358,7 @@ const UI = {
     return `<h4>지도 보기</h4><div class="legend">
       <div><i class="lg-direct"></i>직접 지배 (세력 색)</div><div><i class="lg-subject"></i>복속 취락 (빗금)</div>
       <div><i class="lg-sphere"></i>영향권 (옅은 색)</div><div><i class="lg-indep"></i>독립 취락 (자연색 + 마을)</div>
-      <div><i class="lg-wild"></i>미개척지 (마을 없음)</div><div><i class="lg-army"></i>군대 (깃발)</div>
+      <div><i class="lg-wild"></i>미개척지 (정착 취락 없음)</div><div><i class="lg-army"></i>군대 (깃발)</div>
       <div><i class="lg-river"></i>강 — 건너서 공격하면 불리</div><div><i class="lg-mt"></i>산악·삼림 — 수비 유리</div></div>`;
   },
   checklist(list) { return `<ul class="check">${list.map(c => `<li class="${c.ok ? 'ok' : ''}">${c.ok ? '✔' : '○'} ${c.t} <span>${c.v}</span></li>`).join('')}</ul>`; },
@@ -496,6 +496,7 @@ const UI = {
     const play = this.mode === 'play', st = statusOf(r), f = st.fid ? G.factions[st.fid] : null, T = TERRAIN[r.terrain];
     const p = regionProd(r, r.owner ? G.factions[r.owner] : null);
     const stat = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+    const N = NATURE.region[r.id], passes = GEO.adj[r.id].filter(n => NATURE.passEdge[r.id + '|' + n]).map(n => G.regions[n].name);
     const rivers = GEO.adj[r.id].filter(n => GEO.riverEdge[r.id + '|' + n]).map(n => `${GEO.riverEdge[r.id + '|' + n]}(${G.regions[n].name})`);
     const inflRows = Object.entries(r.infl).filter(([k, v]) => G.factions[k] && G.factions[k].alive && v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const here = armiesAt(r.id);
@@ -503,7 +504,9 @@ const UI = {
       <div class="status s-${st.k}">${f ? flagHTML(f, 20) : ''} <b>${statusText(st)}</b>${f && st.k === 'direct' && f.capital === r.id ? ' · 중심 취락' : ''}${r.colonize ? ` · ${G.factions[r.colonize.fid].name} 개척 중(${r.colonize.left}년)` : ''}</div>
       <div class="terrain"><b>${T.name}</b>${r.iron ? ' · <b class="iron">철산지</b>' : ''} — ${T.desc}
         <div class="chips"><span>이동 ${T.move}</span><span class="${T.atk < 1 ? 'neg' : ''}">공격 ×${T.atk}</span><span class="${T.def > 1 ? 'pos' : 'neg'}">방어 ×${T.def}</span><span>보급 -${T.supply}</span><span>식량 ×${T.food}</span>${T.cav !== 1 ? `<span class="${T.cav > 1 ? 'pos' : 'neg'}">기병 ×${T.cav}</span>` : ''}</div>
-        ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}</div>`;
+        ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}
+        ${passes.length ? `<div class="small rv">⛰ 고개 (이동 +1, 넘어 공격 ×${PASS_ATK}): ${passes.join(', ')}</div>` : ''}
+        <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div></div>`;
     if (!r.wild) html += `<div class="stats">
         ${stat('인구', `${fmt(r.pop)} / ${fmt(popCap(r))}`)}
         ${stat('식량 생산', `${fmt(p.food, 1)} (소비 ${fmt(p.cons, 1)})`)}
@@ -516,7 +519,7 @@ const UI = {
         ${r.owner ? stat('통합도', `<span class="${r.integ < 50 ? 'neg' : ''}">${fmt(r.integ)}%</span>${r.occ > 0 ? ` <small class="neg">점령 ${r.occ}년</small>` : ''}`) : ''}
         ${play && r.owner !== G.player ? stat('우리에 대한 호감', `<span class="${(r.op[G.player] || 0) < 0 ? 'neg' : 'pos'}">${fmt(r.op[G.player] || 0)}</span>`) : ''}
       </div>`;
-    else html += `<p class="small muted">취락이 없는 ${T.name} 지대. 군대는 지나갈 수 있지만 보급이 소모됩니다.${play ? ' 인접한 직할지가 있으면 개척할 수 있습니다.' : ''}</p>`;
+    else html += `<p class="small muted">정착 취락이 없는 ${T.name} 지대. 사람이 없는 땅은 아니며, 주변 공동체가 채집·수렵·목축 등으로 계절마다 이용합니다. 인구가 찬 이웃 취락에서 이주민이 들어와 새 마을이 생길 수 있습니다. 군대는 지나갈 수 있지만 보급이 소모됩니다.${play ? ' 인접한 직할지가 있으면 개척할 수 있습니다.' : ''}</p>`;
     if (!r.wild && !r.owner && inflRows.length) html += `<h4>영향력</h4>${inflRows.map(([k, v]) => `<div class="infl"><span>${esc(G.factions[k].name)}</span><div class="bar"><i style="width:${v}%;background:${G.factions[k].color}"></i></div><b>${fmt(v)}</b></div>`).join('')}`;
     // 통합 행동
     if (play && (r.wild || !r.owner) && G.factions[G.player].alive) {

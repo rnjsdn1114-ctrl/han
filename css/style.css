@@ -238,3 +238,6 @@ table.stab td:last-child { text-align: right; width: 40px; }
 .lg-direct { background: #d9a531; } .lg-subject { background: repeating-linear-gradient(45deg, #d9a53199 0 3px, #5a4a2a 3px 5px); } .lg-sphere { background: #a6a86a; box-shadow: inset 0 0 0 20px rgba(217,165,49,.3); }
 .lg-indep { background: #a6a86a; border: 2px solid #e2d6b4; } .lg-wild { background: #4e6a45; } .lg-army { background: #b8322a; border: 1px solid #fff; }
 .lg-river { background: none; border-top: 2px solid #4f9fc4; height: 2px !important; } .lg-mt { background: #7b7058; }
+/* 자연환경 레이어 */
+.passes .pass { fill: none; stroke: #f1e3b8; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.chips.nat span { background: rgba(120,160,120,.12); }

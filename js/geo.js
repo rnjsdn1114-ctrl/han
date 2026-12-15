@@ -205,6 +205,45 @@ const GEO = (() => {
   return { mainland, jeju, center, cell, poly, adj: adjArr, edges, area, riverEdge, onLand };
 })();
 
+// ---------- 자연환경 레이어 ----------
+// 소유권과 무관한 지리 정보. 게임 상태(G)와 분리되어 지도 데이터에서만 계산된다.
+const WATERSHED_OF = { '낙동강': '낙동강', '남강': '낙동강', '금호강': '낙동강', '한강': '한강', '북한강': '한강', '임진강': '한강', '예성강': '예성강', '금강': '금강', '만경강': '만경강', '영산강': '영산강', '섬진강': '섬진강', '대동강': '대동강', '청천강': '청천강', '성천강': '성천강', '압록강': '압록강', '두만강': '두만강' };
+const CLIMATES = {
+  warm: { name: '남부 온난', food: 1.06, growth: 1.04 },
+  temperate: { name: '중부 온대', food: 1.0, growth: 1.0 },
+  cool: { name: '북부 냉량', food: 0.9, growth: 0.95 },
+  cold: { name: '북부 고원 한랭', food: 0.78, growth: 0.88 },
+};
+const NATURE = (() => {
+  const distSeg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const near = Math.hypot(...[0, 1].map(i => proj(127, 36)[i] - proj(127.18, 36)[i])); // 약 0.18도
+  const rivers = RIVERS_LL.map(r => ({ name: r.name, pts: r.pts.map(p => proj(p[0], p[1])) }));
+  const ridges = [RIDGE_LL, ...RANGES_LL].map(r => r.map(p => proj(p[0], p[1])));
+  const out = {}, passEdge = {};
+  const rough = t => ['mountain', 'forest', 'hill'].includes(t);
+  for (const d of REGIONS) {
+    const c = GEO.center[d.id];
+    // 수계: 강 경계로 맞닿거나 강줄기 가까이에 있으면 그 수계에 속한다
+    let ws = null, best = near;
+    for (const rv of rivers) for (let k = 0; k < rv.pts.length - 1; k++) { const dd = distSeg(c, rv.pts[k], rv.pts[k + 1]); if (dd < best) { best = dd; ws = WATERSHED_OF[rv.name]; } }
+    if (!ws) for (const n of GEO.adj[d.id]) { const rn = GEO.riverEdge[d.id + '|' + n]; if (rn) { ws = WATERSHED_OF[rn]; break; } }
+    // 분지: 평지성 지형이면서 주변 대부분이 산지·구릉·숲
+    const nbT = GEO.adj[d.id].map(n => REGIONS.find(x => x.id === n).terrain);
+    const basin = d.basin !== undefined ? d.basin : !rough(d.terrain) && d.terrain !== 'coast' && nbT.length >= 3 && nbT.filter(rough).length / nbT.length >= 0.6;
+    const climate = d.lat > 40.3 ? 'cold' : d.lat > 38.6 ? 'cool' : d.lat < 35.9 ? 'warm' : 'temperate';
+    const elev = { plain: 1, river: 0, coast: 0, marsh: 0, hill: 2, forest: 2, mountain: 3 }[d.terrain] + (d.lat > 40.3 ? 1 : 0);
+    out[d.id] = { watershed: ws, basin, climate, elev };
+  }
+  // 고개: 산줄기를 넘는 인접 관계
+  for (const d of REGIONS) for (const nb of GEO.adj[d.id]) {
+    if (d.id > nb) continue;
+    const a = GEO.center[d.id], b = GEO.center[nb];
+    if (ridges.some(r => r.some((p, k) => k < r.length - 1 && segIntersect(a, b, p, r[k + 1])))) passEdge[d.id + '|' + nb] = passEdge[nb + '|' + d.id] = true;
+  }
+  return { region: out, passEdge };
+})();
+const PASS_ATK = 0.85;
+
 // ---------- SVG ----------
 const SVGNS = 'http://www.w3.org/2000/svg';
 function svgEl(tag, attrs, parent) {
@@ -255,7 +294,8 @@ const MapView = {
     lbl('왜', 131.0, 33.5, 'geo-label'); lbl('우산국', 130.87, 37.38, 'geo-label tiny');
 
     const land = svgEl('g', { 'clip-path': 'url(#landClip)' }, svg);
-    const base = svgEl('g', {}, land), dec = svgEl('g', { class: 'nohit decor' }, land), over = svgEl('g', { class: 'nohit' }, land);
+    // 자연환경(산·숲·습지 문양)은 소유권 색 위에 그려 항상 보이게 한다
+    const base = svgEl('g', {}, land), over = svgEl('g', { class: 'nohit' }, land), dec = svgEl('g', { class: 'nohit decor' }, land);
     for (const d of REGIONS) {
       const dpath = toPath(GEO.poly[d.id]);
       const el = svgEl('path', { d: dpath, class: 'region' }, base);
@@ -281,6 +321,9 @@ const MapView = {
     svgEl('path', { d: toLine(RIDGE_LL.map(p => proj(p[0], p[1]))), class: 'ridge' }, mt);
     RANGES_LL.forEach(r => svgEl('path', { d: toLine(r.map(p => proj(p[0], p[1]))), class: 'ridge thin' }, mt));
     PEAKS.forEach(([n, lon, lat]) => { const [x, y] = proj(lon, lat); svgEl('path', { d: `M${x - 4},${y + 3}L${x},${y - 4}L${x + 4},${y + 3}Z`, class: 'peak' }, mt); });
+    // 고개(산줄기를 넘는 경계) 표시
+    const ps = svgEl('g', { class: 'nohit passes' }, svg);
+    for (const e of GEO.edges) if (NATURE.passEdge[e.a + '|' + e.b]) { const m = e.pts[Math.floor(e.pts.length / 2)]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }
     this.pathLayer = svgEl('g', { class: 'nohit' }, svg);
     const lab = svgEl('g', { class: 'labels' }, svg);
     for (const d of REGIONS) {
