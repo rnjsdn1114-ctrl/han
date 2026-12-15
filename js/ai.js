@@ -84,6 +84,11 @@ const AI = {
   },
   army(f) {
     const wars = warsOf(f.id).length;
+    // 지휘관 없는 큰 군대에 지휘관 임명, 충성이 낮으면 하사품
+    for (const a of armiesOf(f.id).sort((x, y) => armySize(y) - armySize(x))) {
+      if (!cmdOf(a) && armySize(a) >= 150 && (idleChars(f.id).length || f.stock.wealth > 40)) appointGeneral(f.id, a.id);
+      const c = cmdOf(a); if (c && c.loyalty < 35 && f.stock.wealth > 40) rewardCmd(f.id, a.id);
+    }
     const rate = { military: 0.06, econ: 0.035, diplo: 0.04 }[f.personality] * (wars ? 1.6 : 1);
     const target = totalPop(f) * rate;
     if (f.troops >= target || f.stock.food < 25 || f.last.netWealth < 0) return;
@@ -247,7 +252,7 @@ const EVENT_DEFS = [
     opts: [{ l: '상단을 지원한다', d: '재화 -12, 지역 상업 +0.4', fx: (f, r) => { f.stock.wealth -= 12; r.commerce += 0.4; } },
       { l: '거절한다', d: '변화 없음', fx: () => {} }] },
   { id: 'leader', title: '인재의 등장', w: () => 0.6, text: r => `${r.name}에서 용맹과 지혜를 겸비한 인물이 이름을 떨치고 있다.`,
-    opts: [{ l: '장수로 중용한다', d: '지휘관(지휘 3~4) 등장, 보병 150명 합류', fx: (f, r) => { const g = newGeneral(3, 4); const a = armiesAt(r.id, f.id)[0]; if (a) { a.general = g; a.units.inf += 150; } else createArmy(f.id, r.id, { inf: 150 }, g); log(`지휘관 ${g.name}(지휘 ${g.skill})이(가) 군을 이끈다.`, 'good'); } },
+    opts: [{ l: '장수로 중용한다', d: '뛰어난 지휘관 등장, 보병 150명 합류', fx: (f, r) => { const g = newChar(f.id, 3); const a = armiesAt(r.id, f.id)[0]; if (a) { assignCmd(a, g); a.units.inf += 150; } else createArmy(f.id, r.id, { inf: 150 }, g); log(`지휘관 ${cmdText(g)}이(가) 군을 이끈다.`, 'good'); } },
       { l: '유력자로 대우한다', d: '유력자 충성도 +10, 영향력 +10', fx: f => { f.elite += 10; f.influence += 10; } }] },
   { id: 'elites', title: '유력자 간의 다툼', w: f => owned(f.id).length > 1 ? 0.6 : 0.2, text: r => `${r.name}의 유력 가문들이 땅과 물길을 두고 다툰다.`,
     opts: [{ l: '중재한다', d: '재화 -10, 충성도 +6', fx: f => { f.stock.wealth -= 10; f.elite += 6; } },

@@ -100,6 +100,7 @@ const UI = {
   merge(id) { this.act(mergeArmies(id)); },
   disband(id) { this.confirm(`${G.armies[id].name}을(를) 해산하시겠습니까?`, () => { this.selArmy = null; this.act(disband(id)); }); },
   general(id) { this.act(appointGeneral(G.player, id)); },
+  reward(id) { this.act(rewardCmd(G.player, id)); },
   integ(act) {
     const r = G.regions[this.sel];
     if (act === 'annex') return this.confirm(`${r.name}을(를) 직접 지배로 편입하시겠습니까? 직접 지배 한도(${adminCap(G.factions[G.player])})를 넘으면 안정도가 떨어집니다.`, () => this.act(integrate(G.player, this.sel, act)));
@@ -158,7 +159,8 @@ const UI = {
       return `<div class="bside ${isAtt ? 'att' : 'def'}"><h4>${isAtt ? '공격군' : '방어군'} · ${esc(s.name)}</h4>
         <div class="kv"><span>병력</span><b>${fmt(start)}명</b></div>
         <div class="small muted">${unitsText(s.start)}${g ? ` · 수비대 ${fmt(g)}` : ''}</div>
-        ${s.general ? `<div class="kv"><span>지휘관</span><b>${esc(s.general)}</b></div>` : ''}
+        <div class="kv"><span>지휘관</span><b>${s.cmd ? `${esc(s.cmd.name)} <small>무${s.cmd.mu}·전${s.cmd.tac}·기${s.cmd.mob} · ${s.cmd.pers}</small>` : (isAtt || s.armies.length ? '<span class="neg">없음 (×0.85)</span>' : '수비대')}</b></div>
+        <div class="kv"><span>전술</span><b class="${rep.tacWin === (isAtt ? 'att' : 'def') ? 'pos' : ''}">${esc(s.tactic || '-')}${rep.tacWin === (isAtt ? 'att' : 'def') ? ' ✔ 상성 우세 ×1.2' : ''}</b></div>
         <div class="mods">${s.mods.map(m => `<div><span>${esc(m.l)}</span><b class="${m.v >= 1 ? 'pos' : 'neg'}">×${m.v.toFixed(2)}</b></div>`).join('')}</div>
         <div class="kv"><span>사기</span><b>${s.morale[0]} → ${s.morale[1]}</b></div>
         <div class="kv"><span>생존</span><b>${fmt(end)}명</b></div></div>`;
@@ -169,13 +171,13 @@ const UI = {
     const more = chained && G.reportQueue.length ? `<button class="btn ghost" onclick="G.reportQueue=[];UI.close();UI.queue()">나머지 ${G.reportQueue.length}건 건너뛰기</button>` : '';
     this.modal(`<div class="ev battle"><div class="ev-tag">${yearStr(rep.year)} · 전투 보고</div>
       <h2>⚔ ${esc(rep.region)} 전투</h2>
-      <p class="small">지형: <b>${T.name}</b> (공격 ×${T.atk} · 방어 ×${T.def})${rep.crossing ? ` · <b class="neg">도하 공격: ${esc(rep.crossing)}</b>` : ''}</p>
+      <p class="small">${rep.season ? `${esc(rep.season)}${rep.seasons ? ` · ${rep.seasons}계절에 걸친 전투` : ''} · ` : ''}지형: <b>${T.name}</b> (공격 ×${T.atk} · 방어 ×${T.def})${rep.edge ? ' · <b>경계 조우전</b> (마주 오다 맞닥뜨림)' : ''}${rep.crossing ? ` · <b class="neg">도하 공격: ${esc(rep.crossing)}</b>` : ''}${rep.pass ? ' · <b class="neg">고개 넘어 공격</b>' : ''}${rep.surprise ? ` · <b class="warn-text">${rep.surprise === 'att' ? '공격군' : '방어군'} 기습</b>` : ''}</p>
       <div class="bgrid">${side(rep.att, true)}${side(rep.def, false)}</div>
       <h4>전투 경과</h4>
-      <table class="eco rounds"><tr><th>합</th><th>공격 전투력</th><th>방어 전투력</th><th>공격측 손실</th><th>방어측 손실</th><th>사기</th></tr>
-        ${rep.rounds.map((x, i) => `<tr><td>${i + 1}</td><td>${fmt(x.A)}</td><td>${fmt(x.D)}</td><td class="neg">${Math.round(x.lossA * 100)}%</td><td class="neg">${Math.round(x.lossD * 100)}%</td><td>${x.aM} / ${x.dM}</td></tr>`).join('')}</table>
-      <div class="bres"><div><span>공격측 사상자</span><b>${fmt(rep.lossA)}</b></div><div><span>방어측 사상자</span><b>${fmt(rep.lossD)}</b></div><div><span>${rep.routed ? '패주' : '후퇴 중 이탈'}</span><b>${fmt(rep.scattered)}</b></div></div>
-      <div class="bfinal ${mine ? (good ? 'good' : 'bad') : ''}">${rep.attWin ? '공격측 승리' : '방어측 승리'} — ${esc(won.name)}${rep.routed ? ` (${rep.routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}${rep.occupied ? ` · <b>${esc(rep.region)} 점령</b>` : rep.attWin ? '' : ' · 공격군은 출발지로 후퇴'}${rep.burned ? ` · 🔥 ${esc(rep.burned)} 소실` : ''}</div>
+      <table class="eco rounds"><tr><th>단계</th><th>공격 전투력</th><th>방어 전투력</th><th>공격측 손실</th><th>방어측 손실</th><th>사기</th></tr>
+        ${(rep.phases || rep.rounds.map((x, i) => Object.assign({ l: (i + 1) + '합' }, x))).map(x => x.A === undefined ? `<tr class="pnote"><td>${esc(x.l)}</td><td colspan="5">${esc(x.note || '')}</td></tr>` : `<tr><td>${esc(x.l)}</td><td>${fmt(x.A)}</td><td>${fmt(x.D)}</td><td class="neg">${Math.round(x.lossA * 100)}%</td><td class="neg">${Math.round(x.lossD * 100)}%</td><td>${x.aM} / ${x.dM}</td></tr>`).join('')}</table>
+      <div class="bres"><div><span>공격측 사상자</span><b>${fmt(rep.lossA)}</b></div><div><span>방어측 사상자</span><b>${fmt(rep.lossD)}</b></div><div><span>${rep.routed ? '패주' : '후퇴 중 이탈'}</span><b>${fmt(rep.scattered)}</b></div>${rep.pursuit !== undefined ? `<div><span>추격 손실 · 포로</span><b>${fmt(rep.pursuit)} · ${fmt(rep.captured)}</b></div>` : ''}</div>
+      <div class="bfinal ${mine ? (good ? 'good' : 'bad') : ''}">${rep.attWin ? '공격측 승리' : '방어측 승리'} — ${esc(won.name)}${rep.routed ? ` (${rep.routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}${rep.occupied ? ` · <b>${esc(rep.region)} 점령</b>` : rep.attWin ? '' : ' · 공격군은 출발지로 후퇴'}${rep.burned ? ` · 🔥 ${esc(rep.burned)} 소실` : ''}${rep.broken ? ` · 💀 ${esc(rep.broken.join(', '))} 와해` : ''}${rep.cmdKilled ? ` · ⚱ 지휘관 ${esc(rep.cmdKilled)} 전사` : ''}</div>
       <div class="row"><button class="btn" onclick="UI.close();UI.queue()">확인</button>${more}</div></div>`);
   },
   showBattle(id) { const rep = G.battles.find(b => b.id === id); if (rep) this.battleReport(rep, false); },
@@ -453,14 +455,15 @@ const UI = {
     const f = G.factions[a.fid], r = G.regions[a.loc];
     const sel = a.id === this.selArmy;
     return `<div class="acard ${sel ? 'on' : ''}" onclick="UI.selectArmy('${a.id}')">
-      <div class="ahead"><b>${esc(a.name)}</b><span>${r.name}${a.dest ? ` → <b>${G.regions[a.dest].name}</b> (${turnsFor(a, a.path)}년)` : ''}</span></div>
+      <div class="ahead"><b>${esc(a.name)}</b><span>${r.name}${a.dest ? ` → <b>${G.regions[a.dest].name}</b> (${etaText(a, a.path)})` : ''}</span></div>
       <div class="small">${unitsText(a.units)} <b>(${fmt(armySize(a))})</b></div>
       <div class="ameters"><span>사기 ${Math.round(a.morale)}</span>${bar(a.morale, 100, a.morale < 30 ? 'low' : '')}<span>보급 ${Math.round(a.supply)}</span>${bar(a.supply, 100, a.supply < 30 ? 'low' : 'sup')}</div>
-      <div class="small muted">지휘관: ${a.general ? `${esc(a.general.name)} (지휘 ${a.general.skill})` : '없음'} · 이동력 ${maxMp(a)}</div>
+      ${(() => { const c = cmdOf(a); return c ? `<div class="small cmdline">🎖 <b>${esc(c.name)}</b> 무용 ${c.mu} · 전술 ${c.tac} · 기동 ${c.mob} · ${CPERS[c.pers].name} · <span class="${c.loyalty < 40 ? 'neg' : ''}">충성 ${Math.round(c.loyalty)}</span> <small class="muted">(${c.age}세, ${c.wins}승 ${c.losses}패)</small></div>` : '<div class="small neg">지휘관 없음 — 전투력 ×0.85, 전술 무작위</div>'; })()}
+      <div class="small muted">이동력 ${maxMp(a)}/년 · 숙련 ${Math.round(a.exp || 0)} · 피로 ${Math.round(a.fatigue || 0)}${a.fight ? ' · <b class="warn-text">⚔ 전투 중 (이동 불가)</b>' : ''}${a.zoc && a.path.length ? ` · <span class="warn-text">적 통제 지역(${esc(a.zoc)} 인접)에서 정지</span>` : ''}</div>
       ${full && sel ? `<div class="row" onclick="event.stopPropagation()">
         ${a.dest ? `<button class="btn xs" onclick="UI.stopArmy('${a.id}')">정지</button>` : ''}
         <button class="btn xs" onclick="UI.split('${a.id}')">분할</button><button class="btn xs" onclick="UI.merge('${a.id}')">합치기</button>
-        ${a.general ? '' : `<button class="btn xs" onclick="UI.general('${a.id}')">지휘관 임명</button>`}
+        ${cmdOf(a) ? `<button class="btn xs" onclick="UI.reward('${a.id}')" title="재화 20: 충성 +15">하사품</button>` : `<button class="btn xs" onclick="UI.general('${a.id}')">지휘관 임명</button>`}
         <button class="btn xs danger" onclick="UI.disband('${a.id}')">해산</button></div>` : ''}</div>`;
   },
   tab_military(f) {
@@ -492,9 +495,9 @@ const UI = {
     let card = '<p class="muted">대상 세력을 선택하세요.</p>';
     if (t) {
       const r = rel(f.id, t.id), ratio = powerRatio(f.id, t.id);
-      const status = [r.war ? '<span class="tag war">전쟁</span>' : '', r.trade ? '<span class="tag">교역</span>' : '', r.alliance ? '<span class="tag">동맹</span>' : '', r.marriage ? '<span class="tag">혼인</span>' : '',
+      const status = [r.war ? '<span class="tag war">전쟁</span>' : '', r.trade ? '<span class="tag">교역</span>' : '', r.access ? '<span class="tag">통행</span>' : '', r.alliance ? '<span class="tag">동맹</span>' : '', r.marriage ? '<span class="tag">혼인</span>' : '',
         r.tribute === t.id ? '<span class="tag gold">조공국</span>' : '', r.tribute === f.id ? '<span class="tag">우리가 조공</span>' : '', r.vassal === t.id ? '<span class="tag gold">속국</span>' : '', r.vassal === f.id ? '<span class="tag war">우리가 속국</span>' : '', r.truce > G.year ? `<span class="tag">휴전~${yearStr(r.truce)}</span>` : ''].join('');
-      const acts = ['envoy', 'trade', 'alliance', 'marriage', 'demandTribute', 'offerTribute', 'vassalize', 'annex', 'war', 'peace', 'surrender'];
+      const acts = ['envoy', 'trade', 'access', 'alliance', 'marriage', 'demandTribute', 'offerTribute', 'vassalize', 'annex', 'war', 'peace', 'surrender'];
       card = `<div class="dcard"><div class="dhead">${flagHTML(t, 30)}<div><b>${esc(t.name)}</b><small>${PERS[t.personality]} · ${STAGES[t.stage].name}</small></div></div>
         <div class="kv"><span>호감도</span><b class="${r.op < 0 ? 'neg' : 'pos'}">${fmt(r.op)}</b></div>
         <div class="kv"><span>직할 · 복속 · 인구</span><b>${t.regionsN} · ${t.subsN} · ${fmt(totalPop(t))}</b></div>

@@ -135,12 +135,12 @@ const RECOMMENDED = [
 
 // 지형: 이동 비용, 공격(진입) 보정, 방어 보정, 보급 소모, 기병 효율, 생산 배율, 성장, 인구 한도, 색
 const TERRAIN = {
-  plain: { name: '평야', move: 1, atk: 1.0, def: 0.9, supply: 10, cav: 1.3, food: 1.2, wood: 0.7, stone: 0.5, growth: 1.15, cap: 6500, color: '#a6a86a', desc: '대규모 병력 이동과 농업에 유리하다. 방어에는 불리하다.' },
-  hill: { name: '구릉', move: 1.5, atk: 0.95, def: 1.2, supply: 15, cav: 0.9, food: 0.95, wood: 1.1, stone: 1.2, growth: 1.0, cap: 5000, color: '#999760', desc: '완만한 언덕. 수비군에게 다소 유리하다.' },
-  mountain: { name: '산악', move: 2.5, atk: 0.8, def: 1.6, supply: 28, cav: 0.5, food: 0.7, wood: 1.4, stone: 1.8, growth: 0.8, cap: 3500, color: '#7b7058', desc: '험준한 산지. 수비군에게 크게 유리하고 이동과 보급이 어렵다.' },
-  forest: { name: '삼림', move: 2, atk: 0.85, def: 1.35, supply: 22, cav: 0.6, food: 0.8, wood: 2.0, stone: 0.8, growth: 0.85, cap: 4000, color: '#4e6a45', desc: '울창한 숲. 목재가 풍부하고 기병이 힘을 쓰지 못한다.' },
-  river: { name: '하천', move: 1.2, atk: 0.9, def: 1.15, supply: 8, cav: 1.0, food: 1.35, wood: 0.8, stone: 0.5, growth: 1.2, cap: 7000, color: '#8daf78', desc: '비옥한 강 유역. 농업과 교역에 최적이며 강은 방어선이 된다.' },
-  marsh: { name: '습지', move: 2.5, atk: 0.75, def: 1.3, supply: 26, cav: 0.5, food: 0.85, wood: 0.8, stone: 0.3, growth: 0.8, cap: 4000, color: '#6c806c', desc: '질척한 습지와 갯벌. 공격과 이동이 매우 어렵다.' },
+  plain: { name: '평야', move: 1, atk: 1.0, def: 0.95, supply: 10, cav: 1.3, food: 1.2, wood: 0.7, stone: 0.5, growth: 1.15, cap: 6500, color: '#a6a86a', desc: '대규모 병력 이동과 농업에 유리하다. 방어에는 불리하다.' },
+  hill: { name: '구릉', move: 1.5, atk: 0.97, def: 1.1, supply: 15, cav: 0.9, food: 0.95, wood: 1.1, stone: 1.2, growth: 1.0, cap: 5000, color: '#999760', desc: '완만한 언덕. 수비군에게 다소 유리하다.' },
+  mountain: { name: '산악', move: 2.5, atk: 0.9, def: 1.3, supply: 28, cav: 0.5, food: 0.7, wood: 1.4, stone: 1.8, growth: 0.8, cap: 3500, color: '#7b7058', desc: '험준한 산지. 수비군에게 크게 유리하고 이동과 보급이 어렵다.' },
+  forest: { name: '삼림', move: 2, atk: 0.93, def: 1.18, supply: 22, cav: 0.6, food: 0.8, wood: 2.0, stone: 0.8, growth: 0.85, cap: 4000, color: '#4e6a45', desc: '울창한 숲. 목재가 풍부하고 기병이 힘을 쓰지 못한다.' },
+  river: { name: '하천', move: 1.2, atk: 0.95, def: 1.08, supply: 8, cav: 1.0, food: 1.35, wood: 0.8, stone: 0.5, growth: 1.2, cap: 7000, color: '#8daf78', desc: '비옥한 강 유역. 농업과 교역에 최적이며 강은 방어선이 된다.' },
+  marsh: { name: '습지', move: 2.5, atk: 0.88, def: 1.15, supply: 26, cav: 0.5, food: 0.85, wood: 0.8, stone: 0.3, growth: 0.8, cap: 4000, color: '#6c806c', desc: '질척한 습지와 갯벌. 공격과 이동이 매우 어렵다.' },
   coast: { name: '해안', move: 1.2, atk: 1.0, def: 1.0, supply: 12, cav: 1.0, food: 0.95, fish: 0.3, wood: 0.8, stone: 0.7, growth: 1.05, cap: 5500, color: '#b6aa7c', desc: '어업과 해상 교역에 유리하다.' },
 };
 const RIVER_CROSS = 0.75;   // 강을 건너 공격할 때 공격력 배율

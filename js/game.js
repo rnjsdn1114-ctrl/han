@@ -1,8 +1,9 @@
 // ===== HAN 게임 상태 · 시스템 (v2: 취락 · 세력권 · 독립 군대) =====
 let G = null;
-const SAVE_KEY = 'han_save_v2';
+const SAVE_KEY = 'han_save_v3';
+const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
-const SAVE_VER = 2;
+const SAVE_VER = 3;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (v, d = 0) => Number(v).toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -34,15 +35,12 @@ function newFaction(id, name, color, capital, personality) {
     stab: 60, stabDelta: 0, parts: {}, elite: 55, warWeary: 0, prestige: 0, mods: [], used: {}, last: {}, exile: 0, taxCut: -9999,
   };
 }
-function newGeneral(minS = 1, maxS = 3) {
-  return { name: pick(NAME_A) + pick(NAME_B) + (Math.random() < 0.4 ? pick(NAME_B) : ''), skill: Math.floor(rand(minS, maxS + 0.999)) };
-}
 function claim(fid, rid, integ) {
   const r = G.regions[rid];
   r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
 }
 function newGame(startId) {
-  G = { v: SAVE_VER, year: -100, turn: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
+  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
   REGIONS.forEach(d => G.regions[d.id] = newRegion(d));
   let i = 0;
   for (const sf of START_FACTIONS) {
@@ -56,7 +54,8 @@ function newGame(startId) {
       f.stage = sf.stage; f.techs = [...sf.techs]; f.stock = { food: 150, wood: 60, stone: 40, iron: 20, wealth: 80 }; f.influence = 40; f.stab = 65;
       [cap, ...(sf.extra || [])].forEach(r => { claim(id, r, 90); Object.assign(G.regions[r], { culture: 3, agri: 1.4, b: { farm: 2, walls: 2, market: 1 } }); });
     }
-    createArmy(id, cap, { inf: Math.round(G.regions[cap].pop * (sf.stage ? 0.08 : 0.04)), arc: sf.stage ? 250 : 0 }, Math.random() < 0.5 ? newGeneral() : null);
+    const a0 = createArmy(id, cap, { inf: Math.round(G.regions[cap].pop * (sf.stage ? 0.08 : 0.04)), arc: sf.stage ? 250 : 0 });
+    if (Math.random() < 0.6 || sf.stage) assignCmd(a0, newChar(id, sf.stage ? 1 : 0));
   }
   // 플레이어
   const r0 = G.regions[startId];
@@ -67,8 +66,8 @@ function newGame(startId) {
   }
   pf.isPlayer = true; pf.color = '#d9a531'; pf.personality = 'player';
   G.player = pf.id;
-  if (!armiesOf(pf.id).length) createArmy(pf.id, startId, { inf: 150 }, newGeneral(2, 3));
-  else armiesOf(pf.id)[0].general = armiesOf(pf.id)[0].general || newGeneral(2, 3);
+  if (!armiesOf(pf.id).length) createArmy(pf.id, startId, { inf: 150 });
+  if (!cmdOf(armiesOf(pf.id)[0])) assignCmd(armiesOf(pf.id)[0], newChar(pf.id, 1));
   // 초기 관계 · 영향력
   for (const a of Object.values(G.factions)) for (const b of Object.values(G.factions)) if (a.id < b.id) rel(a.id, b.id).op = Math.round(rand(-15, 15));
   for (const f of Object.values(G.factions)) for (const n of GEO.adj[f.capital]) {
@@ -221,15 +220,16 @@ const armySize = a => a.units.inf + a.units.arc + a.units.cav;
 const armiesOf = fid => Object.values(G.armies).filter(a => a.fid === fid);
 const armiesAt = (rid, fid) => Object.values(G.armies).filter(a => a.loc === rid && (!fid || a.fid === fid));
 function armyName(f) { const n = armiesOf(f.id).length + 1; return `${f.name} 제${n}군`; }
-function createArmy(fid, loc, units, general) {
+function createArmy(fid, loc, units, cmd) {
   const f = G.factions[fid], id = 'a' + (G.nextArmy++);
-  G.armies[id] = { id, fid, loc, dest: null, path: [], units: Object.assign({ inf: 0, arc: 0, cav: 0 }, units), morale: 70, supply: 100, general: general || null, name: armyName(f) };
+  G.armies[id] = { id, fid, loc, dest: null, path: [], units: Object.assign({ inf: 0, arc: 0, cav: 0 }, units), morale: 70, supply: 100, cmd: null, exp: 20, fatigue: 0, mpc: 0, fight: null, name: armyName(f) };
+  if (cmd) assignCmd(G.armies[id], cmd);
   return G.armies[id];
 }
-function maxMp(a) { const f = G.factions[a.fid]; return ARMY_MP + fx(f, 'move') + (a.units.cav > 0 && a.units.inf + a.units.arc === 0 ? 1 : 0); }
+function maxMp(a) { const f = G.factions[a.fid], c = cmdOf(a); return ARMY_MP + fx(f, 'move') + (a.units.cav > 0 && a.units.inf + a.units.arc === 0 ? 1 : 0) + (c ? (c.mob >= 7 ? 0.5 : 0) + (c.mob >= 9 ? 0.5 : 0) : 0); }
 function moraleCap(f) { return clamp(40 + f.stab * 0.5 + fx(f, 'morale'), 30, 100); }
 function unitPower(units, mode) { let p = 0; for (const u in UNITS) p += (units[u] || 0) * (mode === 'atk' ? UNITS[u].atk : mode === 'def' ? UNITS[u].def : (UNITS[u].atk + UNITS[u].def) / 2); return p; }
-function armyStrength(a) { const f = G.factions[a.fid]; return unitPower(a.units, 'avg') * (1 + fx(f, 'atk') / 2 + fx(f, 'def') / 2) * (0.5 + a.morale / 200) * (a.supply < 50 ? 0.6 + 0.4 * a.supply / 50 : 1) * (a.general ? 1 + 0.06 * a.general.skill : 1); }
+function armyStrength(a) { const f = G.factions[a.fid]; return unitPower(a.units, 'avg') * (1 + fx(f, 'atk') / 2 + fx(f, 'def') / 2) * (0.5 + a.morale / 200) * (a.supply < 50 ? 0.6 + 0.4 * a.supply / 50 : 1) * (cmdOf(a) ? 1 + 0.02 * (cmdOf(a).mu + cmdOf(a).tac) : 0.85); }
 function armyPower(f) { return armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0) + owned(f.id).reduce((s, r) => s + r.garrison * 0.5, 0); }
 function moveCost(from, to) {
   const r = G.regions[to];
@@ -244,7 +244,7 @@ function passable(fid, rid, dest) {
   if (!c) return false;
   if (c === fid) return true;
   const rr = rel(fid, c);
-  return rr.alliance || rr.war;
+  return rr.alliance || rr.war || rr.access;
 }
 // 목적지로 지정할 수 없는 이유 (없으면 null)
 function targetBlock(fid, dest) {
@@ -279,11 +279,13 @@ function findPath(fid, from, to) {
   while (c !== from) { path.unshift(c); c = prev[c]; }
   return { path, cost: dist[to] };
 }
-function turnsFor(a, path) {
-  let t = 1, mp = maxMp(a), cur = a.loc, full = true;
-  for (const n of path) { const c = moveCost(cur, n); if (mp < c && !full) { t++; mp = maxMp(a); } mp -= c; full = false; cur = n; }
-  return t;
+// 도착까지 걸리는 계절 수 (계절마다 이동력의 1/4을 쌓아 다음 칸으로 간다)
+function seasonsFor(a, path) {
+  const per = maxMp(a) / 4; let n = 0, mp = a.mpc || 0, cur = a.loc;
+  for (const nx of path) { const c = moveCost(cur, nx); while (mp + 1e-9 < c) { mp = Math.min(Math.max(maxMp(a), c), mp + per); n++; } mp -= c; cur = nx; }
+  return Math.max(1, n);
 }
+function etaText(a, path) { const n = seasonsFor(a, path); return n < 4 ? `${n}계절` : `약 ${(n / 4).toFixed(n % 4 ? 1 : 0)}년`; }
 function setDest(aid, dest) {
   const a = G.armies[aid]; if (!a) return { ok: false, msg: '군대가 없습니다.' };
   if (dest === a.loc) { a.dest = null; a.path = []; return { ok: true, msg: `${a.name}: 이동 명령 취소` }; }
@@ -292,7 +294,7 @@ function setDest(aid, dest) {
   if (!p) return { ok: false, msg: '갈 수 있는 경로가 없습니다. (중립 세력·독립 취락은 통과할 수 없음)' };
   a.dest = dest; a.path = p.path;
   const r = G.regions[dest], hostile = !r.wild && ctlOf(r) !== a.fid && !(ctlOf(r) && rel(a.fid, ctlOf(r)).alliance);
-  return { ok: true, msg: `${a.name} → ${r.name} ${hostile ? '공격' : '이동'} (약 ${turnsFor(a, p.path)}년)`, hostile };
+  return { ok: true, msg: `${a.name} → ${r.name} ${hostile ? '공격' : '이동'} (${etaText(a, p.path)})`, hostile };
 }
 function levyCap(f, r) { return Math.floor(r.pop * (STAGES[f.stage].levy + fx(f, 'levy'))); }
 function levyLeft(f, r) { return Math.max(0, levyCap(f, r) - (r.levyYear === G.year ? r.levied : 0)); }
@@ -327,7 +329,8 @@ function mergeArmies(aid) {
     const s1 = armySize(a), s2 = armySize(o);
     for (const u in UNITS) a.units[u] += o.units[u];
     a.morale = Math.round((a.morale * s1 + o.morale * s2) / Math.max(1, s1 + s2)); a.supply = Math.round((a.supply * s1 + o.supply * s2) / Math.max(1, s1 + s2));
-    if (!a.general || (o.general && o.general.skill > a.general.skill)) a.general = o.general;
+    const ca = cmdOf(a), co = cmdOf(o);
+    if (co && (!ca || cmdScore(co) > cmdScore(ca))) assignCmd(a, co); else if (co) co.army = null;
     delete G.armies[o.id];
   }
   return { ok: true, msg: `${a.name}: 군대 ${others.length}개를 합쳤다.` };
@@ -338,130 +341,6 @@ function disband(aid) {
   if (r.owner === a.fid) r.pop += armySize(a);
   delete G.armies[aid];
   return { ok: true, msg: `${a.name} 해산 (병력 ${r.owner === a.fid ? '귀향' : '흩어짐'})` };
-}
-function appointGeneral(fid, aid) {
-  const f = G.factions[fid], a = G.armies[aid];
-  if (!a || a.fid !== fid) return { ok: false, msg: '' };
-  if (f.stock.wealth < 15 || f.influence < 5) return { ok: false, msg: '재화 15, 영향력 5 필요' };
-  f.stock.wealth -= 15; f.influence -= 5;
-  a.general = newGeneral(1, 2 + (f.stage >= 3 ? 1 : 0) + (hasTech(f, 'org') ? 1 : 0));
-  return { ok: true, msg: `${a.name}의 지휘관으로 ${a.general.name}(지휘 ${a.general.skill})을(를) 임명했다.` };
-}
-
-// ---------- 전투 ----------
-// 전투 과정: 개시 → 병력 확인 → 지형·방어 보정 → 전투력 계산(3합) → 사상자 → 사기 변화 → 승패 → 패주/후퇴 → 점령 판정
-function sumUnits(arr) { const s = { inf: 0, arc: 0, cav: 0 }; arr.forEach(a => { for (const u in UNITS) s[u] += a.units[u]; }); return s; }
-const uTot = u => u.inf + u.arc + u.cav;
-function wAvg(arr, k) { const n = arr.reduce((s, a) => s + armySize(a), 0); return n ? arr.reduce((s, a) => s + a[k] * armySize(a), 0) / n : 0; }
-function supplyFactor(s) { return s >= 50 ? 1 : 0.55 + 0.45 * s / 50; }
-function battle(rid, atk, def, opts = {}) {
-  const r = G.regions[rid], T = TERRAIN[r.terrain], rnd = opts.rng || Math.random;
-  const aF = G.factions[atk[0].fid];
-  const dFid = def.length ? def[0].fid : ctlOf(r);
-  const dF = dFid ? G.factions[dFid] : null;
-  const withG = !!opts.garrison && !r.wild;
-  const crossing = opts.from ? GEO.riverEdge[opts.from + '|' + rid] : null;
-  const aU0 = sumUnits(atk), dU0 = sumUnits(def), g0 = withG ? Math.round(r.garrison) : 0;
-  // 보정
-  const aMods = [{ l: `지형(${T.name}) 진입 공격`, v: T.atk }];
-  if (crossing) aMods.push({ l: `도하 공격 (${crossing})`, v: RIVER_CROSS });
-  if (opts.from && NATURE.passEdge[opts.from + '|' + rid]) aMods.push({ l: '고개 넘어 공격 (산줄기)', v: PASS_ATK });
-  const aSup = wAvg(atk, 'supply'); aMods.push({ l: `보급 ${Math.round(aSup)}`, v: supplyFactor(aSup) });
-  const aGen = atk.map(a => a.general).filter(Boolean).sort((x, y) => y.skill - x.skill)[0];
-  if (aGen) aMods.push({ l: `지휘관 ${aGen.name} (지휘 ${aGen.skill})`, v: 1 + 0.06 * aGen.skill });
-  const aTech = 1 + fx(aF, 'atk'); if (aTech > 1) aMods.push({ l: '기술 (무기·철기)', v: aTech });
-  const dMods = [{ l: `지형(${T.name}) 방어`, v: T.def }];
-  if (natureOf(r).basin) dMods.push({ l: '분지 (산으로 둘러싸임)', v: 1.1 });
-  const walls = withG ? bl(r, 'walls') : 0;
-  if (walls) dMods.push({ l: `방어 시설 ${walls}단계`, v: 1 + 0.2 * walls * (BUILDINGS.walls.eff[r.terrain] || 1) * (1 + fx(dF, 'wallMul')) });
-  const dSupN = def.reduce((s, a) => s + armySize(a), 0) + g0;
-  const dSup = dSupN ? (def.reduce((s, a) => s + a.supply * armySize(a), 0) + 100 * g0) / dSupN : 100;
-  dMods.push({ l: `보급 ${Math.round(dSup)}`, v: supplyFactor(dSup) });
-  const dGen = def.map(a => a.general).filter(Boolean).sort((x, y) => y.skill - x.skill)[0];
-  if (dGen) dMods.push({ l: `지휘관 ${dGen.name} (지휘 ${dGen.skill})`, v: 1 + 0.06 * dGen.skill });
-  const dTech = 1 + fx(dF, 'def') + fx(dF, 'atk') * 0.5; if (dTech > 1) dMods.push({ l: '기술 (무기·방어)', v: dTech });
-  const statA = aMods.reduce((p, m) => p * m.v, 1), statD = dMods.reduce((p, m) => p * m.v, 1);
-  const uA = u => UNITS[u].atk * (u === 'cav' ? T.cav : 1);
-  const uD = u => UNITS[u].def * (u === 'cav' ? T.cav : 1) * (u === 'arc' && ['hill', 'mountain', 'forest'].includes(r.terrain) ? 1.2 : 1);
-  const aU = { ...aU0 }, dU = { ...dU0 }; let gar = g0;
-  let aM = wAvg(atk, 'morale'), dM = dSupN ? (def.reduce((s, a) => s + a.morale * armySize(a), 0) + 60 * g0) / dSupN : 60;
-  const aM0 = aM, dM0 = dM;
-  const baseA = () => Object.keys(UNITS).reduce((s, u) => s + aU[u] * uA(u), 0);
-  const baseD = () => Object.keys(UNITS).reduce((s, u) => s + dU[u] * uD(u), 0) + gar * 0.9;
-  const rounds = []; let routed = null;
-  for (let k = 0; k < 3; k++) {
-    const A = baseA() * statA * (0.5 + aM / 200) * (0.9 + rnd() * 0.2);
-    const D = baseD() * statD * (0.5 + dM / 200) * (0.9 + rnd() * 0.2);
-    const ratio = A / Math.max(1, D);
-    const lossD = clamp(0.09 * Math.pow(ratio, 0.9), 0.02, 0.4), lossA = clamp(0.09 * Math.pow(1 / Math.max(ratio, 0.01), 0.9), 0.02, 0.4);
-    for (const u in UNITS) { aU[u] = Math.round(aU[u] * (1 - lossA)); dU[u] = Math.round(dU[u] * (1 - lossD)); }
-    gar = Math.round(gar * (1 - lossD));
-    aM -= lossA * 100 + (ratio < 0.8 ? 6 : 0); dM -= lossD * 100 + (ratio > 1.25 ? 6 : 0);
-    rounds.push({ A: Math.round(A), D: Math.round(D), lossA, lossD, aM: Math.round(aM), dM: Math.round(dM) });
-    if (aM < 20 || uTot(aU) < 10) { routed = 'att'; break; }
-    if (dM < 20 || uTot(dU) + gar < 10) { routed = 'def'; break; }
-  }
-  let attWin;
-  if (routed) attWin = routed === 'def';
-  else attWin = baseA() * statA * (0.5 + aM / 200) > baseD() * statD * (0.5 + dM / 200) * 1.1;
-  // 패주(승패 이후 흩어지는 병력)
-  const loserU = attWin ? dU : aU;
-  const routK = routed ? 0.15 : 0.07;
-  const scattered = Math.round(uTot(loserU) * routK);
-  for (const u in UNITS) loserU[u] = Math.round(loserU[u] * (1 - routK));
-  if (attWin) gar = 0;
-  aM = clamp(aM + (attWin ? 10 : -12), 5, 100); dM = clamp(dM + (attWin ? -12 : 10), 5, 100);
-  const finalA = baseA() * statA, finalD = baseD() * statD;
-  // 결과 반영
-  const apply = (arr, U0, U, M) => arr.forEach(a => { for (const u in UNITS) a.units[u] = U0[u] ? Math.round(a.units[u] * U[u] / U0[u]) : 0; a.morale = Math.round(M); });
-  if (!opts.dry) {
-    apply(atk, aU0, aU, aM); apply(def, dU0, dU, dM);
-    if (withG) r.garrison = gar;
-  }
-  const rep = {
-    id: 'b' + G.turn + '_' + Math.floor(Math.random() * 1e6), year: G.year, rid, region: r.name, terrain: r.terrain, crossing,
-    att: { fid: aF.id, name: aF.name, armies: atk.map(a => a.name), start: aU0, end: { ...aU }, mods: aMods, morale: [Math.round(aM0), Math.round(aM)], general: aGen ? aGen.name : null },
-    def: { fid: dFid, name: dF ? dF.name : `${r.polity || r.name} 주민`, armies: def.map(a => a.name), start: dU0, end: { ...dU }, garrison: [g0, gar], mods: dMods, morale: [Math.round(dM0), Math.round(dM)], general: dGen ? dGen.name : null },
-    rounds, routed, scattered, attWin, powA: Math.round(rounds[0] ? rounds[0].A : 0), powD: Math.round(rounds[0] ? rounds[0].D : 0), finalA: Math.round(finalA), finalD: Math.round(finalD),
-    lossA: uTot(aU0) - uTot(aU) - (attWin ? 0 : scattered), lossD: uTot(dU0) + g0 - uTot(dU) - gar - (attWin ? scattered : 0),
-  };
-  return rep;
-}
-// 지역에 진입한 군대의 조우 처리. 전투가 일어나면 true.
-function encounter(a, prev) {
-  const r = G.regions[a.loc], c = ctlOf(r);
-  const enemies = armiesAt(r.id).filter(b => b.fid !== a.fid && atWar(a.fid, b.fid));
-  const hostileSettle = !r.wild && c !== a.fid && (c ? atWar(a.fid, c) : true);
-  if (!enemies.length && !hostileSettle) return false;
-  const atk = armiesAt(r.id, a.fid);
-  if (hostileSettle && !enemies.length && r.garrison < 5) { occupy(r, a.fid); a.path = []; a.dest = null; return true; }
-  const rep = battle(r.id, atk, enemies, { garrison: hostileSettle, from: prev });
-  const aF = G.factions[a.fid];
-  if (rep.attWin) {
-    enemies.forEach(e => retreat(e, a.fid));
-    if (hostileSettle) { rep.occupied = true; occupy(r, a.fid); a.path = []; a.dest = null; if (r.vil.length && Math.random() < 0.35) { const v = loseVillage(r, '전란으로 불타 버려졌다'); if (v) rep.burned = v.name; } }
-    aF.prestige += 2;
-  } else {
-    atk.forEach(x => { if (G.armies[x.id]) { x.loc = prev; x.path = []; x.dest = null; } });
-    if (c && G.factions[c]) G.factions[c].prestige += 2;
-  }
-  // 전쟁 피로 · 소멸 군대 정리
-  aF.warWeary += rep.lossA / 120;
-  if (rep.def.fid && G.factions[rep.def.fid]) G.factions[rep.def.fid].warWeary += rep.lossD / 120;
-  for (const x of [...atk, ...enemies]) if (G.armies[x.id] && armySize(x) < 10) delete G.armies[x.id];
-  // 독립 취락 공격 → 주변 취락 반감
-  if (!c && !r.wild) GEO.adj[r.id].forEach(n => { const z = G.regions[n]; if (!z.wild && !ctlOf(z)) z.op[a.fid] = (z.op[a.fid] || 0) - 8; });
-  recordBattle(rep);
-  return true;
-}
-function retreat(army, victorFid) {
-  const opts = GEO.adj[army.loc].map(x => G.regions[x]).filter(x => {
-    const c = ctlOf(x);
-    if (armiesAt(x.id).some(b => b.fid === victorFid)) return false;
-    return c === army.fid || (x.wild) || (c && rel(army.fid, c).alliance);
-  }).sort((x, y) => (ctlOf(y) === army.fid) - (ctlOf(x) === army.fid));
-  if (!opts.length) { delete G.armies[army.id]; return; }
-  army.loc = opts[0].id; army.path = []; army.dest = null;
 }
 function recordBattle(rep) {
   G.battles.unshift(rep); if (G.battles.length > 40) G.battles.length = 40;
@@ -735,6 +614,7 @@ const DIPLO = {
   offerTribute: { name: '조공 바치기', inf: 0, stage: 0 },
   vassalize: { name: '속국화', inf: 25, stage: 4 },
   annex: { name: '속국 병합', inf: 0, stage: 5 },
+  access: { name: '통행 허가 요청', inf: 4, stage: 0 },
   war: { name: '전쟁 선포', inf: 10, stage: 0 },
   peace: { name: '휴전·종전 제안', inf: 5, stage: 0 },
   surrender: { name: '항복 요구 (속국화)', inf: 10, stage: 2 },
@@ -751,6 +631,7 @@ function diploBlock(a, b, act) {
   if (act !== 'peace' && act !== 'surrender' && act !== 'war' && war) return '전쟁 중';
   switch (act) {
     case 'trade': if (r.trade) return '이미 교역 중'; if (r.op < 10) return '호감 10 이상'; break;
+    case 'access': if (r.access) return '이미 통행 허가'; if (r.war) return '전쟁 중'; break;
     case 'alliance': if (r.alliance) return '이미 동맹'; if (r.op < 40) return '호감 40 이상'; break;
     case 'marriage': if (r.marriage) return '이미 혼인 관계'; if (r.op < 25) return '호감 25 이상'; break;
     case 'demandTribute': if (r.tribute || r.vassal) return '이미 종속 관계'; break;
@@ -767,6 +648,7 @@ function aiAccepts(a, b, act) {
   const r = rel(a, b), fb = G.factions[b], ratio = powerRatio(a, b), p = fb.personality;
   switch (act) {
     case 'trade': return r.op >= 10 + (p === 'military' ? 10 : 0);
+    case 'access': return !r.war && r.op >= 15;
     case 'alliance': return r.op >= 40 + (p === 'diplo' ? -10 : 0) && Math.random() < 0.7;
     case 'marriage': return r.op >= 25 && Math.random() < (p === 'diplo' ? 0.8 : 0.55);
     case 'demandTribute': return ratio >= 2.2 - (r.marriage ? 0.5 : 0) - (r.op > 40 ? 0.4 : 0) || (ratio >= 1.5 && r.op >= 60);
@@ -797,6 +679,7 @@ function applyDiplo(a, b, act) {
   let msg = '';
   switch (act) {
     case 'envoy': { const add = Math.round(12 * (1 - Math.max(0, r.op) / 150)); r.op += add; msg = `${fa.name}이(가) ${fb.name}에 사절을 보냈다. 호감 +${add}`; break; }
+    case 'access': r.access = true; msg = `${fa.name}과(와) ${fb.name}이(가) 군대 통행을 서로 허가했다.`; break;
     case 'trade': r.trade = true; r.op += 5; msg = `${fa.name}과(와) ${fb.name}이(가) 교역 협정을 맺었다.`; break;
     case 'alliance': r.alliance = true; r.op += 10; msg = `${fa.name}과(와) ${fb.name}이(가) 동맹을 맺었다.`; break;
     case 'marriage': r.marriage = true; r.op += 20; fa.elite += 3; fb.elite += 3; msg = `${fa.name}과(와) ${fb.name}의 지배층이 혼인 동맹을 맺었다.`; break;
@@ -820,13 +703,15 @@ function applyDiplo(a, b, act) {
 function declareWar(a, b) {
   const r = rel(a, b), fa = G.factions[a];
   if (r.alliance || r.marriage) { addMod(fa, '맹약 파기', -10, 3); fa.elite -= 10; }
-  Object.assign(r, { war: true, trade: false, alliance: false, marriage: false, tribute: null, vassal: null, op: Math.min(r.op, -60), warStart: G.year, gain: {} });
+  Object.assign(r, { war: true, trade: false, access: false, alliance: false, marriage: false, tribute: null, vassal: null, op: Math.min(r.op, -60), warStart: G.year, gain: {} });
   if (!isPlayerRel(a, b)) log(`${fa.name}이(가) ${G.factions[b].name}에 전쟁을 선포했다.`, 'warn');
   else if (b === G.player) log(`⚠ ${fa.name}이(가) 우리에게 전쟁을 선포했다!`, 'bad');
 }
 function makePeace(a, b) {
   const r = rel(a, b);
   r.war = false; r.truce = G.year + 5; r.op = Math.max(r.op, -40);
+  // 두 세력 사이의 진행 중인 전투를 끝낸다
+  for (const fg of Object.values(G.fights || {})) if ([fg.aFid, fg.dFid].includes(a) && [fg.aFid, fg.dFid].includes(b)) { Object.values(G.armies).forEach(x => { if (x.fight === fg.id) x.fight = null; }); delete G.fights[fg.id]; }
   // 상대 영역에 있는 군대는 귀환 경로를 잃으므로 이동 명령 해제
   for (const x of Object.values(G.armies)) if (x.fid === a || x.fid === b) { if (x.dest && !findPath(x.fid, x.loc, x.dest)) { x.dest = null; x.path = []; } }
 }
@@ -1063,6 +948,7 @@ function phaseDiplomacy() {
   }
 }
 function phaseMilitary() {
+  phaseCommanders();
   // 1) 보급 · 사기 · 소모
   for (const a of Object.values(G.armies)) {
     const f = G.factions[a.fid]; if (!f || !f.alive) { delete G.armies[a.id]; continue; }
@@ -1088,23 +974,8 @@ function phaseMilitary() {
     const cap = r.pop * 0.05 * (1 + 0.15 * bl(r, 'walls')) * (1 + fx(f, 'garrison'));
     r.garrison += (cap - r.garrison) * 0.3;
   }
-  // 3) 이동 (단계별 동시 진행) 과 조우 전투
-  const movers = Object.values(G.armies).filter(a => a.path.length);
-  const budget = {}; movers.forEach(a => budget[a.id] = maxMp(a));
-  for (let step = 0; step < 12; step++) {
-    let moved = false;
-    for (const a of shuffle(movers)) {
-      if (!G.armies[a.id] || !a.path.length) continue;
-      const next = a.path[0], cost = moveCost(a.loc, next);
-      if (budget[a.id] < cost && budget[a.id] < maxMp(a)) continue;
-      if (budget[a.id] <= 0) continue;
-      if (!passable(a.fid, next, a.dest) || targetBlock(a.fid, a.dest)) { a.path = []; a.dest = null; continue; }
-      budget[a.id] -= cost; const prev = a.loc; a.loc = next; a.path.shift(); moved = true;
-      if (encounter(a, prev)) budget[a.id] = 0;
-      if (G.armies[a.id] && !a.path.length) a.dest = null;
-    }
-    if (!moved) break;
-  }
+  // 3) 계절 이동 · 조우 · 전투 (war.js)
+  phaseMovement();
   // 4) 세력 존속 판정 (중심지를 잃어도 다른 취락·군대가 있으면 존속)
   checkFactions();
   for (const f of Object.values(G.factions)) if (f.alive && f.exile > 0 && !owned(f.id).length) {
@@ -1122,10 +993,22 @@ function checkGameOver() {
 function saveGame() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); return true; } catch (e) { return false; } }
 function loadGame() {
   try {
-    const s = localStorage.getItem(SAVE_KEY); if (!s) return false;
-    const g = JSON.parse(s); if (g.v !== SAVE_VER) return false;
+    let s = localStorage.getItem(SAVE_KEY), g;
+    if (s) { g = JSON.parse(s); if (g.v !== SAVE_VER) return false; }
+    else { s = localStorage.getItem(V2_SAVE_KEY); if (!s) return false; g = JSON.parse(s); if (g.v !== 2) return false; g = migrateV2(g); }
     G = g; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); return true;
   } catch (e) { return false; }
 }
-function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+// v2 → v3: 군대에 붙어 있던 지휘관(이름·지휘)을 독립 인물로 옮기고 전투 상태 필드를 추가
+function migrateV2(g) {
+  const prev = G; G = g;
+  g.v = 3; g.chars = {}; g.nextChar = 1; g.fights = {}; g.season = 0;
+  for (const a of Object.values(g.armies)) {
+    const old = a.general; delete a.general;
+    Object.assign(a, { cmd: null, exp: 20, fatigue: 0, mpc: 0, fight: null });
+    if (old) { const c = newChar(a.fid, 0); c.name = old.name; c.mu = c.tac = c.mob = clamp(old.skill * 2, 1, 10); assignCmd(a, c); }
+  }
+  G = prev; return g;
+}
+function hasSave() { try { return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(V2_SAVE_KEY)); } catch (e) { return false; } }
 function hasOldSave() { try { return !!localStorage.getItem(OLD_SAVE_KEY); } catch (e) { return false; } }
