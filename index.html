@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HAN — 고대 한반도 대전략</title>
+  <meta name="claude:search" content="고대 한반도를 무대로 한 턴제 대전략 게임 HAN. 삼한 소국 하나를 골라 농경지·시장·관개 시설을 짓고 인구와 자원을 키우며, 외교·조공·속국화·전쟁으로 이웃을 통합해 신라·가야·백제·고구려 또는 새 나라를 세운다. 시·군 단위로 나뉜 한반도 SVG 지도와 양피지 톤의 전략 게임 화면.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="setup">
+  <header id="top">
+    <div class="brand">HAN</div>
+    <div id="year" class="year"></div>
+    <div id="top-stats" class="top-stats"></div>
+    <div class="top-btns">
+      <button class="btn sm ghost" id="btnSave">저장</button>
+      <button class="btn sm ghost" id="btnLoad">불러오기</button>
+      <button class="btn sm ghost" id="btnNew">새 게임</button>
+    </div>
+  </header>
+  <main>
+    <aside id="left"><nav id="tabs"></nav><div id="left-body"></div></aside>
+    <section id="center">
+      <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="map-tools">
+        <select id="mapMode">
+          <option value="faction">세력</option><option value="relation">외교 관계</option><option value="terrain">지형</option>
+          <option value="pop">인구</option><option value="agri">농업</option><option value="culture">문화</option><option value="stability">안정도</option>
+        </select>
+        <button class="btn xs" id="zoomIn">＋</button><button class="btn xs" id="zoomOut">－</button>
+        <button class="btn xs" id="zoomAll">전체</button><button class="btn xs" id="zoomHome">도읍</button>
+      </div>
+      <div id="hint"></div>
+    </section>
+    <aside id="right"></aside>
+  </main>
+  <footer id="bottom">
+    <div id="log"></div>
+    <div id="status"></div>
+    <button id="btnEnd">턴 종료<small>1년 진행 · Enter</small></button>
+  </footer>
+  <div id="modal" class="hidden"></div>
+  <div id="toasts"></div>
+  <script src="js/data.js"></script>
+  <script src="js/geo.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
