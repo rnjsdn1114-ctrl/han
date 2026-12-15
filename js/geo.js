@@ -240,7 +240,9 @@ const NATURE = (() => {
     const a = GEO.center[d.id], b = GEO.center[nb];
     if (ridges.some(r => r.some((p, k) => k < r.length - 1 && segIntersect(a, b, p, r[k + 1])))) passEdge[d.id + '|' + nb] = passEdge[nb + '|' + d.id] = true;
   }
-  return { region: out, passEdge };
+  // 가장 가까운 강줄기까지의 거리 (마을 입지 판단용)
+  const riverDist = p => { let m = 1e9; for (const rv of rivers) for (let k = 0; k < rv.pts.length - 1; k++) m = Math.min(m, distSeg(p, rv.pts[k], rv.pts[k + 1])); return m; };
+  return { region: out, passEdge, riverDist };
 })();
 const PASS_ATK = 0.85;
 
@@ -295,7 +297,7 @@ const MapView = {
 
     const land = svgEl('g', { 'clip-path': 'url(#landClip)' }, svg);
     // 자연환경(산·숲·습지 문양)은 소유권 색 위에 그려 항상 보이게 한다
-    const base = svgEl('g', {}, land), over = svgEl('g', { class: 'nohit' }, land), dec = svgEl('g', { class: 'nohit decor' }, land);
+    const base = svgEl('g', {}, land), over = svgEl('g', { class: 'nohit' }, land), terrL = svgEl('g', { class: 'nohit terr' }, land), dec = svgEl('g', { class: 'nohit decor' }, land);
     for (const d of REGIONS) {
       const dpath = toPath(GEO.poly[d.id]);
       const el = svgEl('path', { d: dpath, class: 'region' }, base);
@@ -303,7 +305,10 @@ const MapView = {
       terrainDecor(d.id, d.terrain, dec);
       const ov = svgEl('path', { d: dpath, class: 'ov' }, over);
       const hatch = svgEl('path', { d: dpath, fill: 'url(#hatch)', class: 'ov' }, over);
-      this.els[d.id] = { path: el, ov, hatch, dpath };
+      // 세력 범위는 칸 전체가 아니라 취락 주변에만 그린다 (생활권 칸으로 잘라냄)
+      const cp = svgEl('clipPath', { id: 'cc_' + d.id }, defs); svgEl('path', { d: dpath }, cp);
+      const terr = svgEl('g', { 'clip-path': `url(#cc_${d.id})` }, terrL);
+      this.els[d.id] = { path: el, ov, hatch, dpath, terr };
     }
     const cellLines = svgEl('g', { class: 'nohit cell-lines' }, land);
     const bl = svgEl('g', { class: 'nohit' }, land);
@@ -325,6 +330,8 @@ const MapView = {
     const ps = svgEl('g', { class: 'nohit passes' }, svg);
     for (const e of GEO.edges) if (NATURE.passEdge[e.a + '|' + e.b]) { const m = e.pts[Math.floor(e.pts.length / 2)]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }
     this.pathLayer = svgEl('g', { class: 'nohit' }, svg);
+    const vilL = svgEl('g', { class: 'nohit vils' }, svg);
+    for (const d of REGIONS) this.els[d.id].vg = svgEl('g', {}, vilL);
     const lab = svgEl('g', { class: 'labels' }, svg);
     for (const d of REGIONS) {
       const [x, y] = GEO.center[d.id];

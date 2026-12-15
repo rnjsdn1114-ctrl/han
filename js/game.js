@@ -24,7 +24,7 @@ function newRegion(d) {
     id: d.id, name: d.name, polity: d.polity || '', terrain: d.terrain, wild: !!d.wild, iron: !!d.iron, coastal: d.terrain === 'coast' || !!d.coastal,
     pop: d.wild ? 0 : d.pop, agri: 1.0, commerce: 0.4, culture: d.wild ? 0 : 1,
     b: {}, queue: [], owner: null, subOf: null, subSince: 0, integ: 0, occ: 0,
-    garrison: d.wild ? 0 : Math.round(d.pop * 0.05), infl: {}, op: {}, ties: {}, colonize: null, levyYear: 0, levied: 0,
+    garrison: d.wild ? 0 : Math.round(d.pop * 0.05), infl: {}, op: {}, ties: {}, colonize: null, levyYear: 0, levied: 0, vil: [],
   };
 }
 function newFaction(id, name, color, capital, personality) {
@@ -75,6 +75,7 @@ function newGame(startId) {
     const r = G.regions[n]; if (r.wild || r.owner) continue;
     r.infl[f.id] = Math.round(rand(8, 18)); r.op[f.id] = Math.round(rand(-5, 15));
   }
+  for (const r of regionList()) if (!r.wild) { const n = clamp(Math.floor(r.pop / 1400) - 1, 0, villageCap(r)); for (let k = 0; k < n; k++) foundVillage(r, true); }
   calcAll();
   for (const f of Object.values(G.factions)) f.labor = f.last.labor || 0;
   log(`${yearStr(G.year)}, ${r0.name}의 ${pf.name} 족장이 되었다. 주변에는 아직 어느 세력에도 속하지 않은 취락과 미개척지가 펼쳐져 있다.`, 'info');
@@ -144,14 +145,63 @@ function distFrom(fid, maxD = 3) {
 function natureOf(r) { return NATURE.region[r.id]; }
 // 자연 조건이 주는 정착 잠재력: 수계(물·교통), 분지(보호된 농경지)
 function natureCapMul(r) { const n = natureOf(r); return (n.watershed ? 1.1 : 1) * (n.basin ? 1.12 : 1) * CLIMATES[n.climate].growth; }
-function popCap(r) { return TERRAIN[r.terrain].cap * natureCapMul(r) * (1 + 0.35 * bl(r, 'settlement')) + 400 * bl(r, 'farm'); }
+function popCap(r) { return TERRAIN[r.terrain].cap * natureCapMul(r) * (1 + 0.35 * bl(r, 'settlement') + 0.1 * (r.vil ? r.vil.length : 0)) + 400 * bl(r, 'farm'); }
+// ---------- 생활권과 마을 ----------
+// 지도 칸 = 생활권(자연 공간). 그 안에 중심 취락 1곳과 좌표를 가진 마을 여러 곳이 있다.
+// 마을은 인구가 수용력에 다가가면 생기고(농경지 확대), 인구가 줄거나 전쟁으로 불타면 사라진다.
+const VIL_SUFFIX = ['새터', '윗마을', '아랫마을', '강촌', '들말', '솔뫼', '큰말', '물골', '바깥말', '갯말'];
+const VIL_MAX_T = { plain: 4, river: 4, coast: 3, hill: 3, forest: 2, marsh: 2, mountain: 1 };
+function villageCap(r) { const n = natureOf(r); return Math.min(5, VIL_MAX_T[r.terrain] + (n.basin ? 1 : 0) + (n.watershed && VIL_MAX_T[r.terrain] >= 3 ? 1 : 0)); }
+function villagePop(r, v) { return Math.round(r.pop * v.share); }
+function mainPop(r) { return Math.round(r.pop * (1 - (r.vil || []).reduce((s, v) => s + v.share, 0))); }
+function placeVillage(r) {
+  const rng = seededRng(r.id + ':' + r.vil.length + ':' + G.year), [cx, cy] = GEO.center[r.id], c = GEO.cell[r.id];
+  const R = Math.sqrt(GEO.area[r.id] || 400) * 0.55;
+  let best = null, bs = -1e9;
+  for (let k = 0; k < 40; k++) {
+    const x = cx + (rng() - 0.5) * 2 * R, y = cy + (rng() - 0.5) * 2 * R;
+    if (!pointInPoly([x, y], c) || !GEO.onLand([x, y])) continue;
+    const dC = Math.hypot(x - cx, y - cy); if (dC < 7) continue;
+    if (r.vil.some(v => Math.hypot(v.x - x, v.y - y) < 6)) continue;
+    const sc = -NATURE.riverDist([x, y]) * 0.25 - Math.abs(dC - 11) * 0.3 + rng() * 2; // 물가, 중심에서 적당한 거리
+    if (sc > bs) { bs = sc; best = [x, y]; }
+  }
+  return best;
+}
+function foundVillage(r, quiet) {
+  if (r.wild || r.vil.length >= villageCap(r)) return null;
+  const pt = placeVillage(r); if (!pt) return null;
+  const used = new Set(r.vil.map(v => v.name));
+  const suf = VIL_SUFFIX.find(x => !used.has(r.name + ' ' + x)) || ('마을' + (r.vil.length + 1));
+  const v = { name: r.name + ' ' + suf, x: +pt[0].toFixed(1), y: +pt[1].toFixed(1), share: 0.1, since: G.year };
+  r.vil.push(v);
+  if (!quiet && G.player && ctlOf(r) === G.player) log(`🌾 ${r.name} 생활권에 새 마을 '${v.name}'이(가) 생겼다. (농경지 확대, 인구 수용력 +10%)`, 'good');
+  return v;
+}
+function loseVillage(r, why) {
+  if (!r.vil.length) return null;
+  const v = r.vil.pop();
+  if (G.player && ctlOf(r) === G.player) log(`🏚 ${r.name} 생활권의 '${v.name}'이(가) ${why}.`, 'bad');
+  return v;
+}
+function villageDrift() {
+  for (const r of regionList()) {
+    if (r.wild) continue;
+    const full = r.pop / popCap(r);
+    if (full >= 0.8 && Math.random() < 0.08) foundVillage(r);
+    else if (full < 0.45 && r.vil.length && Math.random() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
+    // 마을은 시간이 지나며 조금씩 커진다 (중심 취락 비중 40% 이상 유지)
+    const tot = r.vil.reduce((s, v) => s + v.share, 0);
+    if (tot < 0.6) r.vil.forEach(v => v.share = Math.min(0.15, v.share + 0.002));
+  }
+}
 function regionProd(r, f) {
   const T = TERRAIN[r.terrain], w = r.pop / 100;
   const F = k => (f ? fx(f, k) : 0);
   const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * T.food * CLIMATES[natureOf(r).climate].food * irr * foodM + (T.fish ? w * T.fish : 0)) * m;
+  const food = (w * r.agri * T.food * CLIMATES[natureOf(r).climate].food * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) : 1;
   const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
@@ -389,7 +439,7 @@ function encounter(a, prev) {
   const aF = G.factions[a.fid];
   if (rep.attWin) {
     enemies.forEach(e => retreat(e, a.fid));
-    if (hostileSettle) { rep.occupied = true; occupy(r, a.fid); a.path = []; a.dest = null; }
+    if (hostileSettle) { rep.occupied = true; occupy(r, a.fid); a.path = []; a.dest = null; if (r.vil.length && Math.random() < 0.35) { const v = loseVillage(r, '전란으로 불타 버려졌다'); if (v) rep.burned = v.name; } }
     aF.prestige += 2;
   } else {
     atk.forEach(x => { if (G.armies[x.id]) { x.loc = prev; x.path = []; x.dest = null; } });
@@ -915,6 +965,7 @@ function phasePopulation(fs) {
     r.pop = Math.max(300, r.pop * (1 + (r.pop < cap ? 0.012 * TERRAIN[r.terrain].growth * (1 - r.pop / cap * 0.5) : -0.005)));
     r.culture = Math.min(6, r.culture + 0.008);
   }
+  villageDrift();
   settleDrift();
 }
 // 인구가 수용력에 가까운 취락에서 일부가 이주해, 인접한 정착 가능지에 새 독립 취락을 만든다.
@@ -927,7 +978,7 @@ function settleDrift() {
     const opts = GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.wild && !x.colonize && x.terrain !== 'mountain' && !armiesAt(x.id).length);
     if (!opts.length) continue;
     const t = opts.sort((a, b) => popCap(b) - popCap(a))[0], mig = Math.min(500, r.pop * 0.12);
-    r.pop -= mig; t.wild = false; t.pop = mig; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04;
+    r.pop -= mig; t.wild = false; t.pop = mig; t.vil = []; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04;
     t.polity = t.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 마을';
     const fid = ctlOf(r);
     if (fid) { t.infl[fid] = 45; t.op[fid] = 30; }
@@ -969,7 +1020,7 @@ function phasePolitics(fs) {
     nearArmy[f.id] = new Set(); armiesOf(f.id).filter(a => armySize(a) >= 200).forEach(a => { nearArmy[f.id].add(a.loc); GEO.adj[a.loc].forEach(n => nearArmy[f.id].add(n)); });
   }
   for (const r of regionList()) {
-    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.culture = 0.5; r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
+    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
     if (r.owner) continue;
     for (const f of fs) {
       const d = dists[f.id][r.id]; const ti = r.ties[f.id] || {};
@@ -1073,7 +1124,7 @@ function loadGame() {
   try {
     const s = localStorage.getItem(SAVE_KEY); if (!s) return false;
     const g = JSON.parse(s); if (g.v !== SAVE_VER) return false;
-    G = g; calcAll(); return true;
+    G = g; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); return true;
   } catch (e) { return false; }
 }
 function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }

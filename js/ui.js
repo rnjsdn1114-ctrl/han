@@ -175,7 +175,7 @@ const UI = {
       <table class="eco rounds"><tr><th>합</th><th>공격 전투력</th><th>방어 전투력</th><th>공격측 손실</th><th>방어측 손실</th><th>사기</th></tr>
         ${rep.rounds.map((x, i) => `<tr><td>${i + 1}</td><td>${fmt(x.A)}</td><td>${fmt(x.D)}</td><td class="neg">${Math.round(x.lossA * 100)}%</td><td class="neg">${Math.round(x.lossD * 100)}%</td><td>${x.aM} / ${x.dM}</td></tr>`).join('')}</table>
       <div class="bres"><div><span>공격측 사상자</span><b>${fmt(rep.lossA)}</b></div><div><span>방어측 사상자</span><b>${fmt(rep.lossD)}</b></div><div><span>${rep.routed ? '패주' : '후퇴 중 이탈'}</span><b>${fmt(rep.scattered)}</b></div></div>
-      <div class="bfinal ${mine ? (good ? 'good' : 'bad') : ''}">${rep.attWin ? '공격측 승리' : '방어측 승리'} — ${esc(won.name)}${rep.routed ? ` (${rep.routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}${rep.occupied ? ` · <b>${esc(rep.region)} 점령</b>` : rep.attWin ? '' : ' · 공격군은 출발지로 후퇴'}</div>
+      <div class="bfinal ${mine ? (good ? 'good' : 'bad') : ''}">${rep.attWin ? '공격측 승리' : '방어측 승리'} — ${esc(won.name)}${rep.routed ? ` (${rep.routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}${rep.occupied ? ` · <b>${esc(rep.region)} 점령</b>` : rep.attWin ? '' : ' · 공격군은 출발지로 후퇴'}${rep.burned ? ` · 🔥 ${esc(rep.burned)} 소실` : ''}</div>
       <div class="row"><button class="btn" onclick="UI.close();UI.queue()">확인</button>${more}</div></div>`);
   },
   showBattle(id) { const rep = G.battles.find(b => b.id === id); if (rep) this.battleReport(rep, false); },
@@ -283,8 +283,12 @@ const UI = {
           else { const rr = rel(G.player, st.fid); col = rr.war ? '#c0392b' : rr.alliance ? '#3f8fbf' : mix('#8a3a30', '#4f9a6a', clamp((rr.op + 100) / 200, 0, 1)); }
         }
       }
-      e.ov.setAttribute('fill', col || 'none'); e.ov.setAttribute('fill-opacity', op);
-      e.hatch.style.display = showOv && (st.k === 'subject' || r.occ > 0 || r.colonize) ? '' : 'none';
+      // 세력권/관계 보기: 칸을 채우지 않고 취락·마을 주변 생활권에만 색을 입힌다
+      e.ov.setAttribute('fill', 'none'); e.ov.setAttribute('fill-opacity', 0);
+      e.hatch.style.display = showOv && r.colonize ? '' : 'none';
+      this.drawTerritory(r, e, showOv && f ? { col, op, st, mine: play && st.fid === G.player } : null);
+      e.vg.innerHTML = '';
+      if (!r.wild) for (const v of r.vil) { const vs = 0.9 + Math.sqrt(villagePop(r, v) / 1000) * 0.6; const c = svgEl('circle', { cx: v.x, cy: v.y, r: vs, class: 'vil ' + st.k }, e.vg); if (f && st.k !== 'sphere') c.setAttribute('stroke', mix(f.color, '#000000', 0.35)); }
       // 취락 아이콘
       e.icon.innerHTML = '';
       const x = 0, y = 0;
@@ -301,6 +305,7 @@ const UI = {
     for (const b of MapView.borderEls) {
       const ca = ctlOf(G.regions[b.a]), cb = ctlOf(G.regions[b.b]);
       let cls = 'bd-none';
+      if (showOv) { b.el.setAttribute('class', cls); continue; }
       if (ca !== cb && (ca || cb)) cls = play && (ca === G.player || cb === G.player) ? 'bd-player' : 'bd-faction';
       else if (ca && ca === cb && (G.regions[b.a].owner !== G.regions[b.b].owner)) cls = 'bd-sub';
       b.el.setAttribute('class', cls);
@@ -309,6 +314,26 @@ const UI = {
     const a = this.selArmy && G.armies[this.selArmy];
     $('#hint').textContent = a ? `${a.name} 선택됨 — 이동·공격할 지역을 클릭하세요 · 같은 지역 클릭: 정지 · 우클릭/ESC: 선택 해제` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
     $('#hint').classList.toggle('on', !!a);
+  },
+  // 취락(중심)과 마을을 원과 길로 이은 생활권 영역. 겹침 없이 하나의 덩어리로 보이도록 그룹 불투명도를 쓴다.
+  drawTerritory(r, e, o) {
+    e.terr.innerHTML = '';
+    if (!o || r.wild) return;
+    const [cx, cy] = GEO.center[r.id], k = o.st.k;
+    const scale = k === 'sphere' ? 1.25 : k === 'direct' ? 0.75 + 0.25 * clamp(r.integ / 100, 0, 1) : 1;
+    const pts = [{ x: cx, y: cy, R: clamp(6 + Math.sqrt(mainPop(r)) / 6, 8, 24) * scale }]
+      .concat(r.vil.map(v => ({ x: v.x, y: v.y, R: clamp(3.5 + Math.sqrt(villagePop(r, v)) / 7, 5, 11) * scale })));
+    const opG = k === 'direct' ? 0.6 : k === 'subject' ? 0.42 : 0.2;
+    const g = svgEl('g', { opacity: opG }, e.terr);
+    const edge = k === 'sphere' ? null : (o.mine ? '#ffd84a' : mix(o.col, '#000000', 0.45));
+    const shape = (pass) => {
+      const sw = pass === 0 && edge ? 1.6 : 0;
+      for (const p of pts.slice(1)) svgEl('line', { x1: cx, y1: cy, x2: p.x, y2: p.y, stroke: pass === 0 && edge ? edge : o.col, 'stroke-width': Math.min(pts[0].R, p.R) * 1.1 + sw * 2, 'stroke-linecap': 'round' }, g);
+      for (const p of pts) svgEl('circle', { cx: p.x, cy: p.y, r: p.R + sw, fill: pass === 0 && edge ? edge : o.col }, g);
+    };
+    if (edge) shape(0);
+    shape(1);
+    if (k === 'subject' || r.occ > 0) for (const p of pts) svgEl('circle', { cx: p.x, cy: p.y, r: p.R, fill: 'url(#hatch)' }, e.terr);
   },
   renderArmies() {
     if (!G) return;
@@ -356,8 +381,9 @@ const UI = {
   },
   legendHTML() {
     return `<h4>지도 보기</h4><div class="legend">
-      <div><i class="lg-direct"></i>직접 지배 (세력 색)</div><div><i class="lg-subject"></i>복속 취락 (빗금)</div>
-      <div><i class="lg-sphere"></i>영향권 (옅은 색)</div><div><i class="lg-indep"></i>독립 취락 (자연색 + 마을)</div>
+      <div><i class="lg-direct"></i>직접 지배 — 취락·마을 주변 생활권</div><div><i class="lg-subject"></i>복속 취락 (빗금)</div>
+      <div><i class="lg-sphere"></i>영향권 (옅은 색)</div><div><i class="lg-indep"></i>독립 취락 (자연색)</div>
+      <div><i class="lg-vil"></i>마을 (작은 점)</div><div><i class="lg-nat"></i>그 사이의 땅 — 자연 그대로</div>
       <div><i class="lg-wild"></i>미개척지 (정착 취락 없음)</div><div><i class="lg-army"></i>군대 (깃발)</div>
       <div><i class="lg-river"></i>강 — 건너서 공격하면 불리</div><div><i class="lg-mt"></i>산악·삼림 — 수비 유리</div></div>`;
   },
@@ -519,6 +545,7 @@ const UI = {
         ${r.owner ? stat('통합도', `<span class="${r.integ < 50 ? 'neg' : ''}">${fmt(r.integ)}%</span>${r.occ > 0 ? ` <small class="neg">점령 ${r.occ}년</small>` : ''}`) : ''}
         ${play && r.owner !== G.player ? stat('우리에 대한 호감', `<span class="${(r.op[G.player] || 0) < 0 ? 'neg' : 'pos'}">${fmt(r.op[G.player] || 0)}</span>`) : ''}
       </div>`;
+    if (!r.wild) html += `<h4>생활권 취락 (${1 + r.vil.length}곳 · 마을 한도 ${villageCap(r)})</h4><div class="setl"><span>◉ ${esc(r.polity || r.name)} (중심)</span><span>${fmt(mainPop(r))}명</span>${r.vil.map(v => `<span>· ${esc(v.name)}</span><span>${fmt(villagePop(r, v))}명</span>`).join('')}</div><p class="small muted">인구가 수용력의 80%를 넘으면 새 마을(농경지)이 생겨 수용력 +10%, 식량 +4%. 인구가 줄거나 전쟁에 휘말리면 마을이 사라집니다.</p>`;
     else html += `<p class="small muted">정착 취락이 없는 ${T.name} 지대. 사람이 없는 땅은 아니며, 주변 공동체가 채집·수렵·목축 등으로 계절마다 이용합니다. 인구가 찬 이웃 취락에서 이주민이 들어와 새 마을이 생길 수 있습니다. 군대는 지나갈 수 있지만 보급이 소모됩니다.${play ? ' 인접한 직할지가 있으면 개척할 수 있습니다.' : ''}</p>`;
     if (!r.wild && !r.owner && inflRows.length) html += `<h4>영향력</h4>${inflRows.map(([k, v]) => `<div class="infl"><span>${esc(G.factions[k].name)}</span><div class="bar"><i style="width:${v}%;background:${G.factions[k].color}"></i></div><b>${fmt(v)}</b></div>`).join('')}`;
     // 통합 행동

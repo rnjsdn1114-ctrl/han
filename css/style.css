@@ -241,3 +241,9 @@ table.stab td:last-child { text-align: right; width: 40px; }
 /* 자연환경 레이어 */
 .passes .pass { fill: none; stroke: #f1e3b8; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
 .chips.nat span { background: rgba(120,160,120,.12); }
+/* 생활권 · 마을 */
+.vils .vil { fill: #e9dcb8; stroke: #4a3a20; stroke-width: .4; }
+.lg-vil { background: radial-gradient(circle, #e9dcb8 0 30%, transparent 35%), #6d7a52; }
+.lg-nat { background: linear-gradient(90deg, #8fa167, #6f8a55); }
+.setl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; margin: 4px 0 8px; }
+.setl span:nth-child(even) { text-align: right; color: var(--muted, #b8a888); }
