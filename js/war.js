@@ -1,4 +1,4 @@
-// ===== HAN 전쟁 체계 (A단계): 계절 이동 · 조우 · 지휘관 · 전술 전투 =====
+// ===== HAN 전쟁 체계 (A·B단계): 계절 이동 · 조우 · 지휘관 · 전술 전투 =====
 // 1턴(1년)을 4계절로 나누어 군대를 움직인다. 군대는 계절마다 이동력을 쌓아 다음 칸으로 간다.
 // 조우: 같은 칸 진입, 같은 경계를 마주 건너는 경우(경계 조우). 적 통제 지역(ZOC)에 들어가면 그 계절 이동이 끝난다.
 // 전투는 고유 ID를 가지며 여러 계절 이어질 수 있다. 전투 중인 군대는 움직이지 않는다.
@@ -372,12 +372,218 @@ function zocStop(a) {
   return null;
 }
 
+// ===== B단계: 작전 위임 =====
+// 군대에 '명령'을 주면 지휘관이 계절마다 상황을 보고 경로를 스스로 정한다. 직접 클릭 이동도 그대로 쓸 수 있다(명령 해제).
+const ORDERS = {
+  advance: { name: '진격', icon: '⚔', need: 'cell', desc: '목표 지역으로 진군해 점령한다' },
+  detour: { name: '우회', icon: '↪', need: 'cell', desc: '적 통제 지역과 적군을 피해 돌아서 목표로 간다' },
+  defend: { name: '방어', icon: '🛡', need: 'cell', desc: '지정 지역과 맞닿은 1칸을 지킨다' },
+  intercept: { name: '요격', icon: '🎯', need: 'cell', desc: '지정 지역 2칸 안에 들어온 적 군대를 친다' },
+  pursue: { name: '추격', icon: '🏹', need: 'army', desc: '지정한 적 군대를 쫓는다' },
+  retreat: { name: '후퇴', icon: '↩', need: null, desc: '가장 가까운 아군 지역으로 물러난다' },
+  siege: { name: '포위', icon: '🏯', need: 'cell', off: true, desc: 'C단계(공성 규칙) 이후 구현 예정' },
+};
+// 성격별 판단 기준: 교전을 거는 전력비 / 물러서는 전력비 (지휘관 없음 = none)
+const ENGAGE = { aggr: 0.9, caut: 1.5, def: 1.3, mob: 1.1, reck: 0.6, none: 1.2 };
+const FALLBACK = { aggr: 0.7, caut: 1.0, def: 0.85, mob: 0.9, reck: 0.4, none: 0.85 };
+const persOf = a => (cmdOf(a) ? cmdOf(a).pers : 'none');
+const ratioTxt = x => (x >= 10 ? '압도' : x.toFixed(1) + '배');
+
+// 목표 지역의 예상 방어력 (적 취락 방어 + 적 군대 × 지형)
+function localDefense(fid, rid) {
+  const r = G.regions[rid], c = ctlOf(r);
+  let d = !r.wild && c !== fid && !(c && rel(fid, c).alliance) ? settlementDefense(r) : 0;
+  for (const b of armiesAt(rid)) if (b.fid !== fid && atWar(fid, b.fid)) d += armyStrength(b) * TERRAIN[r.terrain].def;
+  return d;
+}
+// 칸과 맞닿은 칸에 있는 적 군대 전력 (지금 위협)
+function threatNear(a, rid = a.loc) {
+  let t = 0;
+  for (const n of [rid].concat(GEO.adj[rid])) for (const b of armiesAt(n)) if (b.fid !== a.fid && atWar(a.fid, b.fid)) t += armyStrength(b);
+  return t;
+}
+function cellsWithin(rid, rad) {
+  const d = { [rid]: 0 }, q = [rid];
+  while (q.length) { const u = q.shift(); if (d[u] >= rad) continue; for (const v of GEO.adj[u]) if (d[v] === undefined) { d[v] = d[u] + 1; q.push(v); } }
+  return d;
+}
+// 적 통제 지역과 적군을 피하는 경로 (우회)
+function findPathAvoid(fid, from, to) {
+  const pen = {};
+  for (const r of regionList()) {
+    if (r.id === to) continue;
+    let p = 0;
+    if (armiesAt(r.id).some(b => b.fid !== fid && atWar(fid, b.fid))) p += 4;
+    for (const n of GEO.adj[r.id]) {
+      const z = G.regions[n], zc = ctlOf(z);
+      if ((zc && zc !== fid && atWar(fid, zc) && z.garrison >= 30) || armiesAt(n).some(b => b.fid !== fid && atWar(fid, b.fid) && armySize(b) >= 100)) { p += 2; break; }
+    }
+    if (p) pen[r.id] = p;
+  }
+  const dist = { [from]: 0 }, prev = {}, done = new Set(), q = [from];
+  while (q.length) {
+    q.sort((x, y) => dist[x] - dist[y]);
+    const u = q.shift(); if (done.has(u)) continue; done.add(u);
+    if (u === to) break;
+    for (const v of GEO.adj[u]) {
+      if (done.has(v) || !passable(fid, v, to)) continue;
+      const nd = dist[u] + moveCost(u, v) + (pen[v] || 0);
+      if (dist[v] === undefined || nd < dist[v]) { dist[v] = nd; prev[v] = u; q.push(v); }
+    }
+  }
+  if (dist[to] === undefined) return null;
+  const path = []; let c = to;
+  while (c !== from) { path.unshift(c); c = prev[c]; }
+  return { path };
+}
+// 명령을 유지한 채 경로만 바꾼다
+function routeTo(a, dest, avoid) {
+  if (dest === a.loc) { a.path = []; a.dest = null; return true; }
+  if (targetBlock(a.fid, dest)) return false;
+  const p = avoid ? findPathAvoid(a.fid, a.loc, dest) : findPath(a.fid, a.loc, dest);
+  if (!p) return false;
+  a.dest = dest; a.path = p.path; return true;
+}
+function holdPos(a) { a.path = []; a.dest = null; }
+function nearestSafe(a) {
+  let best = null, bc = Infinity;
+  const d = cellsWithin(a.loc, 4);
+  for (const rid in d) {
+    const r = G.regions[rid], c = ctlOf(r);
+    if (!(c === a.fid || (c && rel(a.fid, c).alliance))) continue;
+    if (armiesAt(rid).some(b => b.fid !== a.fid && atWar(a.fid, b.fid))) continue;
+    const p = rid === a.loc ? { cost: 0 } : findPath(a.fid, a.loc, rid); if (!p) continue;
+    const cost = p.cost + threatNear(a, rid) / Math.max(1, armyStrength(a)) * 2;
+    if (cost < bc) { bc = cost; best = rid; }
+  }
+  return best;
+}
+function orderText(o) {
+  if (!o) return '';
+  const O = ORDERS[o.type];
+  const t = o.type === 'pursue' ? (G.armies[o.target] ? G.armies[o.target].name : '사라진 군대') : o.target ? G.regions[o.target].name : '';
+  return `${O.icon} ${O.name}${t ? ' → ' + t : ''}`;
+}
+
+// 명령 내리기 (플레이어·AI 공통)
+function issueOrder(aid, type, target) {
+  const a = G.armies[aid]; if (!a) return { ok: false, msg: '군대가 없습니다.' };
+  const O = ORDERS[type]; if (!O) return { ok: false, msg: '알 수 없는 명령' };
+  if (O.off) return { ok: false, msg: `${O.name}: ${O.desc}` };
+  if (O.need === 'cell') {
+    if (!target || !G.regions[target]) return { ok: false, msg: '목표 지역을 지정하세요.' };
+    if (type === 'advance' || type === 'detour') {
+      if (target === a.loc) return { ok: false, msg: '이미 그 지역에 있습니다.' };
+      const b = targetBlock(a.fid, target); if (b) return { ok: false, msg: b };
+      if (!findPath(a.fid, a.loc, target)) return { ok: false, msg: '갈 수 있는 경로가 없습니다.' };
+    }
+  }
+  if (O.need === 'army') {
+    const e = G.armies[target];
+    if (!e || e.fid === a.fid || !atWar(a.fid, e.fid)) return { ok: false, msg: '전쟁 중인 적 군대를 지정하세요.' };
+  }
+  a.order = { type, target: target || null, since: G.year };
+  a.thought = null; a.thoughtKey = null;
+  commandThink(a, true);
+  return { ok: true, msg: `${a.name}: ${orderText(a.order)} 명령${a.thought ? ' — ' + a.thought : ''}` };
+}
+function clearOrder(aid) { const a = G.armies[aid]; if (a) { a.order = null; a.thought = null; } }
+function haltAll(fid) {
+  let n = 0;
+  for (const a of armiesOf(fid)) { a.order = null; a.thought = null; if (a.path.length) n++; a.path = []; a.dest = null; }
+  return { ok: true, msg: `전군 정지: ${n}개 군이 이동을 멈췄다. (명령 모두 해제)` };
+}
+
+// 지휘관의 계절 판단. force=true면 지휘관 유무와 상관없이 지금 판단한다
+function commandThink(a, force) {
+  const o = a.order; if (!o || a.fight) return;
+  const c = cmdOf(a);
+  if (!c && !force && G.season !== 0 && a.path.length) return; // 지휘관이 없으면 봄에만 다시 판단
+  const pers = persOf(a), eng = ENGAGE[pers], fb = FALLBACK[pers];
+  const str = armyStrength(a), who = c ? c.name : a.name;
+  let say = null;
+  const retreatNow = why => {
+    const to = nearestSafe(a);
+    a.order = { type: 'retreat', target: null, since: G.year, resume: o.type === 'retreat' ? o.resume : o };
+    if (to && to !== a.loc) { routeTo(a, to); say = `${why}, ${G.regions[to].name}(으)로 후퇴`; }
+    else { holdPos(a); say = `${why}, 물러설 곳이 없어 버틴다`; }
+  };
+  // 공통: 바로 옆 적이 너무 강하면 물러선다 (후퇴·방어 거점 사수 제외)
+  const thr = threatNear(a), tr = thr ? str / thr : Infinity;
+  const fortified = o.type === 'defend' && a.loc === o.target && ctlOf(G.regions[a.loc]) === a.fid && pers !== 'caut';
+  if (o.type !== 'retreat' && thr && tr < fb && !fortified) retreatNow(`적 ${ratioTxt(1 / tr)} 전력 확인`);
+  else if ((o.type === 'advance' || o.type === 'detour') && a.supply < 30 && pers !== 'reck') retreatNow(`보급 ${Math.round(a.supply)}로 바닥`);
+  else if (o.type === 'advance' || o.type === 'detour') {
+    const T = o.target;
+    if (targetBlock(a.fid, T)) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${G.regions[T].name} 공격 명분이 사라져 제자리 방어로 전환`; }
+    else if (a.loc === T) { a.order = { type: 'defend', target: T, since: G.year }; holdPos(a); say = `${G.regions[T].name} 도착, 방어로 전환`; }
+    else {
+      // 공격적인 지휘관은 가까운 약한 적군을 먼저 친다
+      let opp = null;
+      if (pers === 'aggr' || pers === 'reck') for (const n of GEO.adj[a.loc]) for (const b of armiesAt(n)) {
+        if (b.fid === a.fid || !atWar(a.fid, b.fid) || targetBlock(a.fid, n)) continue;
+        const rr = str / Math.max(1, localDefense(a.fid, n));
+        if (rr >= eng * 1.3 && (!opp || rr > opp.rr)) opp = { n, rr, b };
+      }
+      const tdef = localDefense(a.fid, T), r = str / Math.max(1, tdef);
+      const near = GEO.adj[a.loc].includes(T);
+      if (opp) { routeTo(a, opp.n); say = `가까운 ${opp.b.name}(약 ${ratioTxt(opp.rr)} 우세)을 먼저 친다`; }
+      else if (near && r < eng) { holdPos(a); say = `${G.regions[T].name} 공략 전력비 ${ratioTxt(r)}로 부족, 대기`; }
+      else {
+        const avoid = o.type === 'detour' || pers === 'mob' || pers === 'caut';
+        if (routeTo(a, T, avoid)) say = `${G.regions[T].name}(으)로 ${avoid ? '우회 ' : ''}진군${near && tdef > 0 ? ` (전력비 ${ratioTxt(r)})` : ''}`;
+        else { holdPos(a); say = `${G.regions[T].name}(으)로 가는 길이 막혀 대기`; }
+      }
+    }
+  } else if (o.type === 'defend' || o.type === 'intercept') {
+    const C = o.target, rad = o.type === 'defend' ? 1 : 2, area = cellsWithin(C, rad);
+    let best = null;
+    for (const rid in area) for (const b of armiesAt(rid)) {
+      if (b.fid === a.fid || !atWar(a.fid, b.fid) || targetBlock(a.fid, rid)) continue;
+      const rr = str / Math.max(1, localDefense(a.fid, rid)), p = findPath(a.fid, a.loc, rid); if (!p) continue;
+      const sc = rr - p.cost * 0.15 + (ctlOf(G.regions[rid]) === a.fid ? 0.5 : 0);
+      if (!best || sc > best.sc) best = { rid, rr, b, sc };
+    }
+    if (best && best.rr >= eng) { routeTo(a, best.rid); say = `${best.b.name}이(가) ${G.regions[best.rid].name}에 나타남 (아군 ${ratioTxt(best.rr)}), ${o.type === 'defend' ? '출격' : '요격'}`; }
+    else if (a.loc !== C) { routeTo(a, C); say = best ? `${best.b.name}이(가) 강하다 (아군 ${ratioTxt(best.rr)}), ${G.regions[C].name}(으)로 돌아가 지킨다` : `${G.regions[C].name}(으)로 가서 지킨다`; }
+    else { holdPos(a); say = best ? `${best.b.name}이(가) 강하다 (아군 ${ratioTxt(best.rr)}), 자리를 지킨다` : `${G.regions[C].name} 경계 중`; }
+  } else if (o.type === 'pursue') {
+    const e = G.armies[o.target];
+    if (!e || !atWar(a.fid, e.fid)) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = '추격 대상이 사라져 제자리 방어'; }
+    else {
+      const p = findPath(a.fid, a.loc, e.loc), rr = str / Math.max(1, localDefense(a.fid, e.loc));
+      if (!p || p.cost > 6) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${e.name}을(를) 놓쳤다, 추격 중단`; }
+      else if (rr < fb) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${e.name}이(가) 더 강하다 (아군 ${ratioTxt(rr)}), 추격 중단`; }
+      else { routeTo(a, e.loc); say = `${e.name}을(를) ${G.regions[e.loc].name}까지 추격`; }
+    }
+  } else if (o.type === 'retreat') {
+    const r = G.regions[a.loc], safe = (ctlOf(r) === a.fid || (ctlOf(r) && rel(a.fid, ctlOf(r)).alliance)) && !threatNear(a, a.loc);
+    if (safe) {
+      const back = o.resume && (o.resume.type !== 'advance' && o.resume.type !== 'detour' || (a.supply >= 50 && a.morale >= 40));
+      if (back && a.path.length === 0 && o.since < G.year) { a.order = o.resume; a.thought = null; return commandThink(a, true); }
+      holdPos(a); say = `${r.name}에서 전열을 정비한다`;
+    } else {
+      const to = nearestSafe(a);
+      if (to && to !== a.loc) { routeTo(a, to); say = `${G.regions[to].name}(으)로 후퇴`; }
+      else { holdPos(a); say = '물러설 곳이 없어 버틴다'; }
+    }
+  }
+  if (say && say !== a.thought) {
+    const key = say.replace(/[\d.]+배|압도/g, '');
+    const changed = key !== a.thoughtKey;
+    a.thought = say; a.thoughtKey = key;
+    if (changed && a.fid === G.player) log(`🧭 ${who}: ${say}`, 'info', null, 'battle', a.id);
+  }
+}
+
 // ---------- 계절 이동 ----------
 function phaseMovement() {
   G.seasonKeys = {};
   for (let s = 0; s < 4; s++) {
     G.season = s;
     continueFights();
+    // B단계: 명령을 받은 군대의 지휘관이 계절마다 상황을 판단한다
+    for (const a of shuffle(Object.values(G.armies))) if (a.order && !a.fight) commandThink(a);
     const stopped = new Set();
     // 이동력 적립 · 충성도 낮은 지휘관의 불복종
     for (const a of Object.values(G.armies)) {

@@ -144,21 +144,12 @@ const AI = {
       if (cand.length) { const t = cand.sort((a, b) => G.factions[a].power - G.factions[b].power)[0]; doDiplo(f.id, t, 'war'); }
     }
   },
-  // 목표 지역의 예상 방어력
-  defenseAt(fid, rid) {
-    const r = G.regions[rid];
-    const c = ctlOf(r);
-    const hostileSettle = !r.wild && c !== fid;
-    let d = hostileSettle ? settlementDefense(r) : 0;
-    for (const b of armiesAt(rid)) if (b.fid !== fid && atWar(fid, b.fid)) d += armyStrength(b) * TERRAIN[r.terrain].def;
-    return d;
-  },
   moveArmies(f, exile) {
     const enemies = new Set(warsOf(f.id));
     const myArmies = armiesOf(f.id);
     for (const a of myArmies) {
       if (!G.armies[a.id]) continue;
-      if (a.path.length && Math.random() < 0.7) continue;
+      if (a.order && a.order.type !== 'defend' && Math.random() < 0.7) continue;
       const str = armyStrength(a);
       // 1) 위협받는 자기 취락 방어
       const threatened = owned(f.id).filter(r => GEO.adj[r.id].concat(r.id).some(n => armiesAt(n).some(b => enemies.has(b.fid))));
@@ -167,7 +158,7 @@ const AI = {
       const consider = (rid, bonus) => {
         if (targetBlock(f.id, rid)) return;
         const p = findPath(f.id, a.loc, rid); if (!p || p.cost > 7) return;
-        const def = this.defenseAt(f.id, rid);
+        const def = localDefense(f.id, rid);
         if (str < def * 1.3) return;
         const r = G.regions[rid];
         const score = bonus + (r.pop / 1000) - p.cost * 0.8 + (G.factions[ctlOf(r)] && G.factions[ctlOf(r)].capital === rid ? 3 : 0);
@@ -186,13 +177,14 @@ const AI = {
       }
       if (threatened.length && !best) {
         const t = threatened.sort((x, y) => findPathCost(f.id, a.loc, x.id) - findPathCost(f.id, a.loc, y.id))[0];
-        if (t.id !== a.loc) setDest(a.id, t.id);
+        if (!(a.order && a.order.type === 'defend' && a.order.target === t.id)) issueOrder(a.id, 'defend', t.id);
         continue;
       }
-      if (best) { setDest(a.id, best); continue; }
-      // 3) 할 일이 없으면 중심지 근처로 복귀
-      const r = G.regions[a.loc];
-      if (f.capital && ctlOf(r) !== f.id && !a.path.length) setDest(a.id, f.capital);
+      // AI도 플레이어와 같은 명령 체계를 쓴다: 진격(기동형 지휘관은 우회), 방어
+      if (best) { if (!(a.order && a.order.target === best)) issueOrder(a.id, cmdOf(a) && cmdOf(a).pers === 'mob' ? 'detour' : 'advance', best); continue; }
+      if (a.order && a.order.type === 'retreat') continue;
+      // 3) 할 일이 없으면 중심지를 지킨다
+      if (f.capital && !(a.order && a.order.type === 'defend' && a.order.target === f.capital)) issueOrder(a.id, 'defend', f.capital);
     }
     // 같은 곳의 군대 합치기
     const seen = {};

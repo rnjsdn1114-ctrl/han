@@ -22,7 +22,7 @@ const UI = {
     MapView.init($('#map'), id => this.click(id));
     MapView.onZoom = () => this.renderArmies();
     $('#map').addEventListener('click', () => { if (!MapView.dragged && this.selArmy) { this.selArmy = null; this.render(); } });
-    $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (this.selArmy) { this.selArmy = null; this.render(); } });
+    $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } if (this.selArmy) { this.selArmy = null; this.render(); } });
     $('#btnEnd').onclick = () => this.endTurn();
     $('#btnSave').onclick = () => this.toast(this.mode === 'play' && saveGame() ? '저장했습니다.' : '저장할 게임이 없습니다.', 'good');
     $('#btnLoad').onclick = () => { if (loadGame()) this.enterPlay('불러왔습니다.'); else this.toast(hasOldSave() ? '이전 버전(v1) 저장은 새 체계와 호환되지 않습니다. 새 게임을 시작하세요.' : '저장된 게임이 없습니다.', 'bad'); };
@@ -34,7 +34,7 @@ const UI = {
     $('#zoomHome').onclick = () => { const f = G && G.factions[G.player]; if (f && f.capital) MapView.focus(f.capital, 300); };
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return;
-      if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) return; this.selArmy = null; this.render(); }
+      if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) return; if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } this.selArmy = null; this.render(); }
       if (e.key === 'Enter' && this.mode === 'play' && $('#modal').classList.contains('hidden')) this.endTurn();
     });
     const tabs = [['domestic', '내정'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술']];
@@ -76,7 +76,22 @@ const UI = {
   // ---------- 상호작용 ----------
   click(id) {
     const a = this.selArmy && G.armies[this.selArmy];
+    const po = this.pendingOrder;
+    if (this.mode === 'play' && po && G.armies[po.aid]) {
+      this.pendingOrder = null;
+      let target = id;
+      if (ORDERS[po.type].need === 'army') {
+        const e = armiesAt(id).find(b => b.fid !== G.player && atWar(G.player, b.fid));
+        if (!e) { this.toast('그 지역에 전쟁 중인 적 군대가 없습니다.', 'bad'); this.render(); return; }
+        target = e.id;
+      }
+      const res = issueOrder(po.aid, po.type, target);
+      this.toast(res.msg, res.ok ? 'good' : 'bad');
+      this.sel = id; MapView.focusId = id;
+      this.render(); MapView.apply(); return;
+    }
     if (this.mode === 'play' && a && a.fid === G.player && id !== a.loc) {
+      clearOrder(a.id);
       const res = setDest(a.id, id);
       this.toast(res.msg, res.ok ? (res.hostile ? 'warn' : 'good') : 'bad');
       this.sel = id; MapView.focusId = id;
@@ -95,7 +110,19 @@ const UI = {
   act(res) { if (!res) return; if (res.msg) this.toast(res.msg, res.ok ? 'good' : 'bad'); if (res.army) this.selArmy = res.army; this.render(); },
   build(k) { this.act(build(G.player, this.sel, k)); },
   recruit(u, n) { this.act(recruit(G.player, this.sel, u, n, this.selArmy)); },
-  stopArmy(id) { this.act(setDest(id, G.armies[id].loc)); },
+  stopArmy(id) { clearOrder(id); this.act(setDest(id, G.armies[id].loc)); },
+  order(id, type) {
+    const a = G.armies[id]; if (!a) return;
+    const O = ORDERS[type];
+    if (O.off) { this.toast(`${O.name}: ${O.desc}`, 'warn'); return; }
+    if (type === 'retreat') { this.act(issueOrder(id, 'retreat')); return; }
+    if ((type === 'defend' || type === 'intercept') && this.sel && this.pendingOrder && this.pendingOrder.aid === id && this.pendingOrder.type === type) { this.pendingOrder = null; this.act(issueOrder(id, type, a.loc)); return; }
+    this.pendingOrder = { aid: id, type };
+    this.toast(`${O.icon} ${O.name}: 지도에서 ${O.need === 'army' ? '적 군대가 있는 지역' : '목표 지역'}을 클릭하세요.${type === 'defend' || type === 'intercept' ? ' (같은 버튼을 한 번 더 누르면 현재 위치)' : ''} 우클릭·Esc로 취소`, 'info');
+    this.render();
+  },
+  clearOrd(id) { clearOrder(id); this.act(setDest(id, G.armies[id].loc)); },
+  haltAll() { this.pendingOrder = null; this.act(haltAll(G.player)); },
   split(id) { this.act(splitArmy(id)); },
   merge(id) { this.act(mergeArmies(id)); },
   disband(id) { this.confirm(`${G.armies[id].name}을(를) 해산하시겠습니까?`, () => { this.selArmy = null; this.act(disband(id)); }); },
@@ -460,7 +487,11 @@ const UI = {
       <div class="ameters"><span>사기 ${Math.round(a.morale)}</span>${bar(a.morale, 100, a.morale < 30 ? 'low' : '')}<span>보급 ${Math.round(a.supply)}</span>${bar(a.supply, 100, a.supply < 30 ? 'low' : 'sup')}</div>
       ${(() => { const c = cmdOf(a); return c ? `<div class="small cmdline">🎖 <b>${esc(c.name)}</b> 무용 ${c.mu} · 전술 ${c.tac} · 기동 ${c.mob} · ${CPERS[c.pers].name} · <span class="${c.loyalty < 40 ? 'neg' : ''}">충성 ${Math.round(c.loyalty)}</span> <small class="muted">(${c.age}세, ${c.wins}승 ${c.losses}패)</small></div>` : '<div class="small neg">지휘관 없음 — 전투력 ×0.85, 전술 무작위</div>'; })()}
       <div class="small muted">이동력 ${maxMp(a)}/년 · 숙련 ${Math.round(a.exp || 0)} · 피로 ${Math.round(a.fatigue || 0)}${a.fight ? ' · <b class="warn-text">⚔ 전투 중 (이동 불가)</b>' : ''}${a.zoc && a.path.length ? ` · <span class="warn-text">적 통제 지역(${esc(a.zoc)} 인접)에서 정지</span>` : ''}</div>
-      ${full && sel ? `<div class="row" onclick="event.stopPropagation()">
+      ${a.order ? `<div class="small orderline"><b>${orderText(a.order)}</b>${a.thought ? ` <span class="muted">— ${esc(a.thought)}</span>` : ''}</div>` : ''}
+      ${full && sel ? `<div class="row orders" onclick="event.stopPropagation()">
+        ${Object.keys(ORDERS).map(k => { const O = ORDERS[k], on = this.pendingOrder && this.pendingOrder.aid === a.id && this.pendingOrder.type === k; return `<button class="btn xs ${on ? 'primary' : ''} ${O.off ? 'off' : ''}" ${O.off ? 'disabled' : ''} title="${O.off ? 'C단계 예정 — ' : ''}${O.desc}" onclick="UI.order('${a.id}','${k}')">${O.icon} ${O.name}${O.off ? ' (C단계 예정)' : ''}</button>`; }).join('')}
+        ${a.order ? `<button class="btn xs" onclick="UI.clearOrd('${a.id}')">명령 해제</button>` : ''}</div>
+      <div class="row" onclick="event.stopPropagation()">
         ${a.dest ? `<button class="btn xs" onclick="UI.stopArmy('${a.id}')">정지</button>` : ''}
         <button class="btn xs" onclick="UI.split('${a.id}')">분할</button><button class="btn xs" onclick="UI.merge('${a.id}')">합치기</button>
         ${cmdOf(a) ? `<button class="btn xs" onclick="UI.reward('${a.id}')" title="재화 20: 충성 +15">하사품</button>` : `<button class="btn xs" onclick="UI.general('${a.id}')">지휘관 임명</button>`}
@@ -477,7 +508,7 @@ const UI = {
       <div class="kv"><span>수비대 (취락 주둔 민병)</span><b>${fmt(f.garrisonN)}명</b></div>
       <div class="kv"><span>공격 / 방어 기술 보정</span><b>${pct(1 + fx(f, 'atk'))} / ${pct(1 + fx(f, 'def'))}</b></div>
       <div class="kv"><span>사기 상한</span><b>${fmt(moraleCap(f))}</b></div>
-      <h4>군대 <small class="muted">— 깃발이나 카드를 눌러 선택한 뒤 지도에서 목적지를 클릭</small></h4>
+      <h4>군대 <small class="muted">— 선택한 뒤 지도를 클릭하면 직접 이동, 명령 버튼을 누르면 지휘관에게 위임</small> ${mine.length ? `<button class="btn xs danger" onclick="UI.haltAll()">전군 정지</button>` : ''}</h4>
       ${mine.length ? mine.map(a => this.armyCard(a, true)).join('') : '<p class="muted small">군대가 없습니다. 직할 취락에서 병력을 모집하세요.</p>'}
       <h4>모집: ${r ? r.name : '-'}</h4>
       ${own ? `<div class="kv"><span>올해 동원 가능</span><b>${fmt(levyLeft(f, r))}명 (인구의 ${Math.round((STAGES[f.stage].levy + fx(f, 'levy')) * 100)}%)</b></div>

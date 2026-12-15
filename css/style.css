@@ -247,3 +247,6 @@ table.stab td:last-child { text-align: right; width: 40px; }
 .lg-nat { background: linear-gradient(90deg, #8fa167, #6f8a55); }
 .setl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; margin: 4px 0 8px; }
 .setl span:nth-child(even) { text-align: right; color: var(--muted, #b8a888); }
+.orderline { margin: 3px 0; color: #e8d9a8; }
+.row.orders { flex-wrap: wrap; gap: 3px; }
+.row.orders .btn.off { opacity: .45; cursor: not-allowed; }
