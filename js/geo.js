@@ -42,20 +42,35 @@ const FOREIGN_LL = {
 };
 
 const RIVERS_LL = [
-  { name: '압록강', pts: MAINLAND_LL.slice(0, 11) },
-  { name: '두만강', pts: MAINLAND_LL.slice(11, 19) },
+  { name: '압록강', pts: MAINLAND_LL.slice(0, 11), border: true },
+  { name: '두만강', pts: MAINLAND_LL.slice(11, 19), border: true },
   { name: '대동강', pts: [[126.9, 39.75], [126.4, 39.35], [125.75, 39.03], [125.4, 38.8], [125.25, 38.72]] },
   { name: '청천강', pts: [[126.8, 40.35], [126.3, 40.0], [125.9, 39.75], [125.55, 39.6], [125.3, 39.55]] },
-  { name: '한강', pts: [[128.4, 37.15], [128.0, 37.3], [127.5, 37.5], [127.3, 37.53], [126.98, 37.53], [126.8, 37.62], [126.6, 37.73]] },
+  { name: '성천강', pts: [[127.4, 40.3], [127.5, 40.05], [127.58, 39.82]] },
+  { name: '예성강', pts: [[126.75, 38.6], [126.6, 38.2], [126.45, 37.85]] },
   { name: '임진강', pts: [[127.3, 38.6], [127.0, 38.1], [126.75, 37.85], [126.62, 37.75]] },
+  { name: '북한강', pts: [[127.9, 38.35], [127.75, 37.95], [127.5, 37.65], [127.32, 37.53]] },
+  { name: '한강', pts: [[128.4, 37.15], [128.0, 37.3], [127.5, 37.5], [127.3, 37.53], [126.98, 37.53], [126.8, 37.62], [126.6, 37.73]] },
   { name: '금강', pts: [[127.5, 35.85], [127.55, 36.3], [127.35, 36.45], [127.0, 36.3], [126.75, 36.02]] },
-  { name: '낙동강', pts: [[128.75, 37.0], [128.5, 36.6], [128.35, 36.3], [128.45, 35.85], [128.45, 35.45], [128.75, 35.35], [128.95, 35.12]] },
+  { name: '만경강', pts: [[127.25, 35.9], [127.0, 35.85], [126.72, 35.88]] },
   { name: '영산강', pts: [[126.95, 35.32], [126.7, 35.05], [126.45, 34.82]] },
+  { name: '섬진강', pts: [[127.45, 35.78], [127.33, 35.45], [127.5, 35.2], [127.72, 35.02], [127.76, 34.92]] },
+  { name: '낙동강', pts: [[128.75, 37.0], [128.5, 36.6], [128.35, 36.3], [128.45, 35.85], [128.55, 35.56], [128.62, 35.40], [128.85, 35.36], [128.95, 35.12]] },
+  { name: '남강', pts: [[127.8, 35.6], [128.0, 35.27], [128.25, 35.25], [128.45, 35.38]] },
+  { name: '금호강', pts: [[129.05, 36.05], [128.85, 35.95], [128.6, 35.89], [128.45, 35.86]] },
 ];
-// 백두대간
+// 백두대간과 주요 산줄기
 const RIDGE_LL = [[128.08, 41.95], [128.0, 41.3], [127.6, 40.6], [127.15, 40.0], [127.2, 39.5], [127.4, 39.0], [127.9, 38.7], [128.3, 38.25], [128.6, 37.8], [128.85, 37.3], [128.65, 36.95], [128.2, 36.75], [127.85, 36.3], [127.7, 35.85], [127.72, 35.35]];
+const RANGES_LL = [
+  [[127.9, 37.1], [127.4, 36.8], [126.95, 36.6]],
+  [[127.6, 35.9], [127.2, 35.55], [126.8, 35.35]],
+  [[126.9, 40.9], [126.95, 40.3], [127.1, 39.8]],
+  [[126.9, 38.6], [126.3, 38.68], [125.7, 38.6]],
+  [[129.0, 35.8], [129.02, 35.55]],
+  [[129.2, 37.0], [129.15, 36.5], [129.1, 36.15]],
+];
 const PEAKS = [
-  ['백두산', 128.08, 42.0], ['금강산', 128.1, 38.6], ['설악산', 128.46, 38.12], ['태백산', 128.92, 37.1], ['지리산', 127.73, 35.33], ['한라산', 126.53, 33.36], ['낭림산', 126.9, 40.4],
+  ['백두산', 128.08, 42.0], ['금강산', 128.1, 38.6], ['설악산', 128.46, 38.12], ['태백산', 128.92, 37.1], ['지리산', 127.73, 35.33], ['한라산', 126.53, 33.36], ['낭림산', 126.9, 40.4], ['묘향산', 126.3, 40.0], ['가야산', 128.1, 35.82],
 ];
 
 // ---------- 기하 유틸 ----------
@@ -81,50 +96,113 @@ function clipHalf(poly, a, b) {
   }
   return out;
 }
+function segIntersect(p1, p2, p3, p4) {
+  const d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]);
+  if (Math.abs(d) < 1e-9) return false;
+  const t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d;
+  const u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d;
+  return t > 0 && t < 1 && u > 0 && u < 1;
+}
 const toPath = pts => 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
 const toLine = pts => 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
-
+function seededRng(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; };
+}
+// 두 점 사이를 자연스러운 곡선(중점 변위)으로 바꾼다. 같은 두 점이면 항상 같은 결과.
+function noisyLine(a, b, amp, depth, rng) {
+  let pts = [a, b];
+  let s = amp;
+  for (let d = 0; d < depth; d++) {
+    const out = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p = pts[i], q = pts[i + 1], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+      const off = (rng() - 0.5) * 2 * s * len;
+      out.push([(p[0] + q[0]) / 2 - dy / (len || 1) * off, (p[1] + q[1]) / 2 + dx / (len || 1) * off], q);
+    }
+    pts = out; s *= 0.55;
+  }
+  return pts;
+}
 
 // ---------- 지역 기하 생성 ----------
 const GEO = (() => {
-  const mainland = MAINLAND_LL.map(p => proj(p[0], p[1]));
+  const mainlandRaw = MAINLAND_LL.map(p => proj(p[0], p[1]));
   const jeju = JEJU_LL.map(p => proj(p[0], p[1]));
-  const onLand = p => pointInPoly(p, mainland) || pointInPoly(p, jeju);
+  const onLand = p => pointInPoly(p, mainlandRaw) || pointInPoly(p, jeju);
+  // 해안선도 약간 불규칙하게
+  const roughen = (poly, key) => { const out = []; for (let i = 0; i < poly.length; i++) { const seg = noisyLine(poly[i], poly[(i + 1) % poly.length], 0.12, 2, seededRng(key + i)); out.push(...seg.slice(0, -1)); } return out; };
+  const mainland = roughen(mainlandRaw, 'coast');
   const ids = REGIONS.map(d => d.id);
   const seeds = REGIONS.map(d => proj(d.lon, d.lat));
-  const box = [[0, 0], [MAP.W, 0], [MAP.W, MAP.H], [0, MAP.H]];
-  const cells = seeds.map((s, i) => { let poly = box; seeds.forEach((o, j) => { if (i !== j) poly = clipHalf(poly, s, o); }); return poly; });
+  const box = [[-60, -60], [MAP.W + 60, -60], [MAP.W + 60, MAP.H + 60], [-60, MAP.H + 60]];
+  // 꼭짓점 스냅 (이웃 셀이 같은 꼭짓점을 공유하도록)
+  const grid = new Map(), canon = [];
+  const snap = p => {
+    const gx = Math.round(p[0] * 5), gy = Math.round(p[1] * 5);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const c = grid.get((gx + dx) + ',' + (gy + dy));
+      if (c) for (const q of c) if (Math.abs(q[0] - p[0]) < 0.05 && Math.abs(q[1] - p[1]) < 0.05) return q;
+    }
+    const k = gx + ',' + gy; if (!grid.has(k)) grid.set(k, []);
+    const q = [p[0], p[1]]; q.id = canon.length; canon.push(q); grid.get(k).push(q); return q;
+  };
+  const cells = seeds.map((s, i) => { let poly = box; seeds.forEach((o, j) => { if (i !== j) poly = clipHalf(poly, s, o); }); return poly.map(snap).filter((p, k, a) => p !== a[(k + 1) % a.length]); });
+  const edgeCache = {};
+  const noisyEdge = (p, q) => {
+    const fwd = p.id < q.id, a = fwd ? p : q, b = fwd ? q : p, key = a.id + '_' + b.id;
+    if (!edgeCache[key]) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      edgeCache[key] = len < 1.5 ? [a, b] : noisyLine(a, b, 0.2, 3, seededRng(key));
+    }
+    return fwd ? edgeCache[key] : edgeCache[key].slice().reverse();
+  };
+  const poly = {};
+  ids.forEach((id, i) => { const c = cells[i], out = []; for (let k = 0; k < c.length; k++) out.push(...noisyEdge(c[k], c[(k + 1) % c.length]).slice(0, -1)); poly[id] = out; });
   const adj = {}; ids.forEach(id => adj[id] = new Set());
   const edges = [];
-  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-    const a = seeds[i], b = seeds[j];
-    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = b[0] - a[0], ny = b[1] - a[1], nl = Math.hypot(nx, ny);
-    const onB = cells[i].filter(p => Math.abs(((p[0] - mx) * nx + (p[1] - my) * ny) / nl) < 0.05);
-    if (onB.length < 2) continue;
-    let best = [onB[0], onB[1]], bd = 0;
-    for (const p of onB) for (const q of onB) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > bd) { bd = d; best = [p, q]; } }
-    if (bd < 0.5) continue;
-    edges.push({ a: ids[i], b: ids[j], seg: best });
-    let land = false;
-    for (let k = 0; k <= 16 && !land; k++) {
-      const t = k / 16, p = [best[0][0] + (best[1][0] - best[0][0]) * t, best[0][1] + (best[1][1] - best[0][1]) * t];
-      if (onLand(p)) land = true;
+  for (let i = 0; i < ids.length; i++) {
+    const c = cells[i];
+    for (let k = 0; k < c.length; k++) {
+      const p = c[k], q = c[(k + 1) % c.length];
+      // 이 변을 공유하는 다른 셀 찾기
+      for (let j = i + 1; j < ids.length; j++) {
+        const cj = cells[j]; const ip = cj.indexOf(p), iq = cj.indexOf(q);
+        if (ip < 0 || iq < 0) continue;
+        const n = cj.length; if (!((ip + 1) % n === iq || (iq + 1) % n === ip)) continue;
+        let land = false;
+        for (let s = 0; s <= 16 && !land; s++) { const t = s / 16; if (onLand([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])) land = true; }
+        if (!land) continue;
+        adj[ids[i]].add(ids[j]); adj[ids[j]].add(ids[i]);
+        edges.push({ a: ids[i], b: ids[j], pts: noisyEdge(p, q) });
+      }
     }
-    if (land) { adj[ids[i]].add(ids[j]); adj[ids[j]].add(ids[i]); }
   }
   EXTRA_ADJ.forEach(([a, b]) => { adj[a].add(b); adj[b].add(a); });
-  // 육지 안의 셀 면적 근사 (라벨 표시 판단용)
+  // 강을 사이에 둔 인접 관계 (도하 판정)
+  const riverEdge = {};
+  const riversXY = RIVERS_LL.map(r => ({ name: r.name, pts: r.pts.map(p => proj(p[0], p[1])) }));
+  for (const id of ids) for (const nb of adj[id]) {
+    if (id > nb) continue;
+    const a = seeds[ids.indexOf(id)], b = seeds[ids.indexOf(nb)];
+    for (const rv of riversXY) {
+      let hit = false;
+      for (let k = 0; k < rv.pts.length - 1 && !hit; k++) if (segIntersect(a, b, rv.pts[k], rv.pts[k + 1])) hit = true;
+      if (hit) { riverEdge[id + '|' + nb] = riverEdge[nb + '|' + id] = rv.name; break; }
+    }
+  }
   const area = {};
   ids.forEach((id, i) => {
     const c = cells[i]; let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     c.forEach(p => { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); });
-    let inside = 0, n = 0;
-    for (let x = minx; x <= maxx; x += 3) for (let y = miny; y <= maxy; y += 3) { n++; if (pointInPoly([x, y], c) && onLand([x, y])) inside++; }
+    let inside = 0;
+    for (let x = minx; x <= maxx; x += 3) for (let y = miny; y <= maxy; y += 3) if (pointInPoly([x, y], c) && onLand([x, y])) inside++;
     area[id] = inside * 9;
   });
   const center = {}, cell = {}, adjArr = {};
   ids.forEach((id, i) => { center[id] = seeds[i]; cell[id] = cells[i]; adjArr[id] = [...adj[id]]; });
-  return { mainland, jeju, center, cell, adj: adjArr, edges, area };
+  return { mainland, jeju, center, cell, poly, adj: adjArr, edges, area, riverEdge, onLand };
 })();
 
 // ---------- SVG ----------
@@ -135,9 +213,24 @@ function svgEl(tag, attrs, parent) {
   if (parent) parent.appendChild(e);
   return e;
 }
+function terrainDecor(id, terrain, g) {
+  const rng = seededRng('dec' + id), [cx, cy] = GEO.center[id], c = GEO.cell[id];
+  const n = { mountain: 7, forest: 9, marsh: 6, hill: 5 }[terrain] || 0;
+  const R = Math.sqrt(GEO.area[id] || 100) * 0.45;
+  for (let i = 0, tries = 0; i < n && tries < 60; tries++) {
+    const x = cx + (rng() - 0.5) * 2 * R, y = cy + (rng() - 0.5) * 2 * R;
+    if (!pointInPoly([x, y], c) || !GEO.onLand([x, y]) || Math.hypot(x - cx, y - cy) < 5) continue;
+    i++;
+    const s = 2.2 + rng() * 1.6;
+    if (terrain === 'mountain') svgEl('path', { d: `M${x - s},${y + s * 0.6}L${x},${y - s * 0.8}L${x + s},${y + s * 0.6}`, class: 'dc-mt' }, g);
+    else if (terrain === 'forest') svgEl('circle', { cx: x, cy: y, r: s * 0.55, class: 'dc-fr' }, g);
+    else if (terrain === 'marsh') svgEl('path', { d: `M${x - s},${y}h${s * 0.8}M${x + s * 0.2},${y + 1.4}h${s * 0.8}`, class: 'dc-ms' }, g);
+    else if (terrain === 'hill') svgEl('path', { d: `M${x - s},${y + 1}Q${x},${y - s * 0.9} ${x + s},${y + 1}`, class: 'dc-hl' }, g);
+  }
+}
 
 const MapView = {
-  svg: null, els: {}, borderEls: [], vb: null, dragged: false,
+  svg: null, els: {}, borderEls: [], vb: null, dragged: false, k: 1, onZoom: null, focusId: null,
   init(svg, onClick) {
     this.svg = svg;
     this.vb = [0, 0, MAP.W, MAP.H];
@@ -145,13 +238,13 @@ const MapView = {
     const clip = svgEl('clipPath', { id: 'landClip' }, defs);
     svgEl('path', { d: toPath(GEO.mainland) }, clip);
     svgEl('path', { d: toPath(GEO.jeju) }, clip);
-    const pat = svgEl('pattern', { id: 'hatch', width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
-    svgEl('rect', { width: 1.6, height: 5, fill: 'rgba(0,0,0,0.3)' }, pat);
+    const pat = svgEl('pattern', { id: 'hatch', width: 4, height: 4, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+    svgEl('rect', { width: 1.2, height: 4, fill: 'rgba(20,10,0,0.45)' }, pat);
     const grad = svgEl('radialGradient', { id: 'sea', cx: '50%', cy: '50%', r: '75%' }, defs);
     svgEl('stop', { offset: '0%', 'stop-color': '#3b6a78' }, grad);
     svgEl('stop', { offset: '100%', 'stop-color': '#1d3c48' }, grad);
     for (const t of ['move', 'attack']) {
-      const m = svgEl('marker', { id: 'arr-' + t, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto' }, defs);
+      const m = svgEl('marker', { id: 'arr-' + t, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 4, markerHeight: 4, orient: 'auto' }, defs);
       svgEl('path', { d: 'M0,0L10,5L0,10z', fill: t === 'move' ? '#f6e7b0' : '#ff5a3c' }, m);
     }
     svgEl('rect', { x: -1000, y: -1000, width: MAP.W + 2000, height: MAP.H + 2000, fill: 'url(#sea)' }, svg);
@@ -161,54 +254,63 @@ const MapView = {
     lbl('요 동', 125.4, 42.5, 'geo-label big'); lbl('동 해', 130.6, 39.5, 'sea-label'); lbl('서 해', 124.4, 36.8, 'sea-label');
     lbl('왜', 131.0, 33.5, 'geo-label'); lbl('우산국', 130.87, 37.38, 'geo-label tiny');
 
-    const rg = svgEl('g', { 'clip-path': 'url(#landClip)' }, svg);
+    const land = svgEl('g', { 'clip-path': 'url(#landClip)' }, svg);
+    const base = svgEl('g', {}, land), dec = svgEl('g', { class: 'nohit decor' }, land), over = svgEl('g', { class: 'nohit' }, land);
     for (const d of REGIONS) {
-      const el = svgEl('path', { d: toPath(GEO.cell[d.id]), class: 'region' }, rg);
+      const dpath = toPath(GEO.poly[d.id]);
+      const el = svgEl('path', { d: dpath, class: 'region' }, base);
       el.addEventListener('click', ev => { ev.stopPropagation(); if (!this.dragged) onClick(d.id); });
-      const hatch = svgEl('path', { d: toPath(GEO.cell[d.id]), fill: 'url(#hatch)', class: 'nohit' }, rg);
-      this.els[d.id] = { path: el, hatch };
+      terrainDecor(d.id, d.terrain, dec);
+      const ov = svgEl('path', { d: dpath, class: 'ov' }, over);
+      const hatch = svgEl('path', { d: dpath, fill: 'url(#hatch)', class: 'ov' }, over);
+      this.els[d.id] = { path: el, ov, hatch, dpath };
     }
-    const bl = svgEl('g', { 'clip-path': 'url(#landClip)', class: 'nohit' }, svg);
-    for (const e of GEO.edges) this.borderEls.push({ a: e.a, b: e.b, el: svgEl('line', { x1: e.seg[0][0], y1: e.seg[0][1], x2: e.seg[1][0], y2: e.seg[1][1] }, bl) });
+    const cellLines = svgEl('g', { class: 'nohit cell-lines' }, land);
+    const bl = svgEl('g', { class: 'nohit' }, land);
+    for (const e of GEO.edges) {
+      const d = toLine(e.pts);
+      svgEl('path', { d }, cellLines);
+      this.borderEls.push({ a: e.a, b: e.b, el: svgEl('path', { d, class: 'bd-none' }, bl) });
+    }
+    this.hlLayer = svgEl('g', { class: 'nohit' }, svg);
     svgEl('path', { d: toPath(GEO.mainland), class: 'coast' }, svg);
     svgEl('path', { d: toPath(GEO.jeju), class: 'coast' }, svg);
     const rv = svgEl('g', { class: 'nohit' }, svg);
-    RIVERS_LL.forEach((r, i) => svgEl('path', { d: toLine(r.pts.map(p => proj(p[0], p[1]))), class: i < 2 ? 'river wide' : 'river' }, rv));
+    RIVERS_LL.forEach(r => { const pts = r.pts.map(p => proj(p[0], p[1])); const sm = []; for (let i = 0; i < pts.length - 1; i++) sm.push(...noisyLine(pts[i], pts[i + 1], 0.15, 2, seededRng(r.name + i)).slice(0, -1)); sm.push(pts[pts.length - 1]); svgEl('path', { d: toLine(sm), class: r.border ? 'river wide' : 'river' }, rv); });
     const mt = svgEl('g', { class: 'nohit' }, svg);
     svgEl('path', { d: toLine(RIDGE_LL.map(p => proj(p[0], p[1]))), class: 'ridge' }, mt);
-    PEAKS.forEach(([n, lon, lat]) => {
-      const [x, y] = proj(lon, lat);
-      svgEl('path', { d: `M${x - 5},${y + 4}L${x},${y - 5}L${x + 5},${y + 4}Z`, class: 'peak' }, mt);
-    });
-    this.orderLayer = svgEl('g', { class: 'nohit' }, svg);
-    const lab = svgEl('g', { class: 'nohit labels' }, svg);
+    RANGES_LL.forEach(r => svgEl('path', { d: toLine(r.map(p => proj(p[0], p[1]))), class: 'ridge thin' }, mt));
+    PEAKS.forEach(([n, lon, lat]) => { const [x, y] = proj(lon, lat); svgEl('path', { d: `M${x - 4},${y + 3}L${x},${y - 4}L${x + 4},${y + 3}Z`, class: 'peak' }, mt); });
+    this.pathLayer = svgEl('g', { class: 'nohit' }, svg);
+    const lab = svgEl('g', { class: 'labels' }, svg);
     for (const d of REGIONS) {
       const [x, y] = GEO.center[d.id];
-      const g = svgEl('g', {}, lab);
-      const star = svgEl('path', { d: starPath(x, y, 4.5, 2), class: 'cap-star' }, g);
-      const dot = svgEl('circle', { cx: x, cy: y, r: 1.6, class: 'city' }, g);
-      const name = svgEl('text', { x, y: y - 4, class: 'rname' }, g); name.textContent = d.name;
-      const pol = svgEl('text', { x, y: y + 8, class: 'rpol' }, g);
-      const troop = svgEl('text', { x, y: y + 15, class: 'rtroop' }, g);
-      Object.assign(this.els[d.id], { g, star, dot, name, pol, troop });
+      const g = svgEl('g', { class: 'nohit' }, lab);
+      const icon = svgEl('g', {}, g);
+      const name = svgEl('text', { x, y: y - 5, class: d.wild ? 'wname' : 'rname' }, g); name.textContent = d.name;
+      const pol = svgEl('text', { x, y: y + 9, class: 'rpol' }, g);
+      Object.assign(this.els[d.id], { g, icon, name, pol });
     }
+    this.armyLayer = svgEl('g', { class: 'armies' }, svg);
     this.enablePanZoom();
     this.apply();
   },
   apply() {
     this.svg.setAttribute('viewBox', this.vb.map(v => v.toFixed(1)).join(' '));
-    // 확대 수준에 따라 라벨 크기·표시 조정
     const r = this.svg.getBoundingClientRect();
     const scale = r.width ? Math.min(r.width / this.vb[2], r.height / this.vb[3]) : 1;
     const fs = Math.max(3.2, Math.min(9, 11 / scale));
+    this.k = fs / 7;
     this.svg.style.setProperty('--fs', fs + 'px');
     for (const d of REGIONS) {
       const big = Math.sqrt(GEO.area[d.id]) * scale;
       const e = this.els[d.id];
-      e.name.style.display = big > 26 || d.id === this.focusId ? '' : 'none';
-      e.pol.style.display = big > 60 ? '' : 'none';
-      e.troop.style.display = big > 45 ? '' : 'none';
+      e.name.style.display = (d.wild ? big > 70 : big > 26) || d.id === this.focusId ? '' : 'none';
+      e.pol.style.display = big > 55 ? '' : 'none';
     }
+    const ik = Math.max(0.45, Math.min(1.3, this.k));
+    for (const d of REGIONS) { const [x, y] = GEO.center[d.id], e = this.els[d.id]; e.icon.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${ik.toFixed(3)})`); e.name.setAttribute('y', (y - 2 - 4 * ik).toFixed(1)); e.pol.setAttribute('y', (y + 4 + 4 * ik).toFixed(1)); }
+    if (this.onZoom) this.onZoom();
   },
   focus(id, w = 260) {
     const [x, y] = GEO.center[id];

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HAN — 고대 한반도 대전략</title>
-  <meta name="claude:search" content="고대 한반도를 무대로 한 턴제 대전략 게임 HAN. 삼한 소국 하나를 골라 농경지·시장·관개 시설을 짓고 인구와 자원을 키우며, 외교·조공·속국화·전쟁으로 이웃을 통합해 신라·가야·백제·고구려 또는 새 나라를 세운다. 시·군 단위로 나뉜 한반도 SVG 지도와 양피지 톤의 전략 게임 화면.">
+  <meta name="claude:search" content="삼국 형성 이전 고대 한반도를 무대로 한 턴제 대전략 게임 HAN. 작은 취락 하나에서 시작해 독립 취락과 교역·혼인·조공·복속으로 영향권을 넓히고, 지형과 강을 활용한 군대 이동과 전투로 세력을 키워 신라·가야·백제·고구려 또는 새 나라를 세운다. 불규칙한 경계의 한반도 지도, 미개척지, 취락 아이콘, 군대 깃발, 전투 보고서, 5분야 기술 트리, 안정도 표시.">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="setup">
@@ -23,9 +23,9 @@
     <section id="center">
       <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="map-tools">
-        <select id="mapMode">
-          <option value="faction">세력</option><option value="relation">외교 관계</option><option value="terrain">지형</option>
-          <option value="pop">인구</option><option value="agri">농업</option><option value="culture">문화</option><option value="stability">안정도</option>
+        <select id="mapMode" title="지도 보기">
+          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">지형</option><option value="relation">외교 관계</option>
+          <option value="influence">우리 영향력</option><option value="integ">통합도</option><option value="pop">인구</option>
         </select>
         <button class="btn xs" id="zoomIn">＋</button><button class="btn xs" id="zoomOut">－</button>
         <button class="btn xs" id="zoomAll">전체</button><button class="btn xs" id="zoomHome">도읍</button>
@@ -35,7 +35,7 @@
     <aside id="right"></aside>
   </main>
   <footer id="bottom">
-    <div id="log"></div>
+    <div id="logWrap"><div id="logTabs"><button data-f="all">전체</button><button data-f="battle">전투</button><button data-f="event">사건</button></div><div id="log"></div></div>
     <div id="status"></div>
     <button id="btnEnd">턴 종료<small>1년 진행 · Enter</small></button>
   </footer>

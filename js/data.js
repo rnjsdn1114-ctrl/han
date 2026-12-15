@@ -1,19 +1,19 @@
 // ===== HAN 정적 데이터 (지도 렌더링 코드와 분리) =====
-// 지역: id, 현대 지명(게임용 구분), 고대 세력명, 경도, 위도, 지형, 초기 인구, 특성
-// 새 지역은 이 배열에 한 줄을 추가하면 지도·인접·게임 시스템에 자동 반영된다.
+// 취락: id, 현대 지명(위치 구분용), 고대 공동체명, 경도, 위도, 지형, 초기 인구, 특성
+// 새 취락/미개척지는 아래 배열에 한 줄을 추가하면 지도·인접·게임 시스템에 자동 반영된다.
 const REGIONS = [
   // ── 영남 (세분화) ──
   { id: 'miryang', name: '밀양', polity: '미리미동국', lon: 128.75, lat: 35.50, terrain: 'river', pop: 3600 },
   { id: 'gyeongju', name: '경주', polity: '사로국', lon: 129.22, lat: 35.84, terrain: 'plain', pop: 5200 },
   { id: 'gimhae', name: '김해', polity: '구야국', lon: 128.88, lat: 35.23, terrain: 'river', pop: 5000, iron: true, coastal: true },
-  { id: 'changnyeong', name: '창녕', polity: '비사벌', lon: 128.49, lat: 35.54, terrain: 'river', pop: 3200 },
-  { id: 'yangsan', name: '양산', polity: '삽량', lon: 129.04, lat: 35.36, terrain: 'river', pop: 2800 },
+  { id: 'changnyeong', name: '창녕', polity: '비사벌', lon: 128.49, lat: 35.54, terrain: 'marsh', pop: 3000 },
+  { id: 'yangsan', name: '양산', polity: '삽량', lon: 129.04, lat: 35.36, terrain: 'hill', pop: 2800 },
   { id: 'ulsan', name: '울산', polity: '우시산국', lon: 129.31, lat: 35.55, terrain: 'coast', pop: 3400, iron: true },
   { id: 'busan', name: '부산', polity: '독로국', lon: 129.06, lat: 35.15, terrain: 'coast', pop: 3600 },
   { id: 'daegu', name: '대구', polity: '달구벌', lon: 128.60, lat: 35.87, terrain: 'plain', pop: 4600 },
-  { id: 'cheongdo', name: '청도', polity: '이서국', lon: 128.73, lat: 35.66, terrain: 'mountain', pop: 2600 },
-  { id: 'uiseong', name: '의성', polity: '소문국', lon: 128.70, lat: 36.35, terrain: 'plain', pop: 3000 },
-  { id: 'andong', name: '안동', polity: '고타야', lon: 128.73, lat: 36.60, terrain: 'mountain', pop: 2800 },
+  { id: 'cheongdo', name: '청도', polity: '이서국', lon: 128.73, lat: 35.66, terrain: 'hill', pop: 2600 },
+  { id: 'uiseong', name: '의성', polity: '소문국', lon: 128.70, lat: 36.35, terrain: 'hill', pop: 3000 },
+  { id: 'andong', name: '안동', polity: '고타야', lon: 128.73, lat: 36.60, terrain: 'hill', pop: 2800 },
   { id: 'pohang', name: '포항', polity: '근기국', lon: 129.36, lat: 36.03, terrain: 'coast', pop: 3000 },
   { id: 'yeongcheon', name: '영천', polity: '골벌국', lon: 128.94, lat: 35.97, terrain: 'plain', pop: 3000 },
   { id: 'hapcheon', name: '합천', polity: '다라국', lon: 128.17, lat: 35.57, terrain: 'mountain', pop: 2700, iron: true },
@@ -21,10 +21,10 @@ const REGIONS = [
   { id: 'jinju', name: '진주', polity: '거열', lon: 128.08, lat: 35.20, terrain: 'river', pop: 3600 },
   { id: 'changwon', name: '창원', polity: '탁순국', lon: 128.64, lat: 35.24, terrain: 'coast', pop: 3200, iron: true },
   { id: 'haman', name: '함안', polity: '안라국', lon: 128.41, lat: 35.28, terrain: 'river', pop: 3800 },
-  { id: 'goryeong', name: '고령', polity: '반로국', lon: 128.26, lat: 35.73, terrain: 'river', pop: 3400 },
+  { id: 'goryeong', name: '고령', polity: '반로국', lon: 128.26, lat: 35.73, terrain: 'hill', pop: 3400 },
   { id: 'seongju', name: '성주', polity: '성산', lon: 128.28, lat: 35.92, terrain: 'plain', pop: 2800 },
   { id: 'sangju', name: '상주', polity: '사벌국', lon: 128.16, lat: 36.41, terrain: 'plain', pop: 3400 },
-  { id: 'gimcheon', name: '김천', polity: '감문국', lon: 128.11, lat: 36.12, terrain: 'mountain', pop: 2600 },
+  { id: 'gimcheon', name: '김천', polity: '감문국', lon: 128.11, lat: 36.12, terrain: 'hill', pop: 2600 },
   { id: 'goseong', name: '고성', polity: '고자미동국', lon: 128.32, lat: 34.97, terrain: 'coast', pop: 2800 },
   { id: 'yeongdeok', name: '영덕', polity: '야시홀', lon: 129.36, lat: 36.41, terrain: 'coast', pop: 2000 },
   { id: 'yeongju', name: '영주', polity: '내기', lon: 128.62, lat: 36.82, terrain: 'mountain', pop: 2200 },
@@ -32,7 +32,7 @@ const REGIONS = [
   { id: 'iksan', name: '익산', polity: '건마국', lon: 126.96, lat: 36.00, terrain: 'plain', pop: 3400 },
   { id: 'jeonju', name: '전주', polity: '완산', lon: 127.15, lat: 35.80, terrain: 'plain', pop: 3200 },
   { id: 'jeongeup', name: '정읍', polity: '고사부리', lon: 126.86, lat: 35.57, terrain: 'plain', pop: 2800 },
-  { id: 'namwon', name: '남원', polity: '고룡', lon: 127.39, lat: 35.42, terrain: 'mountain', pop: 2400 },
+  { id: 'namwon', name: '남원', polity: '고룡', lon: 127.39, lat: 35.42, terrain: 'hill', pop: 2400 },
   { id: 'gwangju', name: '광주', polity: '무진', lon: 126.90, lat: 35.16, terrain: 'plain', pop: 3000 },
   { id: 'naju', name: '나주', polity: '신미국', lon: 126.70, lat: 34.98, terrain: 'river', pop: 3600 },
   { id: 'suncheon', name: '순천', polity: '감해비리', lon: 127.49, lat: 34.95, terrain: 'coast', pop: 2400 },
@@ -44,22 +44,22 @@ const REGIONS = [
   { id: 'buyeo', name: '부여', polity: '사비', lon: 126.91, lat: 36.27, terrain: 'river', pop: 2800 },
   { id: 'cheongju', name: '청주', polity: '상당', lon: 127.49, lat: 36.64, terrain: 'plain', pop: 3000 },
   { id: 'chungju', name: '충주', polity: '국원', lon: 127.93, lat: 36.99, terrain: 'river', pop: 2800, iron: true },
-  { id: 'daejeon', name: '대전', polity: '우술', lon: 127.38, lat: 36.35, terrain: 'plain', pop: 2600 },
+  { id: 'daejeon', name: '대전', polity: '우술', lon: 127.38, lat: 36.35, terrain: 'hill', pop: 2600 },
   { id: 'seosan', name: '서산', polity: '치리국', lon: 126.45, lat: 36.78, terrain: 'coast', pop: 2200 },
   // ── 한강·경기 ──
   { id: 'hanam', name: '하남', polity: '십제', lon: 127.10, lat: 37.53, terrain: 'river', pop: 4500 },
   { id: 'incheon', name: '인천', polity: '미추홀', lon: 126.68, lat: 37.45, terrain: 'coast', pop: 3000 },
   { id: 'suwon', name: '수원', polity: '모수국', lon: 127.00, lat: 37.26, terrain: 'plain', pop: 2800 },
   { id: 'paju', name: '파주', polity: '임진', lon: 126.78, lat: 37.76, terrain: 'river', pop: 2400 },
-  { id: 'yangpyeong', name: '양평', polity: '양근', lon: 127.49, lat: 37.49, terrain: 'river', pop: 2000 },
+  { id: 'yangpyeong', name: '양평', polity: '양근', lon: 127.49, lat: 37.49, terrain: 'forest', pop: 2000 },
   // ── 강원 ──
-  { id: 'chuncheon', name: '춘천', polity: '맥국', lon: 127.73, lat: 37.88, terrain: 'mountain', pop: 2600 },
+  { id: 'chuncheon', name: '춘천', polity: '맥국', lon: 127.73, lat: 37.88, terrain: 'hill', pop: 2600 },
   { id: 'gangneung', name: '강릉', polity: '동예', lon: 128.78, lat: 37.72, terrain: 'coast', pop: 3200 },
-  { id: 'wonju', name: '원주', polity: '평원', lon: 127.95, lat: 37.34, terrain: 'mountain', pop: 2200 },
+  { id: 'wonju', name: '원주', polity: '평원', lon: 127.95, lat: 37.34, terrain: 'hill', pop: 2200 },
   { id: 'samcheok', name: '삼척', polity: '실직국', lon: 129.05, lat: 37.40, terrain: 'coast', pop: 2000 },
   { id: 'cheorwon', name: '철원', polity: '철원 부족', lon: 127.31, lat: 38.18, terrain: 'plain', pop: 2000 },
   // ── 황해 ──
-  { id: 'kaesong', name: '개성', polity: '동비홀', lon: 126.55, lat: 37.97, terrain: 'plain', pop: 2600 },
+  { id: 'kaesong', name: '개성', polity: '동비홀', lon: 126.55, lat: 37.97, terrain: 'hill', pop: 2600 },
   { id: 'haeju', name: '해주', polity: '낙랑군', lon: 125.72, lat: 38.04, terrain: 'coast', pop: 3500 },
   { id: 'sariwon', name: '사리원', polity: '낙랑군', lon: 125.76, lat: 38.50, terrain: 'plain', pop: 5000 },
   // ── 평안 ──
@@ -69,89 +69,159 @@ const REGIONS = [
   { id: 'kanggye', name: '강계', polity: '구려', lon: 126.60, lat: 40.95, terrain: 'mountain', pop: 3400, iron: true },
   // ── 함경 ──
   { id: 'wonsan', name: '원산', polity: '불내', lon: 127.30, lat: 39.12, terrain: 'coast', pop: 2600 },
-  { id: 'hamhung', name: '함흥', polity: '옥저', lon: 127.55, lat: 39.92, terrain: 'coast', pop: 3600 },
+  { id: 'hamhung', name: '함흥', polity: '옥저', lon: 127.55, lat: 39.92, terrain: 'plain', pop: 3600 },
   { id: 'bukcheong', name: '북청', polity: '남옥저', lon: 128.30, lat: 40.25, terrain: 'coast', pop: 2200 },
   { id: 'chongjin', name: '청진', polity: '북옥저', lon: 129.60, lat: 41.75, terrain: 'coast', pop: 2400 },
-  { id: 'hyesan', name: '혜산', polity: '개마', lon: 128.20, lat: 41.35, terrain: 'mountain', pop: 1600 },
+  { id: 'hyesan', name: '혜산', polity: '개마', lon: 128.20, lat: 41.35, terrain: 'forest', pop: 1600 },
+
+  // ── 미개척지 (취락 없음: 산악·삼림·습지) ──
+  { id: 'w_gaji', name: '가지산 일대', wild: true, lon: 129.02, lat: 35.64, terrain: 'mountain' },
+  { id: 'w_gaya', name: '가야산 일대', wild: true, lon: 128.05, lat: 35.84, terrain: 'forest' },
+  { id: 'w_jiri', name: '지리산 일대', wild: true, lon: 127.73, lat: 35.33, terrain: 'mountain' },
+  { id: 'w_deogyu', name: '덕유산 일대', wild: true, lon: 127.72, lat: 35.86, terrain: 'mountain' },
+  { id: 'w_noryeong', name: '노령 산지', wild: true, lon: 127.12, lat: 35.45, terrain: 'forest' },
+  { id: 'w_yeongsan', name: '영산강 하구 갯벌', wild: true, lon: 126.40, lat: 34.86, terrain: 'marsh' },
+  { id: 'w_songni', name: '속리산 일대', wild: true, lon: 127.85, lat: 36.55, terrain: 'mountain' },
+  { id: 'w_sobaek', name: '소백산 일대', wild: true, lon: 128.40, lat: 36.97, terrain: 'mountain' },
+  { id: 'w_juwang', name: '주왕산 일대', wild: true, lon: 129.08, lat: 36.30, terrain: 'forest' },
+  { id: 'w_taebaek', name: '태백산 일대', wild: true, lon: 128.95, lat: 37.10, terrain: 'mountain' },
+  { id: 'w_asan', name: '아산만 갯벌', wild: true, lon: 126.85, lat: 36.95, terrain: 'marsh' },
+  { id: 'w_odae', name: '오대산 일대', wild: true, lon: 128.50, lat: 37.55, terrain: 'mountain' },
+  { id: 'w_seorak', name: '설악산 일대', wild: true, lon: 128.40, lat: 38.10, terrain: 'mountain' },
+  { id: 'w_hwacheon', name: '화천 산림', wild: true, lon: 127.78, lat: 38.28, terrain: 'forest' },
+  { id: 'w_geumgang', name: '금강산 일대', wild: true, lon: 128.05, lat: 38.65, terrain: 'mountain' },
+  { id: 'w_masik', name: '마식령 산지', wild: true, lon: 127.00, lat: 38.62, terrain: 'mountain' },
+  { id: 'w_myeorak', name: '멸악 산림', wild: true, lon: 126.30, lat: 38.70, terrain: 'forest' },
+  { id: 'w_myohyang', name: '묘향산 일대', wild: true, lon: 126.30, lat: 40.00, terrain: 'mountain' },
+  { id: 'w_nangnim', name: '낭림 산맥', wild: true, lon: 126.95, lat: 40.40, terrain: 'mountain' },
+  { id: 'w_amnok', name: '압록강 상류 삼림', wild: true, lon: 125.75, lat: 40.55, terrain: 'forest' },
+  { id: 'w_gaema', name: '개마고원', wild: true, lon: 127.60, lat: 40.65, terrain: 'forest' },
+  { id: 'w_baekdu', name: '백두산 일대', wild: true, lon: 128.45, lat: 41.82, terrain: 'mountain' },
+  { id: 'w_musan', name: '무산 삼림', wild: true, lon: 128.95, lat: 41.85, terrain: 'forest' },
+  { id: 'w_chilbo', name: '칠보산 일대', wild: true, lon: 129.05, lat: 41.05, terrain: 'mountain' },
+  { id: 'w_hoeryong', name: '두만강 삼림', wild: true, lon: 129.75, lat: 42.30, terrain: 'forest' },
 ];
 // 바다 건너 연결
 const EXTRA_ADJ = [['jeju', 'haenam'], ['jeju', 'suncheon']];
-// 여러 지역을 가진 초기 세력
-const INITIAL_GROUPS = [
-  { name: '낙랑군', regions: ['pyongyang', 'sariwon', 'haeju'], capital: 'pyongyang', personality: 'military', era: 2, techs: ['rice', 'pottery', 'archery', 'iron', 'fort'], culture: 3, color: '#8a6d3b' },
+
+// 시작 시점의 지역 유력 세력 (나머지 취락은 독립 공동체)
+const START_FACTIONS = [
+  { capital: 'gyeongju', personality: 'diplo' },
+  { capital: 'gimhae', personality: 'econ' },
+  { capital: 'haman', personality: 'econ' },
+  { capital: 'daegu', personality: 'military' },
+  { capital: 'goryeong', personality: 'econ' },
+  { capital: 'uiseong', personality: 'diplo' },
+  { capital: 'cheonan', personality: 'diplo' },
+  { capital: 'iksan', personality: 'diplo' },
+  { capital: 'naju', personality: 'econ' },
+  { capital: 'hanam', personality: 'military' },
+  { capital: 'chuncheon', personality: 'military' },
+  { capital: 'gangneung', personality: 'military' },
+  { capital: 'hamhung', personality: 'econ' },
+  { capital: 'kanggye', personality: 'military' },
+  { capital: 'jeju', personality: 'econ' },
+  { name: '낙랑군', capital: 'pyongyang', extra: ['sariwon', 'haeju'], personality: 'military', commandery: true, stage: 4, color: '#8a6d3b',
+    techs: ['agri1', 'bronze', 'weapons', 'village', 'route', 'storage', 'fort', 'craft', 'iron', 'authority', 'org'] },
 ];
 // 시작 추천
 const RECOMMENDED = [
-  { id: 'miryang', note: '대체 역사: 영남 중부의 강변 소국에서 새 국가를 세운다' },
+  { id: 'miryang', note: '독립 취락: 영남 강변의 작은 공동체에서 새 나라를 세운다' },
   { id: 'gyeongju', note: '역사 경로: 사로국을 키워 신라를 건국한다' },
-  { id: 'gimhae', note: '철의 나라 구야국, 가야 연맹을 이끈다' },
+  { id: 'gimhae', note: '철의 공동체 구야국, 가야 연맹을 이끈다' },
   { id: 'hanam', note: '한강 유역의 십제, 백제의 길' },
   { id: 'kanggye', note: '북방 산악의 구려, 고구려의 길' },
 ];
 
+// 지형: 이동 비용, 공격(진입) 보정, 방어 보정, 보급 소모, 기병 효율, 생산 배율, 성장, 인구 한도, 색
 const TERRAIN = {
-  plain: { name: '평야', food: 1.15, wood: 1.0, stone: 0.6, commerce: 1.0, def: 1.0, cap: 6000, desc: '농업에 유리하다' },
-  river: { name: '강 유역', food: 1.25, wood: 1.0, stone: 0.6, commerce: 1.25, def: 1.15, cap: 6500, desc: '농업과 교역에 유리하다' },
-  mountain: { name: '산악', food: 0.8, wood: 1.8, stone: 1.6, commerce: 0.8, def: 1.5, cap: 4000, desc: '방어와 목재·석재 채취에 유리하다' },
-  coast: { name: '해안', food: 0.95, fish: 0.25, wood: 1.0, stone: 0.7, commerce: 1.2, def: 1.0, cap: 5000, desc: '어업과 해상 교역에 유리하다' },
+  plain: { name: '평야', move: 1, atk: 1.0, def: 0.9, supply: 10, cav: 1.3, food: 1.2, wood: 0.7, stone: 0.5, growth: 1.15, cap: 6500, color: '#a6a86a', desc: '대규모 병력 이동과 농업에 유리하다. 방어에는 불리하다.' },
+  hill: { name: '구릉', move: 1.5, atk: 0.95, def: 1.2, supply: 15, cav: 0.9, food: 0.95, wood: 1.1, stone: 1.2, growth: 1.0, cap: 5000, color: '#999760', desc: '완만한 언덕. 수비군에게 다소 유리하다.' },
+  mountain: { name: '산악', move: 2.5, atk: 0.8, def: 1.6, supply: 28, cav: 0.5, food: 0.7, wood: 1.4, stone: 1.8, growth: 0.8, cap: 3500, color: '#7b7058', desc: '험준한 산지. 수비군에게 크게 유리하고 이동과 보급이 어렵다.' },
+  forest: { name: '삼림', move: 2, atk: 0.85, def: 1.35, supply: 22, cav: 0.6, food: 0.8, wood: 2.0, stone: 0.8, growth: 0.85, cap: 4000, color: '#4e6a45', desc: '울창한 숲. 목재가 풍부하고 기병이 힘을 쓰지 못한다.' },
+  river: { name: '하천', move: 1.2, atk: 0.9, def: 1.15, supply: 8, cav: 1.0, food: 1.35, wood: 0.8, stone: 0.5, growth: 1.2, cap: 7000, color: '#8daf78', desc: '비옥한 강 유역. 농업과 교역에 최적이며 강은 방어선이 된다.' },
+  marsh: { name: '습지', move: 2.5, atk: 0.75, def: 1.3, supply: 26, cav: 0.5, food: 0.85, wood: 0.8, stone: 0.3, growth: 0.8, cap: 4000, color: '#6c806c', desc: '질척한 습지와 갯벌. 공격과 이동이 매우 어렵다.' },
+  coast: { name: '해안', move: 1.2, atk: 1.0, def: 1.0, supply: 12, cav: 1.0, food: 0.95, fish: 0.3, wood: 0.8, stone: 0.7, growth: 1.05, cap: 5500, color: '#b6aa7c', desc: '어업과 해상 교역에 유리하다.' },
 };
+const RIVER_CROSS = 0.75;   // 강을 건너 공격할 때 공격력 배율
 
-const RES_NAMES = { food: '식량', wood: '목재', stone: '석재', iron: '철', wealth: '재화', labor: '노동력' };
+const RES_NAMES = { food: '식량', wood: '목재', stone: '석재', iron: '철', wealth: '재화', labor: '노동력', inf: '영향력' };
 
-// 시대 (MVP: 0~3 구현, 4~5는 확장용 데이터)
-const ERAS = [
-  { id: 0, name: '부족 사회', capacity: 2 },
-  { id: 1, name: '취락 사회', capacity: 3, req: { pop: 5000, buildings: 3, techs: 2 }, cost: 10 },
-  { id: 2, name: '지역 연맹', capacity: 5, req: { regions: 3, influence: 30, techs: 4 }, cost: 20 },
-  { id: 3, name: '초기 국가', capacity: 9, viaState: true },
-  { id: 4, name: '고대 왕국', capacity: 14, future: true },
-  { id: 5, name: '삼국 시대', capacity: 20, future: true },
+// 정치적 발전 단계 (0~6). 연도 경과로 자동 상승하지 않으며 조건 충족 후 선택해야 한다.
+const STAGES = [
+  { id: 0, name: '소규모 취락', admin: 1, levy: 0.06, tax: 1.0, inflMul: 1.0, diplo: '사절·교역', mil: '촌락 장정' },
+  { id: 1, name: '지역 공동체', admin: 2, levy: 0.07, tax: 1.05, inflMul: 1.1, req: { pop: 4500, buildings: 2, techs: 2 }, cost: 10, diplo: '+혼인·보호', mil: '무리 단위' },
+  { id: 2, name: '부족 연맹', admin: 3, levy: 0.08, tax: 1.1, inflMul: 1.2, req: { settlements: 3, techs: 4, influence: 25 }, cost: 20, diplo: '+조공·복속', mil: '연맹군' },
+  { id: 3, name: '지역 유력 세력', admin: 4, levy: 0.09, tax: 1.15, inflMul: 1.3, req: { settlements: 5, pop: 15000, techs: 6, tech: 'authority' }, cost: 30, diplo: '+직접 편입', mil: '상비 전사단' },
+  { id: 4, name: '초기 정치체', admin: 5, levy: 0.10, tax: 1.2, inflMul: 1.4, req: { settlements: 7, direct: 3, pop: 22000, techs: 9 }, cost: 40, diplo: '+속국화', mil: '부대 편제' },
+  { id: 5, name: '초기 국가', admin: 7, levy: 0.11, tax: 1.3, inflMul: 1.6, viaState: true, diplo: '+병합', mil: '국가 군대' },
+  { id: 6, name: '고대 왕국', admin: 10, levy: 0.12, tax: 1.4, inflMul: 1.8, req: { settlements: 12, direct: 7, pop: 45000, techs: 15, tech: 'admin', stateYears: 10 }, cost: 80, diplo: '전 외교', mil: '왕국군' },
 ];
+// 국가 선포 조건 (단계 4 → 5)
+const STATE_REQ = { stage: 4, settlements: 9, pop: 30000, influence: 60, tech: 'admin', stab: 45 };
 
-// 시설: 비용, 기간(년), 유지비(재화/년), 최대 단계, 해금 조건, 지형 효율
+// 시설: 비용, 기간(년), 유지비(재화/년), 최대 단계, 필요 단계·기술, 지형 효율
 const BUILDINGS = {
-  farm: { name: '농경지', icon: '🌾', cost: { wood: 6, labor: 8 }, time: 1, upkeep: 0, max: 6, era: 0, eff: { plain: 1.2, river: 1.2, mountain: 0.6, coast: 0.8 }, desc: '농업 생산력 +0.2', },
-  market: { name: '시장', icon: '⚖', cost: { wood: 10, wealth: 10, labor: 8 }, time: 1, upkeep: 0.5, max: 3, era: 0, eff: { plain: 1, river: 1.3, mountain: 0.7, coast: 1.3 }, desc: '상업력 +0.6, 문화 성장' },
-  workshop: { name: '수공업 시설', icon: '🏺', cost: { wood: 10, stone: 4, labor: 10 }, time: 1, upkeep: 0.5, max: 3, era: 0, eff: {}, desc: '재화 +2/년, 연구 +1.5/년' },
-  granary: { name: '저장 시설', icon: '🏚', cost: { wood: 10, stone: 6, labor: 8 }, time: 1, upkeep: 0, max: 3, era: 0, eff: {}, desc: '식량 저장 한도 +100, 흉년 피해 감소' },
-  walls: { name: '방어 시설', icon: '🏯', cost: { wood: 12, stone: 14, labor: 14 }, time: 2, upkeep: 1, max: 4, era: 0, eff: { mountain: 1.3 }, desc: '방어력 +25%, 안정도 +2' },
-  settlement: { name: '취락 확장', icon: '🏘', cost: { wood: 16, stone: 6, wealth: 8, labor: 18 }, time: 2, upkeep: 1, max: 4, era: 0, eff: {}, desc: '인구 한도 +40%, 문화 +0.3' },
-  irrigation: { name: '관개 시설', icon: '💧', cost: { wood: 8, stone: 8, wealth: 5, labor: 14 }, time: 2, upkeep: 0.5, max: 3, era: 1, tech: 'irrig', eff: { river: 1.6, plain: 1, mountain: 0.5, coast: 0.7 }, desc: '식량 생산 +15%' },
-  road: { name: '도로', icon: '🛤', cost: { stone: 10, wealth: 6, labor: 12 }, time: 1, upkeep: 0.5, max: 2, era: 1, eff: {}, desc: '상업 +0.3, 영향력 +0.3/년, 안정도 +2' },
-  smelter: { name: '제련 시설', icon: '🔥', cost: { wood: 12, stone: 12, wealth: 12, labor: 16 }, time: 2, upkeep: 1, max: 3, era: 1, tech: 'iron', eff: {}, desc: '철 생산 (철산지 +3, 그 외 +1)' },
+  farm: { name: '농경지', icon: '🌾', cost: { wood: 6, labor: 8 }, time: 1, upkeep: 0, max: 6, stage: 0, eff: { plain: 1.2, river: 1.2, hill: 0.9, mountain: 0.5, forest: 0.6, marsh: 0.6, coast: 0.8 }, desc: '농업 생산력 +0.2' },
+  walls: { name: '목책·방어 시설', icon: '🏯', cost: { wood: 12, stone: 10, labor: 12 }, time: 1, upkeep: 0.8, max: 2, stage: 0, eff: { mountain: 1.3, hill: 1.15 }, desc: '취락 방어 +20%/단계, 수비대 +15% (방어 시설 기술: 최대 4단계, 효과 +50%)' },
+  granary: { name: '저장 시설', icon: '🏚', cost: { wood: 10, stone: 6, labor: 8 }, time: 1, upkeep: 0, max: 3, stage: 0, tech: 'storage', eff: {}, desc: '식량 저장 한도 +120, 흉년 피해 감소' },
+  settlement: { name: '취락 확장', icon: '🏘', cost: { wood: 16, stone: 6, wealth: 8, labor: 18 }, time: 2, upkeep: 0.8, max: 4, stage: 1, tech: 'village', eff: {}, desc: '인구 한도 +35%, 문화 +0.3' },
+  market: { name: '시장', icon: '⚖', cost: { wood: 10, wealth: 10, labor: 8 }, time: 1, upkeep: 0.5, max: 3, stage: 1, tech: 'market', eff: { river: 1.3, coast: 1.3, mountain: 0.7, forest: 0.8 }, desc: '상업력 +0.6, 문화 성장' },
+  workshop: { name: '수공업 시설', icon: '🏺', cost: { wood: 10, stone: 4, labor: 10 }, time: 1, upkeep: 0.5, max: 3, stage: 1, tech: 'craft', eff: {}, desc: '재화 +2/년, 연구 +1.5/년' },
+  altar: { name: '제단', icon: '⛩', cost: { wood: 8, stone: 10, wealth: 10, labor: 10 }, time: 1, upkeep: 0.5, max: 1, stage: 1, tech: 'rite', eff: {}, desc: '안정도 +3, 영향력 +0.6/년, 문화 +' },
+  irrigation: { name: '관개 시설', icon: '💧', cost: { wood: 8, stone: 8, wealth: 5, labor: 14 }, time: 2, upkeep: 0.5, max: 3, stage: 1, tech: 'irrig', eff: { river: 1.6, plain: 1, hill: 0.7, mountain: 0.4, forest: 0.5, marsh: 0.8, coast: 0.7 }, desc: '식량 생산 +15%' },
+  road: { name: '도로', icon: '🛤', cost: { stone: 10, wealth: 6, labor: 12 }, time: 1, upkeep: 0.5, max: 2, stage: 1, tech: 'route', eff: {}, desc: '진입 이동 비용 -0.4, 상업 +0.3, 통합 +2/년' },
+  smelter: { name: '제련 시설', icon: '🔥', cost: { wood: 12, stone: 12, wealth: 12, labor: 16 }, time: 2, upkeep: 1, max: 3, stage: 3, tech: 'smelt', eff: {}, desc: '철 생산 (철산지 +3, 그 외 +1)' },
   // 향후 시대 확장용
-  temple: { name: '사찰', icon: '⛩', cost: { wood: 20, stone: 20, wealth: 30, labor: 25 }, time: 3, upkeep: 2, max: 2, era: 4, future: true, eff: {}, desc: '문화 +1 (고대 왕국 시대)' },
-  palace: { name: '궁궐', icon: '🏛', cost: { wood: 40, stone: 40, wealth: 60, labor: 40 }, time: 4, upkeep: 3, max: 1, era: 4, future: true, eff: {}, desc: '수도 전용 (고대 왕국 시대)' },
+  temple: { name: '사찰', icon: '☸', cost: { wood: 20, stone: 20, wealth: 30, labor: 25 }, time: 3, upkeep: 2, max: 2, stage: 6, future: true, eff: {}, desc: '문화 +1 (향후 확장)' },
+  palace: { name: '궁궐', icon: '🏛', cost: { wood: 40, stone: 40, wealth: 60, labor: 40 }, time: 4, upkeep: 3, max: 1, stage: 6, future: true, eff: {}, desc: '수도 전용 (향후 확장)' },
 };
 
+// 병종: 100명당 비용, 유지비(재화), 이동력 보정
 const UNITS = {
-  inf: { name: '보병', atk: 1.0, def: 1.2, cost: { food: 6, wealth: 3, wood: 2 }, upkeep: 0.4 },
-  arc: { name: '궁병', atk: 0.9, def: 1.6, cost: { food: 6, wealth: 5, wood: 5 }, upkeep: 0.6, tech: 'archery' },
-  cav: { name: '기병', atk: 2.0, def: 1.0, cost: { food: 10, wealth: 12, iron: 4 }, upkeep: 1.5, tech: 'horse' },
+  inf: { name: '보병', atk: 1.0, def: 1.2, cost: { food: 5, wealth: 3, wood: 2 }, upkeep: 0.3 },
+  arc: { name: '궁병', atk: 0.9, def: 1.5, cost: { food: 5, wealth: 5, wood: 5 }, upkeep: 0.45, tech: 'weapons', note: '구릉·산악·삼림 방어 +20%' },
+  cav: { name: '기병', atk: 2.0, def: 1.0, cost: { food: 8, wealth: 12, iron: 4 }, upkeep: 1.2, tech: 'drill', note: '평야에서 강력, 험지에서 약함' },
 };
+const ARMY_MP = 3;          // 기본 이동력 (1년)
+const ARMY_FOOD = 1.0;      // 100명당 연간 식량
 
+// 기술 트리: 분야 5개 × 4개. stage = 필요 정치 단계, req = 선행 기술, fx = 실제 효과
+const TECH_BRANCHES = { agri: '농업', prod: '생산', mil: '군사', soc: '사회', trade: '교역' };
 const TECHS = [
-  { id: 'rice', name: '벼농사 개량', era: 0, cost: 12, desc: '식량 생산 +10%' },
-  { id: 'pottery', name: '토기 제작', era: 0, cost: 12, desc: '상업 +15%, 연구 +10%' },
-  { id: 'archery', name: '궁술', era: 0, cost: 14, desc: '궁병 모집 가능' },
-  { id: 'iron', name: '철기 제작', era: 1, cost: 22, desc: '제련 시설 해금, 전투력 +15%' },
-  { id: 'irrig', name: '관개 기술', era: 1, cost: 20, desc: '관개 시설 해금' },
-  { id: 'fort', name: '성곽 축조', era: 1, cost: 22, desc: '방어 시설 효과 +50%' },
-  { id: 'tradeNet', name: '교역망', era: 1, cost: 22, desc: '교역 수입 +50%, 재화 +10%' },
-  { id: 'horse', name: '기마술', era: 2, cost: 30, desc: '기병 모집 가능' },
-  { id: 'rank', name: '관등 체계', era: 2, cost: 32, desc: '영향력 +20%, 국가 선포에 필요' },
-  { id: 'writing', name: '문자 기록', era: 2, cost: 30, desc: '연구 +25%, 문화 성장 +' },
-  { id: 'law', name: '율령 반포', era: 3, cost: 45, desc: '안정도 +8, 영토 수용 한도 +2' },
-  { id: 'buddhism', name: '불교 수용', era: 4, cost: 60, desc: '문화 +, (고대 왕국 시대)', future: true },
+  { id: 'agri1', br: 'agri', name: '농경 기술', stage: 0, cost: 14, req: [], fx: { food: 0.1 }, desc: '식량 생산 +10%' },
+  { id: 'storage', br: 'agri', name: '식량 저장', stage: 0, cost: 18, req: ['agri1'], fx: { storage: 0.5, supplyDrain: -0.3 }, desc: '저장 한도 +50%, 원정 보급 소모 -30%, 저장 시설 해금' },
+  { id: 'irrig', br: 'agri', name: '관개 기술', stage: 1, cost: 26, req: ['agri1'], fx: { food: 0.1, foodRiver: 0.15 }, desc: '식량 +10% (하천·평야 추가 +15%), 관개 시설 해금' },
+  { id: 'tools', br: 'agri', name: '농기구 개선', stage: 2, cost: 34, req: ['irrig', 'bronze'], fx: { food: 0.12, labor: 0.15 }, desc: '식량 +12%, 노동력 +15%' },
+  { id: 'bronze', br: 'prod', name: '청동기 기술', stage: 0, cost: 15, req: [], fx: { wealth: 0.08, atk: 0.05 }, desc: '재화 +8%, 공격력 +5%' },
+  { id: 'craft', br: 'prod', name: '수공업', stage: 1, cost: 24, req: ['bronze'], fx: { wealth: 0.1, rp: 0.15 }, desc: '재화 +10%, 연구 +15%, 수공업 시설 해금' },
+  { id: 'iron', br: 'prod', name: '철기 기술', stage: 2, cost: 36, req: ['bronze'], fx: { atk: 0.15, def: 0.1, prod: 0.2, iron: 1 }, desc: '무기 품질: 공격 +15%·방어 +10%, 목재·석재 +20%, 철 +1/년' },
+  { id: 'smelt', br: 'prod', name: '제련 기술', stage: 3, cost: 48, req: ['iron', 'craft'], fx: { ironMul: 1.0, atk: 0.05 }, desc: '철 생산 2배, 공격 +5%, 제련 시설 해금' },
+  { id: 'weapons', br: 'mil', name: '무기 제작', stage: 0, cost: 16, req: ['bronze'], fx: { atk: 0.1 }, desc: '공격력 +10%, 궁병 해금' },
+  { id: 'fort', br: 'mil', name: '방어 시설', stage: 1, cost: 22, req: [], fx: { wallMul: 0.5, garrison: 0.3, wallMax: 2 }, desc: '방어 시설 효과 +50%·최대 4단계, 수비대 +30%' },
+  { id: 'org', br: 'mil', name: '군사 조직', stage: 2, cost: 34, req: ['weapons'], fx: { upkeep: -0.25, move: 1, levy: 0.03 }, desc: '군 유지비 -25%, 이동력 +1, 동원 한도 +3%p' },
+  { id: 'drill', br: 'mil', name: '군사 훈련', stage: 3, cost: 46, req: ['org'], fx: { morale: 15, def: 0.1 }, desc: '사기 상한·회복 +15, 방어 +10%, 기병 해금' },
+  { id: 'village', br: 'soc', name: '취락 조직', stage: 0, cost: 14, req: [], fx: { growth: 0.25, labor: 0.1 }, desc: '인구 증가 +25%, 노동력 +10%, 취락 확장 해금' },
+  { id: 'rite', br: 'soc', name: '제사 체계', stage: 1, cost: 22, req: ['village'], fx: { stab: 5, infl: 0.1 }, desc: '안정도 +5, 영향력 +10%, 제단 해금' },
+  { id: 'authority', br: 'soc', name: '정치적 권위', stage: 1, cost: 26, req: ['village'], fx: { infl: 0.2, stab: 3, adminCap: 1 }, desc: '영향력 +20%, 안정도 +3, 직접 지배 한도 +1' },
+  { id: 'admin', br: 'soc', name: '행정 체계', stage: 3, cost: 46, req: ['authority'], fx: { adminCap: 3, integ: 0.6 }, desc: '직접 지배 한도 +3, 통합 속도 +60%' },
+  { id: 'route', br: 'trade', name: '교역로 개척', stage: 0, cost: 15, req: [], fx: { trade: 0.25 }, desc: '교역 수입 +25%, 도로 해금' },
+  { id: 'market', br: 'trade', name: '시장 형성', stage: 1, cost: 22, req: ['route'], fx: { wealth: 0.1 }, desc: '재화 +10%, 시장 해금' },
+  { id: 'tradeTech', br: 'trade', name: '교역 기술', stage: 2, cost: 34, req: ['market'], fx: { trade: 0.5, infl: 0.1 }, desc: '교역 수입 +50%, 영향력 +10%' },
+  { id: 'extRes', br: 'trade', name: '외부 자원 확보', stage: 3, cost: 44, req: ['tradeTech'], fx: { ironFlat: 2, wealth: 0.1 }, desc: '철 +2/년, 재화 +10%' },
+  // 향후 확장
+  { id: 'buddhism', br: 'soc', name: '불교 수용', stage: 6, cost: 70, req: ['admin'], fx: { stab: 5 }, desc: '고대 왕국 이후 (향후 확장)', future: true },
 ];
 
-// 역사적 국가명 조건
+// 역사적 국가명 조건 (직접 지배 + 복속 취락 기준)
 const HISTORIC_STATES = [
-  { name: '신라', core: ['gyeongju'], area: ['gyeongju', 'yeongcheon', 'pohang', 'ulsan', 'daegu', 'cheongdo', 'miryang', 'yangsan', 'yeongdeok', 'uiseong'], need: 4, color: '#2f6f4f', sym: '新', desc: '경주(사로국)를 포함하고 진한 지역 4곳 이상 확보' },
-  { name: '가야', coreAny: ['gimhae', 'goryeong'], area: ['gimhae', 'haman', 'goryeong', 'changwon', 'hapcheon', 'goseong', 'jinju', 'geochang', 'changnyeong', 'busan'], need: 4, color: '#3a5a8c', sym: '加', desc: '김해 또는 고령을 포함하고 변한·가야 지역 4곳 이상 확보' },
-  { name: '백제', core: ['hanam'], area: ['hanam', 'incheon', 'suwon', 'paju', 'yangpyeong', 'cheonan', 'cheongju', 'gongju', 'buyeo', 'daejeon', 'iksan', 'seosan'], need: 4, color: '#8c3a3a', sym: '百', desc: '하남(위례)을 포함하고 한강·마한 지역 4곳 이상 확보' },
-  { name: '고구려', coreAny: ['kanggye', 'pyongyang'], area: ['kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 4, color: '#5a3a7a', sym: '高', desc: '강계 또는 평양을 포함하고 북방 지역 4곳 이상 확보' },
+  { name: '신라', core: ['gyeongju'], area: ['gyeongju', 'yeongcheon', 'pohang', 'ulsan', 'daegu', 'cheongdo', 'miryang', 'yangsan', 'yeongdeok', 'uiseong'], need: 5, color: '#2f6f4f', sym: '新', desc: '경주(사로국)를 직접 지배하고 진한 지역 5곳 이상 통합' },
+  { name: '가야', coreAny: ['gimhae', 'goryeong'], area: ['gimhae', 'haman', 'goryeong', 'changwon', 'hapcheon', 'goseong', 'jinju', 'geochang', 'changnyeong', 'busan'], need: 5, color: '#3a5a8c', sym: '加', desc: '김해 또는 고령을 직접 지배하고 변한·가야 지역 5곳 이상 통합' },
+  { name: '백제', core: ['hanam'], area: ['hanam', 'incheon', 'suwon', 'paju', 'yangpyeong', 'cheonan', 'cheongju', 'gongju', 'buyeo', 'daejeon', 'iksan', 'seosan'], need: 5, color: '#8c3a3a', sym: '百', desc: '하남(위례)을 직접 지배하고 한강·마한 지역 5곳 이상 통합' },
+  { name: '고구려', coreAny: ['kanggye', 'pyongyang'], area: ['kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '강계 또는 평양을 직접 지배하고 북방 지역 5곳 이상 통합' },
 ];
 
 const FLAG_COLORS = ['#b8322a', '#2f6f4f', '#3a5a8c', '#5a3a7a', '#c08a1e', '#222222', '#f2efe6', '#2a7f8f'];
 const FLAG_SYMBOLS = ['☀', '☽', '✦', '◆', '▲', '鳥', '龍', '山', '火', '新', '加', '百', '高'];
+const NAME_A = ['을', '명', '부', '고', '우', '연', '해', '소', '달', '마', '가', '비', '진', '혁', '무', '석', '거', '이', '탈', '구'];
+const NAME_B = ['지', '두', '로', '루', '개', '리', '미', '소', '발', '근', '수', '태', '방', '하', '손', '해', '부', '라'];
