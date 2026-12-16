@@ -5,6 +5,7 @@
 //   node tools/sim.js --seeds 1-30 --years 500 --out results/baseline.json [--jobs 4] [--start miryang]
 //   node tools/sim.js --verify 7 --years 200     같은 씨앗을 두 번 돌려 상태 해시가 같은지 확인
 //   --root DIR: 다른 폴더(예: 기준선용 git worktree)의 js/ 규칙을 불러온다. 돌리는 도중 파일을 고쳐도 섞이지 않게 쓴다.
+//   --set cohesion=0,gentry=0: 규칙 스위치(BAL, js/dynasty.js)를 바꿔 한 규칙만 끄고 돌린다
 //   옵션: --allmil (모든 세력 군사 성향), --passive (플레이어 세력은 아무것도 하지 않음), --quiet
 //
 // 출력 JSON: { meta, runs: [ { seed, ms, errors, checks, series: [10년마다 지표], summary } ] }
@@ -39,7 +40,8 @@ function makeCtx(opt) {
 }
 function runSeed(seed, opt) {
   const t0 = Date.now();
-  const ctx = makeCtx({ start: opt.start, allmil: opt.allmil, passive: opt.passive });
+  const set = {}; if (opt.set) for (const kv of String(opt.set).split(',')) { const [k, v] = kv.split('='); set[k] = v !== '0' && v !== 'false'; }
+  const ctx = makeCtx({ start: opt.start, allmil: opt.allmil, passive: opt.passive, set });
   ctx.SIM.init(seed);
   for (let y = 0; y < opt.years; y++) ctx.SIM.step();
   const res = ctx.SIM.result();
@@ -55,7 +57,7 @@ function runAll(seeds, opt) {
     const next = () => {
       if (!queue.length) { if (!live) resolve(runs.sort((a, b) => a.seed - b.seed)); return; }
       const seed = queue.shift(); live++;
-      const w = fork(__filename, ['--worker', '--root', ROOT, '--years', opt.years, '--start', opt.start, ...(opt.allmil ? ['--allmil'] : []), ...(opt.passive ? ['--passive'] : [])]);
+      const w = fork(__filename, ['--worker', '--root', ROOT, '--years', opt.years, '--start', opt.start, ...(opt.set ? ['--set', opt.set] : []), ...(opt.allmil ? ['--allmil'] : []), ...(opt.passive ? ['--passive'] : [])]);
       w.on('message', r => { runs.push(r); if (!opt.quiet) console.log(`seed ${r.seed}: ${(r.ms / 1000).toFixed(1)}s, 오류 ${r.errors.length}, 세력 ${r.summary.aliveEnd}, 패권 교체 ${r.summary.hegemonyChanges}`); w.kill(); live--; next(); });
       w.send(seed);
     };
@@ -72,7 +74,7 @@ else if (opt.verify != null) {
 } else {
   const t0 = Date.now();
   runAll(seedList(opt.seeds), opt).then(runs => {
-    const out = { meta: { root: ROOT, seeds: opt.seeds, years: opt.years, start: opt.start, allmil: opt.allmil, passive: opt.passive, wallSec: Math.round((Date.now() - t0) / 1000), date: new Date().toISOString() }, runs };
+    const out = { meta: { root: ROOT, set: opt.set || '', seeds: opt.seeds, years: opt.years, start: opt.start, allmil: opt.allmil, passive: opt.passive, wallSec: Math.round((Date.now() - t0) / 1000), date: new Date().toISOString() }, runs };
     if (opt.out) { fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true }); fs.writeFileSync(opt.out, JSON.stringify(out)); }
     const errs = runs.reduce((s, r) => s + r.errors.length, 0);
     console.log(`\n${runs.length}판 × ${opt.years}년, ${out.meta.wallSec}초 (판당 평균 ${(runs.reduce((s, r) => s + r.ms, 0) / runs.length / 1000).toFixed(1)}초), 오류 ${errs}건${opt.out ? ' → ' + opt.out : ''}`);

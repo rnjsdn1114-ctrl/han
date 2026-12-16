@@ -11,6 +11,7 @@ const AI = {
     this.research(f);
     this.develop(f);
     civAI(f);
+    gentryAI(f);
     this.integrate(f);
     this.army(f);
     this.diplomacy(f);
@@ -136,15 +137,21 @@ const AI = {
       }
       if (!G.factions[e].isPlayer && G.factions[e].alive && !diploBlock(f.id, e, 'surrender') && rnd() < 0.3) doDiplo(f.id, e, 'surrender');
     }
-    if (!warsOf(f.id).length && f.personality === 'military' && !f.commandery && f.stab > 40 && f.regionsN <= adminCap(f) && rnd() < 0.1) {
-      const cand = neighborsOf(f.id).filter(n => {
-        const r = rel(f.id, n);
-        if (r.alliance || r.marriage || r.vassal || r.tribute || r.truce > G.year || r.op > 10) return false;
-        if (G.factions[n].isPlayer && G.turn < 12) return false; // 초반 유예
-        return powerRatio(f.id, n) >= 1.5;
-      });
-      if (cand.length) { const t = cand.sort((a, b) => G.factions[a].power - G.factions[b].power)[0]; doDiplo(f.id, t, 'war'); }
-    }
+    // 전쟁을 거는 동기: 자리 부족(정복할 땅)·낮은 결속(외적으로 뭉치기)·이웃의 약점·잃은 땅. 성향은 가중치 (dynasty.js warMotive)
+    if (warsOf(f.id).length || f.commandery || f.stab <= 30 || f.regionsN > adminCap(f) + 2) return;
+    const M = BAL.gentry ? warMotive(f) : { p: f.personality === 'military' ? 0.1 : 0, why: 'base' }; if (!M.p) return;
+    const cand = neighborsOf(f.id).map(n => {
+      const r = rel(f.id, n), o = G.factions[n];
+      if (r.alliance || r.marriage || r.vassal || r.tribute || r.truce > G.year || r.op > 30) return null;
+      if (o.isPlayer && G.turn < 12) return null; // 초반 유예
+      const weak = weakNeighbor(o), claim = f.claims && owned(n).some(x => f.claims[x.id] && G.year - f.claims[x.id] < 100);
+      const pr = powerRatio(f.id, n);
+      if (pr < (weak ? 0.9 : claim ? 1.1 : 1.3)) return null;
+      return { n, s: pr + (weak ? 1 : 0) + (claim ? 1 : 0) - (r.op > 10 ? 0.5 : 0), why: claim ? 'claim' : weak ? 'opportunity' : M.why };
+    }).filter(Boolean).sort((a, b) => b.s - a.s);
+    if (!cand.length) return;
+    const bonus = cand[0].why === 'claim' ? 0.06 : cand[0].why === 'opportunity' ? 0.08 : 0;
+    if (rnd() < M.p + bonus) { f.warCause = cand[0].why; doDiplo(f.id, cand[0].n, 'war'); }
   },
   moveArmies(f, exile) {
     const enemies = new Set(warsOf(f.id));
@@ -356,7 +363,7 @@ const EVENTS = {
   // 모든 살아 있는 세력이 같은 확률로 사건을 겪는다. 플레이어는 선택창으로, AI는 aiEventChoice로 고른다.
   roll() {
     for (const f of Object.values(G.factions)) {
-      if (!f.alive || !owned(f.id).length || rnd() > 0.45) continue;
+      if (!f.alive || !owned(f.id).length || (!BAL.events && f.id !== G.player) || rnd() > 0.45) continue;
       const ws = EVENT_DEFS.map(e => Math.max(0, e.w(f)));
       let x = rnd() * ws.reduce((a, b) => a + b, 0);
       for (let i = 0; i < ws.length; i++) {

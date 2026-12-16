@@ -246,7 +246,7 @@ function regionProd(r, f) {
   const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0) + (T.forage ? w * T.forage * clamp(landOf(r).forest / LAND_T[r.terrain].forest, 0.3, 1.2) : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road') + 0.5 * bl(r, 'port');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) * Math.max(0.5, 1 + F('tax')) : 1;
-  const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
+  const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax * (f ? distTaxMul(r, f) : 1); // 도읍에서 멀면 덜 걷힌다 (dynasty.js)
   const wood = r.pop / 1000 * 2 * landWoodMul(r) * (1 + F('prod')) * m;
   const stone = r.pop / 1000 * T.stone * (1 + F('prod')) * m;
   const iron = ((r.iron ? 0.6 : 0) + bl(r, 'smelter') * (r.iron ? 3 : 1) * fuelMul(r)) * (1 + F('ironMul')) * m;
@@ -500,14 +500,15 @@ function stabilityParts(f) {
   p.conflict = -Math.round(over * 6 + subjects(f.id).filter(r => (r.op[f.id] || 0) < 0).length * 2 + (f.stock.wealth < 0 ? 8 : 0));
   const cp = (f.civ && f.civ.parts) || {};
   p.society = cp.society || 0; p.legit = cp.legit || 0; p.culture = cp.culture || 0; p.faith = cp.faith || 0;
+  p.gentry = -Math.min(GENTRY.stabMax, Math.round((f.gentry ? f.gentry.short : 0) * GENTRY.stabPer)); // 자리를 얻지 못한 호족 (dynasty.js)
   p.mods = f.mods.reduce((s, m) => s + m.v, 0);
   return p;
 }
-const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', mods: '정책·사건 효과' };
-const STAB_BASE = 45; // [가설] 밸런스 v2: 50→45. 권위가 결속·우두머리·제도에서 나오므로 기본값을 낮춘다
+const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', gentry: '호족의 자리 다툼', mods: '정책·사건 효과' };
+const STAB_BASE = 42; // [가설] 밸런스 v2: 50→42. 권위가 결속·우두머리·제도에서 나오므로 기본값을 낮춘다 (BAL.cohesion 을 끄면 50)
 function phaseStability(f) {
   const p = stabilityParts(f);
-  const target = clamp(STAB_BASE + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
+  const target = clamp((BAL.cohesion ? STAB_BASE : 50) + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
   const before = f.stab;
   f.stab = clamp(f.stab + (target - f.stab) * 0.35 + rand(-1, 1), 0, 100);
   f.stabDelta = f.stab - before; f.parts = p; f.stabTarget = target;
@@ -861,6 +862,7 @@ function endTurn() {
   phasePolitics(fs);                         // 5. 정치: 영향력·세력권·안정도
   fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
   fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
+  fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   phaseDiplomacy();                          // 7. 외교 처리
   phaseMilitary();                           // 8. 군사: 보급·이동·전투·점령
@@ -1082,7 +1084,12 @@ function phaseMilitary() {
 }
 function checkGameOver() {
   const p = G.factions[G.player];
-  if (!p.alive) G.over = { win: false, text: '모든 취락과 군대를 잃고 세력이 소멸했습니다.' };
+  if (!p.alive) {
+    // 다음 장: 우리 나라에서 갈라져 나간 나라가 남아 있으면 그 나라로 이어서 다스린다 (dynasty.js 분열)
+    const heir = Object.values(G.factions).find(o => o.alive && o.origin === p.id && owned(o.id).length);
+    if (heir) { switchPlayer(heir.id); log(`🏛 ${p.name}은(는) 사라졌지만, 갈라져 나갔던 ${heir.name}이(가) 그 뒤를 잇는다.`, 'warn'); return; }
+    G.over = { win: false, text: '모든 취락과 군대를 잃고 세력이 소멸했습니다.' };
+  }
   else if (regionList().filter(r => !r.wild).every(r => ctlOf(r) === G.player)) G.over = { win: true, text: '한반도의 모든 취락을 하나로 통합했습니다!' };
 }
 

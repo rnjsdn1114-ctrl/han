@@ -4,7 +4,7 @@ var SIM = (function () {
   const ev = { declare: 0, battle: 0, occupy: 0, eliminate: 0, peace: 0, stage: 0, state: 0 };
   const sec = { rebel_lowstab: 0, sub_lowstab: 0, sub_op: 0, vassal_indep: 0, event_rebel: 0 };
   const born = {}, died = {}, techYear = {}, streak = {}, stagnant = new Set(), everSeen = new Set();
-  const evc = {}, leaders = [], counts = [], series = [], errors = [], checks = new Set();
+  const evc = {}, causes = {}, splitSizes = [], leaders = [], counts = [], series = [], errors = [], checks = new Set();
   let y0 = 0, years = 0, peak = { share: 0, fid: null, t: 0 }, nTech = 0;
 
   const wrap = (name, fn) => { const orig = globalThis[name]; globalThis[name] = function (...a) { fn(...a); return orig.apply(this, a); }; };
@@ -12,7 +12,8 @@ var SIM = (function () {
     // 화면용 계산 끄기: 저장(JSON 직렬화)과 로그 숫자 서식(toLocaleString)은 결과와 무관하고 느리다
     globalThis.saveGame = () => true;
     Number.prototype.toLocaleString = function () { return String(Math.round(this)); };
-    wrap('declareWar', () => ev.declare++);
+    wrap('declareWar', a => { ev.declare++; const f = G.factions[a]; const k = (f && f.warCause) || (f && f.isPlayer ? 'player' : 'other'); causes[k] = (causes[k] || 0) + 1; if (f) f.warCause = null; });
+    if (typeof splitOff === 'function') wrap('splitOff', (f, r) => { splitSizes.push(1 + GEO.adj[r.id].filter(n => G.regions[n].owner === f.id).length); });
     wrap('makePeace', () => ev.peace++);
     wrap('recordBattle', () => ev.battle++);
     wrap('occupy', () => ev.occupy++);
@@ -104,7 +105,7 @@ var SIM = (function () {
       hegemonyChanges: heg, rebounds, topSharePeak: +peak.share.toFixed(3), topPeakT: peak.t, topDrawdown: +dd.toFixed(3),
       hhiEnd: series[series.length - 1].hhi, splits, lifespans, stagnantShare: +(stagnant.size / Math.max(1, fsAll.length)).toFixed(3),
       allTechAt400: at400.allTech, aliveEnd: liveF().length, aliveMin: Math.min(...counts), techMedYear,
-      ev: Object.assign({}, ev), sec: Object.assign({}, sec), events: Object.assign({}, evc),
+      ev: Object.assign({}, ev), sec: Object.assign({}, sec), events: Object.assign({}, evc), warCauses: Object.assign({}, causes), splitSizes,
     };
   }
   // 최강 세력(최고점 시점)의 비중을 해마다 따라가며 낙폭을 잰다
@@ -119,6 +120,7 @@ var SIM = (function () {
   return {
     init(seed) {
       hooks();
+      if (OPT.set && typeof BAL === 'object') Object.assign(BAL, OPT.set);
       newGame(OPT.start, seed);
       nTech = TECHS.filter(t => !t.future).length;
       const p = G.factions[G.player];

@@ -150,6 +150,8 @@ const UI = {
   stage() { this.act(advanceStage(G.player)); },
   policy(k) { this.act(policy(G.player, k)); },
   heir() { this.act(designateHeir(G.player)); },
+  gentry(k) { this.act(gentryAct(G.player, k)); },
+  switchTo(fid) { if (switchPlayer(fid)) { calcAll(); this.render(); this.toast(`${G.factions[fid].name}을(를) 이어서 다스린다.`, 'good'); } },
   law(k, o) { this.act(proposeLaw(G.player, k, o)); },
   pol(k) { this.act(togglePolicy(G.player, k)); },
   cult(k) { this.act(setCult(G.player, k)); },
@@ -732,6 +734,16 @@ const UI = {
       ${f.crisis && G.year - f.crisis.y < 5 ? `<div class="small neg">최근 계승: ${esc(f.crisis.old)} → ${esc(R.name)}, 위기 ${Math.round(f.crisis.s * 100)}%</div>` : ''}
       <p class="small muted">우두머리가 늙으면 계승이 다가온다. 후계자 정당성이 낮고 제도(문자·기록·행정·성문법·중앙 사법·관료)가 얕을수록, 귀족·지방 유력자가 등을 돌렸을수록 계승이 흔들린다. 부계 직계 상속 법과 후계자 책봉이 계승을 다진다.</p>
       <button class="btn sm" ${R.heir ? 'disabled' : ''} onclick="UI.heir()">후계자 책봉 <small>영향력 ${25 + f.stage * 5} · 유력자 충성 −4</small></button></details>`; }
+    // 1c. 호족 (dynasty.js)
+    if (!f.commandery) { const gs = gentryState(f), d = capDist(f), hs = gentryRegions(f).sort((a, b) => b.hj - a.hj);
+      const risk = r => r.hj >= GENTRY.splitAt && gs.short > 0;
+      h += `<details class="civ" open><summary>호족과 자리 <small>(호족 ${gs.hojok} · 자리 ${gs.seats}${gs.short ? ` · <span class="neg">부족 ${gs.short}</span>` : ''})</small></summary>
+      <div class="small">자리 = 기본 ${gs.S.base} (1 + 단계 + 제도/2) · 정책 ${gs.S.pol} · 최근 정복지 ${gs.S.newLand} · 관직 확대 ${gs.S.offices}</div>
+      ${hs.length ? `<table class="soc"><tr><th>취락</th><th>호족의 힘</th><th>도읍에서</th><th></th></tr>${hs.slice(0, 8).map(r => `<tr><td>${r.name}</td><td>${Math.round(r.hj)}</td><td>${d[r.id] == null ? '–' : d[r.id] + '칸'}${distTaxMul(r, f) < 1 ? ` <small class="neg">세금 ×${distTaxMul(r, f)}</small>` : ''}</td><td>${risk(r) ? '<span class="neg">이탈 위험</span>' : r.hj >= GENTRY.seatAt ? '자리 요구' : ''}</td></tr>`).join('')}</table>` : '<p class="small muted">아직 자리를 요구할 만한 호족이 없다.</p>'}
+      <p class="small muted">도읍에서 멀수록(4칸·7칸), 통합이 덜 될수록 호족이 빨리 크고, 중앙 통제력·관리 파견이 누른다. 힘 ${GENTRY.seatAt} 이상인 호족은 자리를 요구한다. 자리가 모자라면 안정도가 떨어지고, 힘 ${GENTRY.splitAt} 이상인 호족은 계승 위기나 낮은 안정도(40 미만)를 틈타 이웃 칸을 데리고 떨어져 나간다. 정복한 땅은 20년 동안 자리를 하나씩 준다.</p>
+      <div class="grid2b">${Object.entries(GENTRY_ACTS).map(([k, A]) => { const c = A.cost(f), b = A.ok && A.ok(f); return `<button class="btn sm" ${b || f.used['g_' + k] === G.year ? 'disabled' : ''} onclick="UI.gentry('${k}')" title="${esc(A.desc)}">${A.name}<small>${Object.keys(c).length ? costText(c) : A.desc.split('.')[0]}</small></button>`; }).join('')}</div></details>`; }
+    if (G.splitOffer && G.factions[G.splitOffer.id] && G.factions[G.splitOffer.id].alive && G.year - G.splitOffer.y < 5) { const nf = G.factions[G.splitOffer.id];
+      h += `<div class="civ"><b>갈라져 나간 ${esc(nf.name)}</b><p class="small">원한다면 이 나라를 버리고 ${esc(nf.name)}을(를) 이어서 다스릴 수 있다 (${G.splitOffer.y + 5 > G.year ? `${yearStr(G.splitOffer.y + 5)}까지` : ''}).</p><button class="btn sm" onclick="UI.switchTo('${nf.id}')">${esc(nf.name)}(으)로 옮겨 다스리기</button></div>`; }
     // 2. 변화의 원인
     h += `<details class="civ" open><summary>왜 이렇게 되었나 — 상호작용</summary>${c.why && c.why.length ? `<ul class="why">${c.why.map(w => `<li>${w}</li>`).join('')}</ul>` : '<p class="small muted">아직 뚜렷한 흐름이 없다. 한 해가 지나면 원인이 보인다.</p>'}
       <div class="small">안정도 영향: 사회 ${sg(c.parts.society || 0)} · 정당성 ${sg(c.parts.legit || 0)} · 문화 ${sg(c.parts.culture || 0)} · 신앙 ${sg(c.parts.faith || 0)}</div></details>`;
