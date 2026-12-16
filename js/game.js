@@ -476,7 +476,9 @@ function calcFaction(f) {
   return t;
 }
 function calcAll() { for (const f of Object.values(G.factions)) if (f.alive) calcFaction(f); }
+let LOG_MUTE = 0; // AI가 겪는 사건의 효과 문구(플레이어 시점)를 기록에 남기지 않을 때 잠시 올린다
 function log(text, type = 'info', fid = null, cat = 'main', ref = null) {
+  if (LOG_MUTE) return;
   G.log.unshift({ y: G.year, text, type, cat, ref });
   if (G.log.length > 300) G.log.length = 300;
 }

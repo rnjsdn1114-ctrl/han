@@ -283,10 +283,10 @@ function pendingText(p) {
 // ---------- 이벤트 (선택지) ----------
 const allMod = (f, n, v, y) => addMod(f, n, v, y);
 const EVENT_DEFS = [
-  { id: 'harvest', title: '풍년', w: () => 1.2, text: r => `${r.name}에 풍년이 들었다. 곳간이 넘친다.`,
+  { id: 'harvest', title: '풍년', w: f => 1.2 * (1 - droughtShare(f)), text: r => `${r.name}에 풍년이 들었다. 곳간이 넘친다.`,
     opts: [{ l: '곡식을 비축한다', d: '식량 +30', fx: f => { f.stock.food += 30; } },
       { l: '잔치를 열어 하늘에 감사한다', d: '식량 +12, 안정도 +5 (2년), 영향력 +5', fx: f => { f.stock.food += 12; allMod(f, '풍년 잔치', 5, 2); f.influence += 5; } }] },
-  { id: 'famine', title: '흉년', w: () => 1.0, text: r => `가뭄으로 ${r.name}의 작황이 좋지 않다. 백성들이 굶주린다.`,
+  { id: 'famine', title: '흉년', w: f => 0.5 + 2.5 * droughtShare(f), region: f => pick(droughtRegions(f).length ? droughtRegions(f) : owned(f.id)), text: r => `가뭄으로 ${r.name}의 작황이 좋지 않다. 백성들이 굶주린다.`,
     opts: [{ l: '창고를 열어 구휼한다', d: '식량 -25, 안정도 +3 (2년)', fx: f => { f.stock.food -= 25; allMod(f, '흉년 구휼', 3, 2); } },
       { l: '그대로 둔다', d: '인구 -4%, 안정도 -8 (3년)', fx: (f, r) => { r.pop *= 0.96; allMod(f, '흉년 방치', -8, 3); } }] },
   { id: 'migrants', title: '유이민 유입', w: () => 0.8, text: r => `북쪽에서 전란을 피해 온 유이민 무리가 ${r.name}에 정착을 청한다.`,
@@ -327,21 +327,55 @@ const EVENT_DEFS = [
     opts: [{ l: '새 마을을 일군다', d: '인구 +5%, 목재 -8', fx: (f, r) => { r.pop *= 1.05; f.stock.wood -= 8; } },
       { l: '좋은 일이다', d: '인구 +2%', fx: (f, r) => { r.pop *= 1.02; } }] },
 ];
+// 가뭄·메마름이 든 직할지 (물은 한 해 앞서 정해지므로 지도에서 미리 보인다 → 흉년이 예고된 위기가 된다)
+function droughtRegions(f) { return owned(f.id).filter(r => ['drought', 'dry'].includes(waterKind(waterOf(r)))); }
+function droughtShare(f) { const rs = owned(f.id); return rs.length ? droughtRegions(f).reduce((s, r) => s + (waterKind(waterOf(r)) === 'drought' ? 1 : 0.5), 0) / rs.length : 0; }
+// AI의 사건 선택: 형편(식량·재화·안정도)을 먼저 보고, 성향으로 기운다 [가설]
+function aiEventChoice(f, E, r) {
+  const P = f.personality, W = f.stock.wealth, Fd = f.stock.food, cons = (f.last && f.last.cons) || 1;
+  const foodOk = Fd > 30 + cons * 0.3;
+  switch (E.id) {
+    case 'harvest': return Fd < ((f.last && f.last.storage) || 100) * 0.5 ? 0 : f.stab < 60 || P === 'diplo' ? 1 : 0;
+    case 'famine': return foodOk ? 0 : 1;
+    case 'migrants': return f.stab > 50 ? 0 : 1;
+    case 'plague': return W >= 15 ? 0 : 1;
+    case 'ironTech': return W >= 30 ? 0 : 1;
+    case 'tradeRoute': return W >= (P === 'econ' ? 20 : 45) ? 0 : 1;
+    case 'leader': return P === 'military' || warsOf(f.id).length ? 0 : 1;
+    case 'elites': return P === 'military' || W < 20 ? 1 : 0;
+    case 'rebellion': { if (W >= 30 && P !== 'military') return 1; if (rnd() < 0.1) return 2; return 0; }
+    case 'raid': { const raid = 150 + G.turn * 4, def = settlementDefense(r) + armiesAt(r.id, f.id).reduce((s, a) => s + armyStrength(a), 0); return def > raid || W < 25 ? 0 : 1; }
+    case 'agriTech': return W >= 20 ? 0 : 1;
+    case 'festival': return Fd > 40 && P === 'diplo' ? 0 : 1;
+    case 'popBoom': return f.stock.wood >= 10 ? 0 : 1;
+  }
+  return Math.floor(rnd() * E.opts.length);
+}
 const EVENTS = {
+  // 모든 살아 있는 세력이 같은 확률로 사건을 겪는다. 플레이어는 선택창으로, AI는 aiEventChoice로 고른다.
   roll() {
-    const f = G.factions[G.player];
-    if (!f.alive || !owned(f.id).length || rnd() > 0.45) return;
-    const ws = EVENT_DEFS.map(e => Math.max(0, e.w(f)));
-    let x = rnd() * ws.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < ws.length; i++) {
-      x -= ws[i];
-      if (x <= 0) {
+    for (const f of Object.values(G.factions)) {
+      if (!f.alive || !owned(f.id).length || rnd() > 0.45) continue;
+      const ws = EVENT_DEFS.map(e => Math.max(0, e.w(f)));
+      let x = rnd() * ws.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < ws.length; i++) {
+        x -= ws[i];
+        if (x > 0) continue;
         const E = EVENT_DEFS[i], r = E.region ? E.region(f) : pick(owned(f.id));
-        if (!r) return;
-        G.events.push({ id: E.id, rid: r.id });
-        return;
+        if (!r) break;
+        if (f.id === G.player) G.events.push({ id: E.id, rid: r.id });
+        else this.apply(f, E, r, aiEventChoice(f, E, r));
+        break;
       }
     }
+  },
+  apply(f, E, r, optIdx) {
+    const wasOwner = r.owner;
+    LOG_MUTE++;
+    try { E.opts[optIdx].fx(f, r); } finally { LOG_MUTE--; }
+    f.elite = clamp(f.elite, 0, 100);
+    if (E.id === 'rebellion' && wasOwner === f.id && r.owner !== f.id) log(`🔥 ${r.name}의 토착 세력이 ${f.name}에 맞서 일어나 독립 취락이 되었다.`, 'info');
+    else if (E.id === 'rebellion' && GEO.adj[r.id].some(n => ctlOf(G.regions[n]) === G.player)) log(`${f.name}의 ${r.name}에서 반란이 일어났다 (${E.opts[optIdx].l}).`, 'info');
   },
   resolve(ev, optIdx) {
     const E = EVENT_DEFS.find(e => e.id === ev.id), f = G.factions[G.player], r = G.regions[ev.rid];
