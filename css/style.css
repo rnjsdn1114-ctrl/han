@@ -459,3 +459,32 @@ body.still #yearCard.open, #map.still ~ #yearCard.open { animation: none; }
 @keyframes growSpin { to { stroke-dashoffset: -36; } }
 /* 그림 지도에서는 우리 나라 취락의 고리만 남겨 깔끔하게 */
 #map.pix-base .labels > g:not(.mine) .pring, #map.pix-base .labels > g:not(.mine) .chief { display: none; }
+
+/* 기술 방식 · 기술체계 보기 (techview.js) */
+.varopt b { display: flex; justify-content: space-between; gap: 8px; }
+.vcost { color: var(--gold); font-size: 11px; font-weight: 400; margin-left: auto; }
+.mbox:has(.tvwrap) { width: min(1280px, 97vw); max-height: 94vh; padding: 14px 16px; }
+.tvhead { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; } .tvhead h2 { margin: 0; } .tvhead .btn { margin-left: auto; }
+.tvbody { display: flex; gap: 12px; align-items: flex-start; }
+.tvgraph { flex: 1 1 auto; overflow: auto; max-height: 82vh; background: #18130d; border: 1px solid var(--line); border-radius: 6px; }
+.tvside { flex: 0 0 330px; max-height: 82vh; overflow-y: auto; font-size: 12px; }
+.tvside h3 { margin: 0 0 4px; color: var(--gold); }
+.tvl { margin: 8px 0; } .tvl > b { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.chip { display: inline-block; padding: 2px 6px; margin: 2px 3px 2px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); font-size: 11px; }
+.chip.ok { border-color: var(--pos); color: var(--pos); } .chip.no { opacity: .6; }
+.tvv { border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; margin: 3px 0; display: flex; flex-direction: column; background: var(--panel2); }
+.tvv b { display: flex; } .tvv.on { border-color: var(--gold); background: #3a2e18; } .tvv.off { opacity: .6; } .tvv .why { color: var(--warn); }
+svg.tv { display: block; font-family: inherit; }
+.tv-col { fill: var(--gold); font-size: 12px; text-anchor: middle; font-weight: 700; }
+.tv-br { fill: var(--muted); font-size: 12px; font-weight: 700; }
+.tv-sep { stroke: #2c241a; }
+.tv-e { fill: none; stroke: #5a4a33; stroke-width: 1.2; } .tv-e.hot { stroke: var(--gold); stroke-width: 2.2; } .tv-e.cond { stroke: #7aa0c8; stroke-dasharray: 4 3; stroke-width: 1.6; }
+.tv-n { cursor: pointer; } .tv-n rect { fill: #2a2219; stroke: #4a3b28; }
+.tv-n .t1 { fill: var(--ink); font-size: 12px; font-weight: 700; } .tv-n .t2 { fill: var(--muted); font-size: 10.5px; }
+.tv-n.done rect { fill: #24321f; stroke: #4f6b3c; } .tv-n.open rect { stroke: var(--gold); }
+.tv-n.req, .tv-n.cond, .tv-n.stage { opacity: .6; } .tv-n.near { opacity: 1; }
+.tv-n.cur rect { fill: #3a2e18; } .tv-n.sel rect { stroke: #fff; stroke-width: 2; } .tv-n:hover rect { stroke: #fff; }
+.aq { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid #2c241a; font-size: 12px; }
+.aq select, #left-body select { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; }
+.anum { width: 64px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.achk { font-size: 12px; cursor: pointer; }

@@ -41,7 +41,7 @@ const UI = {
       if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) return; if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } this.selArmy = null; this.render(); }
       if (e.key === 'Enter' && this.mode === 'play' && $('#modal').classList.contains('hidden') && !(e.target && e.target.tagName === 'BUTTON')) this.endTurn(); // 버튼에 초점이 있으면 버튼 클릭이 처리한다 (두 번 진행 방지)
     });
-    const tabs = [['domestic', '내정'], ['civ', '국가'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술']];
+    const tabs = [['domestic', '내정'], ['civ', '국가'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술'], ['auto', '위임']];
     $('#tabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
     $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.render(); });
     document.querySelectorAll('#logTabs button').forEach(b => b.onclick = () => { this.logFilter = b.dataset.f; this.renderBottom(); });
@@ -915,9 +915,9 @@ const UI = {
   tab_tech(f) {
     const cur = f.research.cur && TECH_BY[f.research.cur];
     const why = t => ({ done: '습득', future: '향후 확장', stage: `${STAGES[t.stage].name} 필요`, req: '선행: ' + t.req.filter(x => !hasTech(f, x)).map(x => TECH_BY[x].name).join(', '), cond: '조건: ' + techCond(f, t), open: techCost(f, t) < t.cost ? `${techCost(f, t)} RP (교류로 할인, 원래 ${t.cost})` : `${t.cost} RP` }[techState(f, t)]);
-    return `<h3>기술</h3><div class="kv"><span>보유 기술</span><b>${f.techs.length} / ${TECHS.filter(t => !t.future).length}</b></div><div class="kv"><span>연구 속도</span><b>${fmt(f.last.rp, 1)}/년</b></div>
-      ${cur ? `<div class="prog"><span>연구 중: <b>${cur.name}</b> (${fmt(f.research.prog)}/${techCost(f, cur)}, 약 ${Math.max(1, Math.ceil((techCost(f, cur) - f.research.prog) / Math.max(0.1, f.last.rp)))}년)</span>${bar(f.research.prog, techCost(f, cur))}</div>` : '<p class="warn-text small">연구 중인 기술이 없습니다. 연구 포인트가 낭비됩니다!</p>'}
-      ${Object.entries(TECH_BRANCHES).map(([br, bn]) => `<h4>${bn}</h4>` + TECHS.filter(t => t.br === br).map(t => { const s = techState(f, t); return `<button class="tech ${s} ${f.research.cur === t.id ? 'on' : ''}" ${s === 'open' ? '' : 'disabled'} onclick="UI.research('${t.id}')"><b>${t.name}</b><small>${t.desc}</small><span>${why(t)}</span></button>`; }).join('')).join('')}`;
+    return `<h3>기술 <button class="btn sm" onclick="UI.techMap()">기술체계 보기</button></h3><div class="kv"><span>보유 기술</span><b>${f.techs.length} / ${TECHS.filter(t => !t.future).length}</b></div><div class="kv"><span>연구 속도</span><b>${fmt(f.last.rp, 1)}/년</b></div>
+      ${cur ? `<div class="prog"><span>연구 중: <b>${cur.name}${this.techVarLabel(f, cur) ? ` — ${this.techVarLabel(f, cur)}` : ''}</b> (${fmt(f.research.prog)}/${techCost(f, cur)}, 약 ${Math.max(1, Math.ceil((techCost(f, cur) - f.research.prog) / Math.max(0.1, f.last.rp)))}년)</span>${bar(f.research.prog, techCost(f, cur))}</div>` : '<p class="warn-text small">연구 중인 기술이 없습니다. 연구 포인트가 낭비됩니다!</p>'}
+      ${Object.entries(TECH_BRANCHES).map(([br, bn]) => `<h4>${bn}</h4>` + TECHS.filter(t => t.br === br).map(t => { const s = techState(f, t); return `<button class="tech ${s} ${f.research.cur === t.id ? 'on' : ''}" ${s === 'open' ? '' : 'disabled'} onclick="UI.techPick('${t.id}')"><b>${t.name}${TECH_VARIANTS[t.id] ? ' ◇' : ''}${this.techVarLabel(f, t) ? ` <small class="pos">· ${this.techVarLabel(f, t)}</small>` : ''}</b><small>${t.desc}</small><span>${why(t)}</span></button>`; }).join('')).join('')}`;
   },
   renderRight() {
     const r = G.regions[this.sel];

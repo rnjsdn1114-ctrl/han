@@ -851,10 +851,12 @@ function techState(f, t) {
   return 'open';
 }
 function techAvailable(f, t) { return techState(f, t) === 'open'; }
-function setResearch(fid, id) {
+function setResearch(fid, id, v) {
   const f = G.factions[fid], t = TECH_BY[id];
   if (!t || !techAvailable(f, t)) return { ok: false, msg: '연구할 수 없는 기술입니다.' };
-  f.research.cur = id; return { ok: true, msg: `연구 시작: ${t.name}` };
+  const vb = varStart(f, t, v); if (vb) return { ok: false, msg: vb };
+  f.research.cur = id; const V = f.research.var && TECH_VARIANTS[id] && TECH_VARIANTS[id][f.research.var];
+  return { ok: true, msg: `연구 시작: ${t.name}${V ? ` — ${V.name}` : ''}` };
 }
 
 // ---------- 턴 진행 ----------
@@ -874,6 +876,7 @@ function endTurn() {
   fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
   fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
+  fs.filter(f => f.isPlayer && f.alive).forEach(autoTurn);           // 6b. 플레이어가 맡긴 일 (auto.js, AI와 같은 함수)
   phaseDiplomacy();                          // 7. 외교 처리
   phaseMilitary();                           // 8. 군사: 보급·이동·전투·점령
   EVENTS.roll();                             // 9. 이벤트
@@ -961,7 +964,8 @@ function phaseGrowth(f) {
     const T = TECH_BY[f.research.cur];
     if (f.research.prog >= techCost(f, T)) {
       f.research.prog -= techCost(f, T); f.techs.push(T.id); f.research.cur = null;
-      if (f.isPlayer) log(`🔬 '${T.name}' 기술을 습득했다. (${T.desc})`, 'good');
+      const V = varLearn(f, T.id);
+      if (f.isPlayer) log(`🔬 '${T.name}'${V ? `(${V.name})` : ''} 기술을 습득했다. (${T.desc})`, 'good');
     }
   }
   if (f.stock.wealth < 0) for (const a of armiesOf(f.id)) { for (const u in UNITS) a.units[u] = Math.floor(a.units[u] * 0.92); a.morale -= 15; }

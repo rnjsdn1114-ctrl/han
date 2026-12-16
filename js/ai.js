@@ -27,10 +27,10 @@ const AI = {
     const next = STAGES[f.stage + 1];
     const need = (next && next.req && next.req.tech) || (f.stage >= 3 && !f.isState ? STATE_REQ.tech : null);
     const n = need && opts.find(t => t.id === need);
-    if (n) { f.research.cur = n.id; return; }
+    if (n && setResearch(f.id, n.id).ok) return;
     const pref = AI_PREF[f.personality] || [];
     const p = opts.filter(t => pref.includes(t.id));
-    f.research.cur = (p.length && rnd() < 0.75 ? pick(p) : opts.sort((a, b) => a.cost - b.cost)[0]).id;
+    setResearch(f.id, (p.length && rnd() < 0.75 ? pick(p) : opts.sort((a, b) => a.cost - b.cost)[0]).id);
   },
   develop(f) {
     const ch = stageChecks(f);

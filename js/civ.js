@@ -209,6 +209,8 @@ function civFxAll(f) {
   for (const k in c.trad) add(TRADITIONS[k].fx);
   // 결속 → 사기·동원 (dynasty.js) [가설]
   if (typeof cohOf === 'function') { const k = cohOf(f) - 50; add({ morale: k / 5, levy: k / 2500 }); }
+  // 기술 방식 (inst.js)
+  add(varFxAll(f));
   // 정당성 → 영향력
   add({ infl: (c.legit - 50) / 400 });
   return v;
@@ -227,7 +229,7 @@ const TECH_COND = {
   masonry: f => f.stock.stone >= 20 ? null : '석재 20 이상 비축',
   tools: f => f.stock.iron >= 5 || hasTech(f, 'iron') ? null : '철 5 이상 비축 또는 철기 기술',
 };
-function techCond(f, t) { const c = TECH_COND[t.id]; return c ? c(f) : null; }
+function techCond(f, t) { const c = TECH_COND[t.id], w = c ? c(f) : null; return w && varBypass(f, t) ? null : w; }
 // 교류 상대: 교역·동맹 관계 세력과 이웃 세력
 function contacts(f) {
   const out = new Set();
@@ -239,7 +241,7 @@ function techCost(f, t) {
   let m = 1;
   if (contacts(f).some(o => hasTech(o, t.id))) m -= 0.25;
   if (f.civ && f.civ.trad.openness) m -= TRADITIONS.openness.techDisc;
-  return Math.round(t.cost * m * (typeof techDiffMul === 'function' ? techDiffMul(f, t) : 1)); // 확산·첫 개발·다시 배우기 (techkeep.js)
+  return Math.round(t.cost * m * varCostMul(f, t) * (typeof techDiffMul === 'function' ? techDiffMul(f, t) : 1)); // 기술 방식(inst.js) · 확산·첫 개발·다시 배우기 (techkeep.js)
 }
 
 // ---------- 행정 효율 · 슬롯 ----------
@@ -325,7 +327,7 @@ function civYear(f) {
   const commandery = Object.values(G.factions).find(o => o.alive && o.commandery && o.id !== f.id);
   const tradeN = contacts(f).filter(o => rel(f.id, o.id).trade).length + regionList().filter(r => r.ties[f.id] && r.ties[f.id].trade).length / 3;
   const nearCmd = commandery && (neighborsOf(f.id).includes(commandery.id) || rel(f.id, commandery.id).trade);
-  const fTarget = clamp(8 + 12 * tradeN + (nearCmd ? 25 : 0) + 30 * c.faith.foreign + (hasTech(f, 'writing') ? 10 : 0) + (c.pol.commerce ? POLICY2.commerce.foreign : 0) + (c.char === 'trd' ? 8 : 0) + (f.commandery ? 70 : 0), 0, 100);
+  const fTarget = clamp(8 + 12 * tradeN + (nearCmd ? 25 : 0) + 30 * c.faith.foreign + (hasTech(f, 'writing') ? 10 : 0) + (c.pol.commerce ? POLICY2.commerce.foreign : 0) + (c.char === 'trd' ? 8 : 0) + (f.commandery ? 70 : 0) + varSum(f, 'foreign'), 0, 100);
   c.foreign += (fTarget - c.foreign) * 0.1;
   if (nearCmd) why.push(`낙랑과 맞닿거나 교역 → 외래 문물 +25`);
   // 3. 사회 구성 목표
@@ -339,8 +341,9 @@ function civYear(f) {
     merchant: 0.005 + 0.025 * Math.min(2, cnt('market') / n) + 0.015 * Math.min(2, cnt('port') / n) + Math.min(0.05, (f.last.trade || 0) / 300) + (c.pol.commerce ? 0.02 : 0),
     bonded: 0.02 + Math.min(0.12, c.captives / popAll) + (c.laws.punish === 'compensation' ? LAWS.punish.opts.compensation.bonded : 0),
     local: 0.05 + 0.08 * regs.filter(r => r.integ < 60).length / n + 0.01 * Math.min(6, subs.length) + (c.pol.indirect ? 0.03 : 0) - c.central / 1000,
-    official: (hasTech(f, 'authority') ? 0.006 : 0) + (hasTech(f, 'writing') ? 0.008 : 0) + (hasTech(f, 'records') ? 0.012 : 0) + (hasTech(f, 'admin') ? 0.01 : 0) + (c.laws.code === 'written' ? 0.01 : 0) + (c.pol.direct ? 0.01 : 0) + (f.commandery ? 0.04 : 0),
+    official: (hasTech(f, 'authority') ? 0.006 : 0) + (hasTech(f, 'writing') ? 0.008 : 0) + (hasTech(f, 'records') ? 0.012 : 0) + (hasTech(f, 'admin') ? 0.01 : 0) + (c.laws.code !== 'custom' ? 0.01 : 0) + (c.pol.direct ? 0.01 : 0) + (f.commandery ? 0.04 : 0),
   };
+  varSoc(f, T);
   let tot = 0; for (const k of SOC_KEYS) { T[k] = Math.max(0.002, T[k]); tot += T[k]; }
   for (const k of SOC_KEYS) c.soc[k] += (T[k] / tot - c.soc[k]) * 0.08;
   c.socTarget = Object.fromEntries(SOC_KEYS.map(k => [k, T[k] / tot]));
@@ -348,6 +351,7 @@ function civYear(f) {
   let cen = 5 + 3.5 * f.stage + 250 * c.soc.official + (hasTech(f, 'records') ? 8 : 0) + Math.min(10, cnt('road') * 2) - 60 * c.soc.local - 25 * c.soc.clan;
   for (const k in c.laws) cen += LAWS[k].opts[c.laws[k]].central || 0;
   for (const k in c.pol) cen += (POLICY2[k].central || 0) * c.eff;
+  cen += varSum(f, 'central');
   c.central += (clamp(cen, 0, 95) - c.central) * 0.15;
   // 5. 집단 태도 (−50~+50): 법·정책·신앙·사정
   const att = Object.fromEntries(SOC_KEYS.map(k => [k, 0]));
@@ -355,6 +359,7 @@ function civYear(f) {
   for (const k in c.laws) addA(LAWS[k].opts[c.laws[k]].att);
   if (c.pending) addA(LAWS[c.pending.k].opts[c.pending.o].att, 0.5);
   for (const k in c.pol) addA(POLICY2[k].att);
+  addA(varAtt(f));
   addA({ farmer: f.famine ? -20 : 0, bonded: -10 - 40 * c.soc.bonded, clan: c.forced && G.year - c.forced.y < 10 ? -10 : 0, local: -c.central / 8 + 5, noble: c.legit / 10 - 5, merchant: Math.min(10, (f.last.trade || 0) / 4) - 3, official: c.central / 10 - 3 });
   if (c.faith.foreign > 0.15 && !c.trad.syncretism) addA({ clan: -6, noble: -3 });
   for (const k of SOC_KEYS) att[k] = clamp(Math.round(att[k]), -50, 50);
@@ -387,6 +392,7 @@ function civYear(f) {
   for (const k in c.laws) lg += LAWS[k].opts[c.laws[k]].legit || 0;
   for (const k in c.pol) lg += (POLICY2[k].legit || 0) * c.eff;
   for (const k in c.trad) lg += TRADITIONS[k].legit || 0;
+  lg += varSum(f, 'legit');
   for (const m of c.mem) { lg += m.legit * m.w; if (!m.keep) m.w *= 0.97; }
   if (c.char === 'rit') lg += 6;
   if (hasTech(f, 'calendar')) lg += 4;
@@ -539,7 +545,7 @@ function civAI(f) {
   // 전쟁이 끝났으면 동원을 푼다
   if (c.pol.mobilize && !warsOf(f.id).length && !policyBlock(f, 'mobilize')) togglePolicy(f.id, 'mobilize');
   // 법: 불만이 크지 않을 때 한 가지씩
-  if (!c.pending && f.stab > 45) for (const [k, o] of AI_LAW[pers]) if (!lawBlock(f, k, o)) { proposeLaw(f.id, k, o); break; }
+  if (!c.pending && f.stab > 45) for (const [k, o0] of AI_LAW[pers]) { const o = lawFitPick(f, k, o0); if (lawBlock(f, k, o)) continue; proposeLaw(f.id, k, o); break; }
 }
 
 // 효과 이름 (화면 표시용)
