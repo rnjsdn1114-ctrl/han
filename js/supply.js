@@ -177,7 +177,7 @@ function supplyTick(a, s) {
   const drain = 14 * clamp(1 + (fx(f, 'supplyDrain') || 0), 0.5, 1.5);
   const own = c === a.fid || (c && rel(a.fid, c).alliance);
   const starving = f.stock.food <= 0;   // 창고가 비면 보급선이 있어도 실어 보낼 식량이 없고, 굶는 우리 땅에서는 거둘 것도 적다
-  let d = 32 * (starving ? 0 : line) + 22 * fr * (starving && own ? 0.3 : 1) - drain * winterDrain(r, s, own) - (starving ? 8 : 0);
+  let d = 32 * (starving ? 0 : line) + 22 * fr * (starving && own ? 0.3 : 1) - drain * winterDrain(r, s, own, f) - (starving ? 8 : 0);
   if (own && line > 0 && !starving) d = Math.max(d, 12);
   a.supply = clamp(a.supply + d, 0, 100);
   a.sup = { line: Math.round(line * 100), forage: Math.round(fr * 100), d: Math.round(d) };

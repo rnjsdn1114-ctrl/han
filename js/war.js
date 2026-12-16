@@ -174,6 +174,7 @@ function battle(rid, atk, def, opts = {}) {
   const aTech = 1 + fx(aF, 'atk'); if (aTech > 1) aMods.push({ l: '기술 (무기·철기)', v: aTech });
   const dMods = [{ l: opts.edge ? `경계 조우전 (${T.name})` : `지형(${T.name}) 방어`, v: opts.edge ? 1 : T.def }];
   if (!opts.edge && natureOf(r).basin) dMods.push({ l: '분지 (산으로 둘러싸임)', v: 1.1 });
+  if (!opts.edge && ROUGH.includes(r.terrain) && fx(dF, 'defRough')) dMods.push({ l: '산성 (험지 방어)', v: 1 + fx(dF, 'defRough') });
   if (aidN) dMods.push({ l: `따르는 취락의 지원 (${aid.map(o => o.r.name).join('·')}) +${aidN}명`, v: 1 });
   const walls = withG ? bl(r, 'walls') : 0;
   if (walls) dMods.push({ l: `방어 시설 ${walls}단계`, v: 1 + 0.2 * walls * (BUILDINGS.walls.eff[r.terrain] || 1) * (1 + fx(dF, 'wallMul')) });
@@ -215,9 +216,10 @@ function battle(rid, atk, def, opts = {}) {
     const tac = side === 'a' ? tA : tD, opp = side === 'a' ? tD : tA, uv = u => side === 'a' ? UNITS[u].atk : (UNITS[u].atk + UNITS[u].def) / 2;
     // 방진을 친 보병 앞에서 기병 돌격은 힘을 잃는다
     const cavM = T.cav * (tac === 'flank' ? 1.4 : 1) * (opp === 'shield' ? 0.75 : 1);
-    const arcTerr = side === 'd' && ['hill', 'mountain', 'forest'].includes(tKey) ? 1.2 : 1;
-    if (kind === 'ranged') return (U.arc * 1.5 * arcTerr * (tac === 'volley' ? 1.6 : 1) + U.inf * 0.3 + U.cav * 0.2) + g * 0.4;
-    return U.inf * uv('inf') + U.cav * uv('cav') * cavM + U.arc * 0.5 * uv('arc') * arcTerr + g * 0.9;
+    const arcTerr = (side === 'd' && ['hill', 'mountain', 'forest'].includes(tKey) ? 1.2 : 1) * (1 + fx(side === 'a' ? aF : dF, 'arc')); // 맥궁 (지역 기술)
+    const cavT = 1 + fx(side === 'a' ? aF : dF, 'cav');                                                                             // 말갖춤과 기마
+    if (kind === 'ranged') return (U.arc * 1.5 * arcTerr * (tac === 'volley' ? 1.6 : 1) + U.inf * 0.3 + U.cav * 0.2 * cavT) + g * 0.4;
+    return U.inf * uv('inf') + U.cav * uv('cav') * cavM * cavT + U.arc * 0.5 * uv('arc') * arcTerr + g * 0.9;
   };
   const tacPow = t => t === 'charge' ? 1.1 : t === 'shield' ? 0.95 : t === 'delay' ? 0.85 : 1;
   const lossMul = (mine, other) => (mine === 'charge' ? 1.1 : 1) * (mine === 'shield' ? 0.85 : 1) * (mine === 'delay' || other === 'delay' ? 0.7 : 1);

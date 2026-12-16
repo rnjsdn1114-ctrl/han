@@ -89,7 +89,7 @@ function projectSupply(a, path) {
   const tick = rid => {
     const r = G.regions[rid], c = ctlOf(r), own = c === a.fid || (c && rel(a.fid, c).alliance);
     const line = supplyLineAt(a.fid, rid), fr = clamp(forageCap(rid, s) / size, 0, 1);
-    let d = 32 * line + 22 * fr - drain0 * winterDrain(r, s, own);
+    let d = 32 * line + 22 * fr - drain0 * winterDrain(r, s, own, f);
     if (own && line > 0) d = Math.max(d, 12);
     sup = clamp(sup + d, 0, 100); low = Math.min(low, sup); s = (s + 1) % 4; n++;
   };
@@ -151,7 +151,7 @@ function winterCost(from, to) {
   const c = climOf(to), r = G.regions[to];
   return ({ cold: 0.5, cool: 0.25 }[c] || 0) + (r.terrain === 'mountain' && c !== 'warm' ? 0.3 : 0);
 }
-function winterDrain(r, s, own) { if (s !== 3 || own) return 1; const c = natureOf(r).climate; return c === 'cold' ? 1.3 : c === 'cool' ? 1.15 : 1; }
+function winterDrain(r, s, own, f) { if (s !== 3 || own) return 1; const c = natureOf(r).climate, m = c === 'cold' ? 1.3 : c === 'cool' ? 1.15 : 1; return 1 + (m - 1) * (1 - (f ? fx(f, 'coldAdapt') : 0)); } // 쪽구들: 늘어나는 몫을 줄인다
 function coldLoss(r, s, own) {
   if (s !== 3 || own) return 0;
   const c = natureOf(r).climate;

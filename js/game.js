@@ -155,6 +155,8 @@ function distFrom(fid, maxD = 3) {
 }
 function natureOf(r) { return NATURE.region[r.id]; }
 // 자연 조건이 주는 정착 잠재력: 수계(물·교통), 분지(보호된 농경지)
+// 기후에 따른 인구 증가 배율. 쪽구들(coldAdapt)은 추운 땅의 손해를 줄인다
+function climGrowth(r, f) { const g = CLIMATES[natureOf(r).climate].growth; return g < 1 && f ? 1 - (1 - g) * (1 - fx(f, 'coldAdapt')) : g; }
 function natureCapMul(r) { const n = natureOf(r); return (n.watershed ? 1.1 : 1) * (n.basin ? 1.12 : 1) * CLIMATES[n.climate].growth; }
 function popCap(r) { return TERRAIN[r.terrain].cap * natureCapMul(r) * (1 + 0.4 * (landOf(r).farm - LAND_T[r.terrain].farm)) * (1 + 0.35 * bl(r, 'settlement') + 0.1 * (r.vil ? r.vil.length : 0)) + 400 * bl(r, 'farm'); }
 // ---------- 생활권과 마을 ----------
@@ -926,7 +928,7 @@ function phasePopulation(fs) {
     const ratio = clamp(t.netFood / Math.max(1, t.cons), -1, 1);
     for (const r of owned(f.id)) {
       const cap = popCap(r);
-      let g = famine ? -0.04 / (1 + 0.5 * bl(r, 'granary')) : (0.006 + 0.03 * Math.max(0, ratio)) * TERRAIN[r.terrain].growth * CLIMATES[natureOf(r).climate].growth * (1 + fx(f, 'growth'));
+      let g = famine ? -0.04 / (1 + 0.5 * bl(r, 'granary')) : (0.006 + 0.03 * Math.max(0, ratio)) * TERRAIN[r.terrain].growth * climGrowth(r, f) * (1 + fx(f, 'growth'));
       if (r.pop > cap) g = Math.min(g, -0.01); else if (g > 0) g *= 1 - r.pop / cap * 0.6;
       r.pop = Math.max(200, r.pop * (1 + g));
     }

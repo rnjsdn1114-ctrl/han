@@ -229,7 +229,16 @@ const TECH_COND = {
   kiln: f => hasBuilding(f, 'workshop') ? null : '수공업 시설이 있어야 한다',
   masonry: f => f.stock.stone >= 20 ? null : '석재 20 이상 비축',
   tools: f => f.stock.iron >= 5 || hasTech(f, 'iron') ? null : '철 5 이상 비축 또는 철기 기술',
+  // 지역 기술 (data.js region: true, 근거 docs/RESEARCH_north.md) — 지리·문화 조건이라 '어려운 길'이 없다
+  maekBow: f => cultureShare(f, 'maek') >= 0.2 || contacts(f).some(o => o.civ && o.civ.court === 'maek') ? null : '맥 문화 20% 이상, 또는 맥 문화 세력과 교류',
+  horse: f => owned(f.id).some(r => ['cool', 'cold'].includes(natureOf(r).climate)) && tcRegs(f).pasture >= 0.15 ? null : '북방(냉량·한랭) 칸과 초지 15% 이상',
+  sanseong: f => { const rs = owned(f.id), n = rs.filter(r => ['hill', 'mountain', 'forest'].includes(r.terrain)).length; return n >= 2 && n / Math.max(1, rs.length) >= 0.4 ? null : '구릉·산악·삼림 칸이 직할의 40% 이상, 2곳 이상'; },
+  ondol: f => owned(f.id).some(r => ['cool', 'cold'].includes(natureOf(r).climate)) ? null : '냉량·한랭 기후 칸을 다스려야 한다',
+  salt: f => owned(f.id).some(r => r.coastal) ? null : '해안 칸을 다스려야 한다',
+  lacquer: f => contacts(f).some(o => (o.commandery && rel(f.id, o.id).trade) || (hasTech(o, 'lacquer') && rel(f.id, o.id).trade)) || sealOf(f) ? null : '낙랑과 교역하거나 인수를 받거나, 이 기술을 아는 세력과 교역',
 };
+// 직할 인구 가운데 한 문화 집단의 몫
+function cultureShare(f, k) { const rs = owned(f.id), P = rs.reduce((s, r) => s + r.pop, 0) || 1; return rs.reduce((s, r) => s + (cgOf(r)[k] || 0) * r.pop, 0) / P; }
 function techCond(f, t) { const c = TECH_COND[t.id], w = c ? c(f) : null; return w && (varBypass(f, t) || TC.hard[t.id]) ? null : w; } // 사회 조건은 '어려운 길'로 비싸게 배울 수 있다 (techciv.js)
 // 교류 상대: 교역·동맹 관계 세력과 이웃 세력
 function contacts(f) {
@@ -552,4 +561,4 @@ function civAI(f) {
 }
 
 // 효과 이름 (화면 표시용)
-const FX_NAMES = { food: '식량', wealth: '재화', trade: '교역', tax: '세수', levy: '동원', adminCap: '직할 한도', integ: '통합', stab: '안정도', infl: '영향력', growth: '인구 증가', rp: '연구', labor: '노동력', morale: '사기', atk: '공격', def: '방어', prod: '목재·석재', ironMul: '철', storage: '저장', supplyDrain: '보급 소모', range: '보급 거리', buildCost: '건설비 절감', wallMax: '성벽 한도', wallMul: '성벽' };
+const FX_NAMES = { food: '식량', wealth: '재화', trade: '교역', tax: '세수', levy: '동원', adminCap: '직할 한도', integ: '통합', stab: '안정도', infl: '영향력', growth: '인구 증가', rp: '연구', labor: '노동력', morale: '사기', atk: '공격', def: '방어', prod: '목재·석재', ironMul: '철', storage: '저장', supplyDrain: '보급 소모', range: '보급 거리', buildCost: '건설비 절감', wallMax: '성벽 한도', wallMul: '성벽', arc: '궁병', cav: '기병', defRough: '험지 방어', coldAdapt: '추위 적응', garrison: '수비대' };

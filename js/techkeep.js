@@ -12,8 +12,8 @@ const TECH_KEEP = {
   tradeTech: { why: '교역 상대나 시장', ok: f => hasBuilding(f, 'market') || contacts(f).some(o => rel(f.id, o.id).trade) },
 };
 // 배울 때의 조건(TECH_COND, civ.js)도 유지 조건이 된다: 바탕이 사라지면 기술도 잊힌다
-const KEEP_IDS = [...new Set([...Object.keys(TECH_KEEP), ...Object.keys(TECH_COND)])];
-function techKeepOk(f, id) { return (!TECH_KEEP[id] || TECH_KEEP[id].ok(f)) && (!TECH_COND[id] || TC.hard[id] || !TECH_COND[id](f)); } // 어려운 길로 배운 사회 조건은 유지 조건이 아니다
+const KEEP_IDS = [...new Set([...Object.keys(TECH_KEEP), ...Object.keys(TECH_COND)])].filter(id => !(TECH_BY[id] && TECH_BY[id].region)); // 지역 기술은 잃지 않는다 (DECISIONS_north)
+function techKeepOk(f, id) { return (!TECH_KEEP[id] || TECH_KEEP[id].ok(f)) && (!TECH_COND[id] || TC.hard[id] || (TECH_BY[id] && TECH_BY[id].region) || !TECH_COND[id](f)); } // 어려운 길로 배운 사회 조건은 유지 조건이 아니다
 function keepWhy(f, id) { return TECH_KEEP[id] && !TECH_KEEP[id].ok(f) ? TECH_KEEP[id].why : (TECH_COND[id] && !TC.hard[id] && TECH_COND[id](f)) || ''; }
 const TK = { lapseYears: 3, relearn: 0.7, diffuse: 0.3, pioneer: 1.3, depth: 0.1, rpExp: 0.6, rpK: 1.1 };
 

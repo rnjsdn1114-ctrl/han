@@ -47,6 +47,13 @@ const TECH_AFFINITY_X = {
   cart: (f, c, R) => [['초지 ' + pctS(R.pasture), (R.pasture - 0.13) * 2]],
   admin: (f, c) => [['문자·기록', hasTech(f, 'writing') || hasTech(f, 'records') ? 0.15 : 0], ['지방 유력자의 무게', -(c.soc.local * SOC.local.w / socWeight(c) - 0.15) * 1.5]],
   ship: (f, c, R) => [['바닷가 칸 ' + pctS(R.coastal), (R.coastal - 0.3) * 0.4]],
+  // 지역 기술 (DECISIONS_north)
+  maekBow: f => [['맥 문화 ' + pctS(cultureShare(f, 'maek')), (cultureShare(f, 'maek') - 0.2) * 0.6], ['졸본·국내의 산간 세력', isGog(f) ? 0.3 : 0]],
+  horse: (f, c, R) => [['초지 ' + pctS(R.pasture), (R.pasture - 0.15) * 2]],
+  sanseong: (f, c, R) => { const n = R.regs.filter(r => ['hill', 'mountain', 'forest'].includes(r.terrain)).length / R.n; return [['험지 칸 ' + pctS(n), (n - 0.4) * 0.5]]; },
+  ondol: (f, c, R) => { const n = R.regs.filter(r => ['cool', 'cold'].includes(natureOf(r).climate)).length / R.n; return [['추운 칸 ' + pctS(n), (n - 0.3) * 0.5]]; },
+  salt: (f, c, R) => [['바닷가 칸 ' + pctS(R.coastal), (R.coastal - 0.3) * 0.5]],
+  lacquer: (f, c) => [['외래 문물 ' + Math.round(c.foreign), (c.foreign - 40) / 150]],
 };
 function socWeight(c) { return SOC_KEYS.reduce((s, k) => s + c.soc[k] * SOC[k].w, 0) || 1; }
 function techAffinity(f, t) {
@@ -97,6 +104,8 @@ const TECH_SOC = {
   village: { up: ['clan', 'farmer'] }, rite: { up: ['noble', 'clan'] }, authority: { up: ['noble'], down: ['local'] },
   writing: { up: ['official', 'merchant'], down: ['local', 'clan'] }, records: { up: ['official'], down: ['local', 'farmer'], why: '사람과 땅을 장부에 올리면 수취가 늘어난다' },
   admin: { up: ['official'], down: ['local', 'noble'] },
+  maekBow: { up: ['noble'] }, horse: { up: ['noble'], down: ['farmer'] }, sanseong: { up: ['local', 'official'], down: ['farmer'], why: '성 쌓는 부역' }, ondol: { up: ['farmer', 'clan'] },
+  salt: { up: ['farmer', 'merchant'] }, lacquer: { up: ['artisan', 'merchant', 'noble'], down: ['clan'] },
   route: { up: ['merchant'] }, market: { up: ['merchant', 'artisan'], down: ['clan'] }, cart: { up: ['merchant', 'farmer'] },
   ship: { up: ['merchant'] }, tradeTech: { up: ['merchant'], down: ['clan'] }, extRes: { up: ['merchant', 'official'] },
 };

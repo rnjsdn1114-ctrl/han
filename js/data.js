@@ -218,6 +218,13 @@ const TECHS = [
   { id: 'ship', br: 'trade', name: '배와 포구', stage: 1, cost: 24, req: ['route'], fx: { trade: 0.2 }, desc: '바닷길 교역: 교역 +20%, 포구 해금 (조건: 바닷가 취락)' },
   { id: 'tradeTech', br: 'trade', name: '교역 기술', stage: 2, cost: 34, req: ['market'], fx: { trade: 0.5, infl: 0.1 }, desc: '교역 수입 +50%, 영향력 +10%' },
   { id: 'extRes', br: 'trade', name: '외부 자원 확보', stage: 3, cost: 44, req: ['tradeTech'], fx: { ironFlat: 2, wealth: 0.1 }, desc: '철 +2/년, 재화 +10%' },
+  // ── 지역 기술: 지역·문화 조건이 붙는다 (조건은 civ.js TECH_COND, 근거는 docs/RESEARCH_north.md). 배울 때만 조건을 보고 잃는 조건은 두지 않는다 ──
+  { id: 'maekBow', br: 'mil', region: true, name: '맥궁', stage: 1, cost: 24, req: ['weapons'], fx: { arc: 0.25 }, desc: '맥(貊) 사람들의 단단하고 멀리 나가는 활: 궁병 전투력 +25% (조건: 맥 문화 20% 이상 또는 맥 문화 세력과 교류) [기록: 소수맥에서 좋은 활이 난다]' },
+  { id: 'horse', br: 'mil', region: true, name: '말갖춤과 기마', stage: 1, cost: 26, req: ['bronze'], fx: { cav: 0.3 }, desc: '말을 부리는 굴레·재갈과 말 타는 법: 기병 전투력 +30% (조건: 북방(냉량·한랭) 칸을 다스리고 초지 15% 이상) [고고]' },
+  { id: 'sanseong', br: 'mil', region: true, name: '산성 축조', stage: 2, cost: 32, req: ['masonry'], fx: { defRough: 0.2, garrison: 0.1 }, desc: '험한 산을 성벽 삼아 돌로 쌓는다: 구릉·산악·삼림·습지에서 방어 +20%, 수비대 +10% (조건: 험지 칸이 직할의 40% 이상·2곳 이상) [고고: 고구려 산성]' },
+  { id: 'ondol', br: 'soc', region: true, name: '쪽구들', stage: 0, cost: 16, req: ['village'], fx: { coldAdapt: 0.5 }, desc: '방 한쪽에 고래를 놓고 불을 땐다: 냉량·한랭 땅의 인구 증가 손해와 겨울 원정의 보급 소모 증가를 절반으로 (조건: 냉량·한랭 기후 칸) [고고]' },
+  { id: 'salt', br: 'prod', region: true, name: '어염', stage: 0, cost: 16, req: [], fx: { food: 0.04, wealth: 0.05 }, desc: '물고기를 말리고 바닷물로 소금을 굽는다: 식량 +4%, 재화 +5% (조건: 해안 칸) [기록: 옥저가 고구려에 어염을 바쳤다]' },
+  { id: 'lacquer', br: 'prod', region: true, name: '칠기와 비단', stage: 2, cost: 30, req: ['craft'], fx: { wealth: 0.08, infl: 0.05 }, desc: '낙랑에서 들어온 옻칠 그릇과 비단을 다루고 흉내 낸다: 재화 +8%, 영향력 +5%, 외래 문물 +8 (조건: 낙랑과 교역·인수, 또는 이 기술을 아는 세력과 교역) [고고: 낙랑 고분 출토품]' },
   // 향후 확장
   { id: 'buddhism', br: 'soc', name: '불교 수용', stage: 6, cost: 70, req: ['admin'], fx: { stab: 5 }, desc: '고대 왕국 이후 (향후 확장)', future: true },
 ];

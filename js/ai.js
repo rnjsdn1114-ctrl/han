@@ -1,8 +1,8 @@
 // ===== AI 세력 · 이벤트 =====
 const AI_PREF = {
-  military: ['bronze', 'weapons', 'fort', 'org', 'iron', 'drill', 'agri1', 'smelt', 'authority', 'masonry', 'cart'],
-  econ: ['agri1', 'route', 'storage', 'irrig', 'market', 'craft', 'tools', 'tradeTech', 'village', 'ship', 'kiln', 'ferment'],
-  diplo: ['village', 'route', 'rite', 'authority', 'market', 'admin', 'tradeTech', 'agri1', 'writing', 'calendar', 'records'],
+  military: ['bronze', 'weapons', 'fort', 'org', 'iron', 'drill', 'agri1', 'smelt', 'authority', 'masonry', 'cart', 'maekBow', 'horse', 'sanseong'],
+  econ: ['agri1', 'route', 'storage', 'irrig', 'market', 'craft', 'tools', 'tradeTech', 'village', 'ship', 'kiln', 'ferment', 'salt', 'lacquer', 'ondol'],
+  diplo: ['village', 'route', 'rite', 'authority', 'market', 'admin', 'tradeTech', 'agri1', 'writing', 'calendar', 'records', 'lacquer', 'ondol'],
 };
 const AI = {
   turn(f) {

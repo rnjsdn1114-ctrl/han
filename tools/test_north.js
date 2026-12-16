@@ -89,5 +89,33 @@ console.log('⑥ 낙랑은 고를 수 없다 · 요동');
   ok('정세가 높으면 요동은 복속·편입을 받지 않는다 (교역은 된다)', /요동군/.test(a.b1 || '') && !/요동군/.test(a.b2 || '') && !/요동군/.test(a.b3 || ''), a);
 }
 
+console.log('⑦ 지역 기술');
+{
+  const R = fresh();
+  const a = R(`(() => { const ids = ['maekBow', 'horse', 'sanseong', 'ondol', 'salt', 'lacquer']; const T = ids.map(id => TECH_BY[id]);
+    const ok = T.every(t => t && t.region && TECH_COND[t.id] && TECH_BRANCHES[t.br]);
+    const p = G.factions[G.player]; // 밀양: 남부 강가
+    const condP = Object.fromEntries(ids.map(id => [id, TECH_COND[id](p)]));
+    const keep = ids.filter(id => KEEP_IDS.includes(id));
+    return { ok, condP, keep, n: TECHS.filter(t => t.region).length }; })()`);
+  ok('기술 6개가 TECHS·TECH_COND에 들어 있다', a.ok && a.n === 6, a);
+  ok('남부 강가 취락은 북방 기술 조건을 못 채운다', !!a.condP.horse && !!a.condP.ondol && !!a.condP.maekBow, a.condP);
+  ok('지역 기술은 잃는 조건이 없다', a.keep.length === 0, a.keep);
+  const b = R(`(() => { const f = Object.values(G.factions).find(o => o.capital === 'kanggye'); return { maek: cultureShare(f, 'maek'), bow: TECH_COND.maekBow(f), ondol: TECH_COND.ondol(f), aff: +affMul(f, TECH_BY.maekBow).toFixed(2) }; })()`);
+  ok('강계(구려)는 맥궁·쪽구들 조건을 채운다', !b.bow && !b.ondol && b.maek > 0.9, b);
+  const c = R(`(() => { const f = Object.values(G.factions).find(o => o.capital === 'gimhae'); const cmd = ${CMD}; const before = TECH_COND.lacquer(f);
+    rel(f.id, cmd.id).trade = true; const after = TECH_COND.lacquer(f); return { before, after, salt: TECH_COND.salt(f) }; })()`);
+  ok('칠기와 비단: 낙랑과 교역하면 열린다', !!c.before && !c.after, c);
+  ok('어염: 바닷가 취락은 조건을 채운다', !c.salt, c);
+  const d = R(`(() => { const f = Object.values(G.factions).find(o => o.capital === 'kanggye'); const r = owned(f.id)[0];
+    const g0 = climGrowth(r, f), w0 = winterDrain(r, 3, false, f); f.techs.push('ondol'); return { g0, g1: climGrowth(r, f), w0, w1: winterDrain(r, 3, false, f) }; })()`);
+  ok('쪽구들은 추운 땅의 인구 증가 손해와 겨울 보급 소모를 줄인다', d.g1 > d.g0 && d.w1 < d.w0 && d.g1 < 1, d);
+  const e = R(`(() => { const r = G.regions.kanggye, a = Object.values(G.factions).find(o => o.capital === 'gimhae'), d = Object.values(G.factions).find(o => o.capital === 'kanggye');
+    const mk = (fid, u) => ({ id: 'x' + fid + u, fid, units: { inf: 0, arc: 0, cav: 0, [u]: 600 }, morale: 70, supply: 100, exp: 20, fatigue: 0, loc: 'kanggye', cmd: null });
+    const run = () => { const xs = []; for (let i = 0; i < 40; i++) { G.rng = 1000 + i; const rep = battle('kanggye', [mk(a.id, 'inf')], [mk(d.id, 'arc')], { rng: rnd }); xs.push(rep.attWin ? 1 : 0); } return xs.reduce((s, x) => s + x, 0); };
+    const w0 = run(); d.techs.push('maekBow'); const w1 = run(); d.techs.push('masonry', 'sanseong'); const w2 = run(); return { w0, w1, w2 }; })()`);
+  ok('맥궁·산성은 방어를 돕는다 (공격 승리 횟수가 줄어든다)', e.w1 <= e.w0 && e.w2 <= e.w1 && e.w2 < e.w0, e);
+}
+
 console.log(`\n${pass} 통과 · ${fail} 실패`);
 process.exit(fail ? 1 : 0);
