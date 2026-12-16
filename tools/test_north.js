@@ -117,5 +117,45 @@ console.log('⑦ 지역 기술');
   ok('맥궁·산성은 방어를 돕는다 (공격 승리 횟수가 줄어든다)', e.w1 <= e.w0 && e.w2 <= e.w1 && e.w2 < e.w0, e);
 }
 
+console.log('⑧ 만주 칸');
+{
+  const R = fresh();
+  const a = R(`(() => { const ids = ['huanren', 'jian', 'xinbin', 'jilin', 'shulan', 'liaoyang']; return { all: ids.every(id => G.regions[id] && GEO.group[id] === 1 && provinceOf(id)),
+    cross: ['huanren', 'jian'].map(id => GEO.adj[id].filter(n => !GEO.group[n])), xin: G.regions.xinbin.owner, liao: G.regions.liaoyang.owner, cult: domCulture(G.regions.jilin),
+    gog: Object.values(G.factions).some(f => f.capital === 'huanren'), buyeo: Object.values(G.factions).some(f => f.capital === 'jilin'), home: MAP.HOME.map(Math.round) }; })()`);
+  ok('6칸이 만주 땅·프로빈스에 들어 있다', a.all, a);
+  ok('압록강 건너 한반도 칸과 이웃한다', a.cross[0].length > 0 && a.cross[1].length > 0, a.cross);
+  ok('현도는 낙랑군 소속, 요동은 독립 칸', /pyongyang/.test(a.xin || '') && a.liao === null, a);
+  ok('부여는 맥 문화(지역 이름만 부여)', a.cult === 'maek', a);
+  ok('졸본·부여 세력이 시작한다', a.gog && a.buyeo, a);
+}
+
+console.log('⑨ 고구려·부여의 성격');
+{
+  const R = fresh();
+  const a = R(`(() => { const g = Object.values(G.factions).find(f => f.capital === 'huanren'), b = Object.values(G.factions).find(f => f.capital === 'jilin');
+    northFxCalc(g); northFxCalc(b); const T = {}; northSoc(b, T);
+    return { gog: isGog(g), by: isBuyeo(b), gfx: g.nfx, bfx: b.nfx, local: T.local, food: fx(g, 'food') < fx(b, 'food'), aff: +affMul(g, TECH_BY.maekBow).toFixed(2), affB: +affMul(b, TECH_BY.maekBow).toFixed(2) }; })()`);
+  ok('졸본: 식량이 적고 사기가 좋다', a.gog && a.gfx.food < 0 && a.gfx.morale > 0, a);
+  ok('부여: 식량이 넉넉하고 지방 유력자의 무게가 크다', a.by && a.bfx.food > 0 && a.local > 0 && a.food, a);
+  ok('졸본은 맥궁 친화가 높다', a.aff < a.affB, a);
+  const b = R(`(() => { const g = Object.values(G.factions).find(f => f.capital === 'huanren'); const x = G.regions.xinbin; const before = { legit: civOf(g).legit, pr: g.prestige };
+    x.owner = g.id; gogYear(g); const once = g.gogHyeondo; const pr1 = g.prestige; gogYear(g); return { once, pr: pr1 - before.pr, again: g.prestige === pr1, mem: (civOf(g).mem || []).some(m => /현도/.test(m.t || m.title || JSON.stringify(m))) }; })()`);
+  ok('현도를 몰아냄: 한 번만, 위신·기억이 남는다', b.once != null && b.pr > 0 && b.again && b.mem, b);
+  const c = R(`(() => { const g = Object.values(G.factions).find(f => f.capital === 'huanren'); g.stab = 30; g.nabuY = null; const E = EVENT_DEFS.find(e => e.id === 'nabu');
+    const w = E.w(g); const r0 = rulerOf(g).name; const m0 = g.mods.length; E.opts[0].fx(g, G.regions[g.capital]); return { w, changed: rulerOf(g).name !== r0 || g.ruler.since === G.year, mods: g.mods.slice(m0).map(m => m.v), w2: E.w(g) }; })()`);
+  ok('나부의 왕위 다툼: 안정도가 낮을 때만, 크게 흔들린 뒤 회복', c.w > 0 && c.changed && c.mods.some(v => v < 0) && c.mods.some(v => v > 0) && c.w2 === 0, c);
+  const d = R(`(() => { const b = Object.values(G.factions).find(f => f.capital === 'jilin'); const E = EVENT_DEFS.find(e => e.id === 'buyeoFamine');
+    const w0 = E.w(b); b.famine = true; const w1 = E.w(b); const c = civOf(b); c.legit = 45; const r0 = rulerOf(b); E.opts[0].fx(b, G.regions[b.capital]); const changed = b.ruler !== r0;
+    const g = Object.values(G.factions).find(f => f.capital === 'huanren'); return { w0, w1, changed, legit: c.legit, gw: E.w(g) }; })()`);
+  ok('흉년의 허물: 부여에 흉년이 들 때만', d.w0 === 0 && d.w1 > 0 && d.gw === 0, d);
+  ok('정당성이 크게 떨어지면 왕이 바뀐다', d.changed, d);
+  const e = R(`(() => { const g = Object.values(G.factions).find(f => f.capital === 'huanren'); const o = Object.values(G.factions).find(f => f.capital === 'hamhung');
+    // 옥저를 이웃으로 만들고 힘의 차이를 둔다
+    g.stage = 3; g.influence = 200; o.power = 1; g.power = 500; const x = GEO.adj.hamhung.map(n => G.regions[n]).find(r => !r.wild && !r.owner); if (x) x.owner = g.id;
+    let got = false; for (let i = 0; i < 60 && !got; i++) { gogYear(g); got = rel(g.id, o.id).tribute === o.id; } return { nb: neighborsOf(g.id).includes(o.id), got }; })()`);
+  ok('고구려 계열 AI는 해안 세력(옥저)에 어염 공납을 요구한다', e.nb && e.got, e);
+}
+
 console.log(`\n${pass} 통과 · ${fail} 실패`);
 process.exit(fail ? 1 : 0);

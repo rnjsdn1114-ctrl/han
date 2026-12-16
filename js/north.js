@@ -135,6 +135,28 @@ function northIntegBlock(fid, rid, act) {
   return null;
 }
 
+// ---------- 고구려·부여 계열 ----------
+function gogYear(f) {
+  // 현도를 몰아냄: 현도 칸을 차지하면 정당성과 사기가 크게 오른다 (한 번)
+  const x = G.regions.xinbin;
+  if (x && !f.gogHyeondo && ctlOf(x) === f.id) {
+    f.gogHyeondo = G.year;
+    remember(f, 'hyeondo', '현도를 몰아내다', `${f.name}이(가) 현도의 땅을 차지했다. 군현을 몰아낸 일이 나라의 자랑이 된다. [기록: 고구려가 현도군을 서북쪽으로 밀어냄]`, { legit: 8, keep: true });
+    addMod(f, '현도를 몰아냄', 6, 5); f.prestige += 15;
+    for (const a of armiesOf(f.id)) a.morale = Math.min(moraleCap(f), a.morale + 15);
+    log(`⚔ ${f.name}이(가) 현도를 몰아냈다! 정당성과 사기가 크게 오른다.`, f.isPlayer ? 'great' : 'info');
+  }
+  if (f.isPlayer) return;
+  // 이웃 해안 세력(옥저·예 계열)에게 어염 공납을 요구한다 [기록: 고구려가 옥저에 어염을 바치게 함]
+  if (rnd() < 0.25) {
+    const t = neighborsOf(f.id).map(n => G.factions[n]).find(o => o && o.capital && ['okjeo', 'ye'].includes(domCulture(G.regions[o.capital])) && !diploBlock(f.id, o.id, 'demandTribute') && powerRatio(f.id, o.id) >= 1.6);
+    if (t) {
+      if (t.isPlayer) { if (G.pending.length < 3 && !G.pending.some(p => p.from === f.id)) { f.influence -= DIPLO.demandTribute.inf; G.pending.push({ from: f.id, act: 'demandTribute', salt: true }); } }
+      else if (doDiplo(f.id, t.id, 'demandTribute').ok) log(`🐟 ${t.name}이(가) ${f.name}에 물고기와 소금을 바치기로 했다 (어염 공납).`, 'info');
+    }
+  }
+}
+
 // ---------- 한 해 (endTurn 5d3) ----------
 function northYear(fs) {
   hanYear();
@@ -143,6 +165,7 @@ function northYear(fs) {
     if (!f.alive) continue;
     northFxCalc(f);
     if (f.commandery) commanderyYear(f);
+    if (isGog(f)) gogYear(f);
   }
 }
 
@@ -171,5 +194,25 @@ function applySeal(a, b) {
   return `${fa.name}이(가) ${fb.name}의 수장에게 관직과 도장(인수)을 내렸다. 위신과 외래 문물이 오르고 교역이 열린다.`;
 }
 
-// AI의 사건 선택 (북방 사건이 없으면 null)
-function northEventChoice(f, E) { return null; }
+// ---------- 사건 (EVENT_DEFS에 더한다) ----------
+EVENT_DEFS.push(
+  { id: 'nabu', title: '나부의 왕위 다툼', w: f => isGog(f) && f.stab < 40 && G.year - (f.nabuY == null ? -9999 : f.nabuY) > 20 ? 1.5 : 0,
+    region: f => f.capital && G.regions[f.capital],
+    text: () => '나라가 흔들리자 가장 힘센 부(部)의 대가들이 왕을 갈아 세우자고 한다. [기록: 왕을 내던 부가 소노부에서 계루부로 바뀜]',
+    opts: [{ l: '가장 강한 부의 왕을 받든다', d: '우두머리가 바뀐다. 안정도 −10 (3년) 뒤 새 왕실의 결속 +6 (7년)', fx: f => { f.nabuY = G.year; f.ruler = newRuler(f, 55); addMod(f, '왕위 다툼', -10, 3); addMod(f, '새 왕실의 결속', 6, 7); if (typeof cohOf === 'function') f.coh = Math.max(cohOf(f), 60);
+      remember(f, 'nabu', '왕을 내는 부가 바뀌다', '가장 힘센 부가 새 왕을 세웠다. 다툼은 아팠지만 나라는 새 왕실 아래 다시 뭉쳤다.', { legit: -2 }); } },
+      { l: '옛 왕실을 지킨다', d: '안정도 −5 (4년), 유력자 충성 −10', fx: f => { f.nabuY = G.year; addMod(f, '부의 불만', -5, 4); f.elite -= 10; } }] },
+  { id: 'buyeoFamine', title: '흉년의 허물', w: f => isBuyeo(f) && (f.famine || droughtShare(f) > 0.3) ? 2.5 : 0,
+    region: f => f.capital && G.regions[f.capital],
+    text: () => '날씨가 고르지 못해 오곡이 익지 않았다. 사람들이 그 허물을 왕에게 돌린다. [기록: 부여는 흉년이 들면 왕을 바꾸거나 죽여야 한다고 했다]',
+    opts: [{ l: '왕이 허물을 진다', d: '정당성 −15. 정당성이 35 아래로 떨어지면 왕이 바뀐다 (안정도 −8, 2년)', fx: f => { const c = civOf(f); c.legit = Math.max(0, c.legit - 15);
+      if (c.legit < 35) { f.ruler = newRuler(f, 50); addMod(f, '왕을 갈아 세움', -8, 2); addMod(f, '새 왕', 4, 5); c.legit = Math.max(c.legit, 40); remember(f, 'famineKing', '흉년에 왕이 바뀌다', '하늘이 곡식을 내리지 않은 허물을 물어 가(加)들이 새 왕을 세웠다.', { legit: -3 }); }
+      else addMod(f, '흉년의 허물', -4, 3); } },
+      { l: '가(加)들에게 곳간을 열게 한다', d: '식량 −20, 재화 −15, 유력자 충성 −6, 정당성 −5', fx: f => { f.stock.food -= 20; f.stock.wealth -= 15; f.elite -= 6; civOf(f).legit -= 5; } }] },
+);
+// AI의 선택 [가설]
+function northEventChoice(f, E) {
+  if (E.id === 'nabu') return f.personality === 'military' || f.elite < 45 ? 0 : 1;
+  if (E.id === 'buyeoFamine') return f.stock.food > 40 && f.stock.wealth > 30 ? 1 : 0;
+  return null;
+}
