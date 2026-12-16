@@ -12,6 +12,8 @@ const NORTH = {
   supWealth: 0.12, supTroops: 1.5, supRate: 0.07,                  // 본국 지원: 정세 1당 재화 0.12, 병력 1.5명 (목표 병력 = 인구 × 7% × 정세/80)
   farDist: 2, farUpkeep: 1.2, farInteg: 0.5,                       // 치소에서 2칸 이상: 칸마다 (거리−1) × 1.2 재화, 통합 속도 절반
   abandonBelow: 45,                                                // 변경 정리: 정세가 이보다 낮으면 먼 땅을 버린다
+  lowRatio: 3, lowHan: 85, lowP: 0.03,                             // 거둬들이는 것이 유지비의 3배도 안 되는 먼 땅은 정세가 아주 높지 않으면 해마다 3%로 버린다 (현도군 후퇴와 닮은 흐름)
+  yieldHan: 40,                                                    // 정세가 이보다 높으면 군현은 조공·속국·항복을 받아들이지 않는다
   revoltHan: 40, revoltStab: 45, revoltP: 0.05, revoltCool: 25,    // 군 내부 반란
   sealHan: 35, sealP: 0.2,                                         // 인수 하사
   liaoHan: 40, liaoGar: 25,                                        // 요동: 정세가 높으면 차지하기 매우 어렵다
@@ -94,10 +96,11 @@ function commanderyYear(f) {
   f.hanSup = { w: Math.round(w * 10) / 10, n };
   if (f.isPlayer) return;
   // 변경 정리: 유지비 대비 가치가 낮은 먼 땅을 버린다
-  if (H < NORTH.abandonBelow && rnd() < (NORTH.abandonBelow - H) / 60) {
-    const far = owned(f.id).filter(r => cmdFar(f, r) > 0).map(r => { const p = regionProd(r, f); return { r, v: (p.wealth || 0) + 0.3 * (p.food || 0) - cmdFar(f, r) * NORTH.farUpkeep - (p.upkeep || 0) }; }).sort((a, b) => a.v - b.v);
-    if (far.length) {
-      const r = far[0].r;
+  const far = owned(f.id).filter(r => cmdFar(f, r) > 0).map(r => { const p = regionProd(r, f), cost = cmdFar(f, r) * NORTH.farUpkeep + (p.upkeep || 0), gain = (p.wealth || 0) + 0.3 * (p.food || 0); return { r, v: gain - cost, ratio: gain / Math.max(0.1, cost) }; }).sort((a, b) => a.ratio - b.ratio);
+  const drop = H < NORTH.abandonBelow && rnd() < (NORTH.abandonBelow - H) / 60 ? far[0] : H < NORTH.lowHan && far.length && far[0].ratio < NORTH.lowRatio && rnd() < NORTH.lowP ? far[0] : null;
+  if (drop) {
+    {
+      const r = drop.r;
       r.owner = null; r.integ = 0; r.garrison = Math.round(r.pop * 0.05); r.op[f.id] = 10; r.infl[f.id] = 30; r.queue = [];
       for (const a of armiesOf(f.id).filter(a => a.loc === r.id)) setDest(a.id, f.capital);
       log(`🏯 본국의 사정이 어려운 ${f.name}이(가) 먼 땅 ${r.name}을(를) 포기했다. 그 땅에 토착 수장이 섰다. [기록과 닮은 흐름: 기원전 75년 현도군 후퇴, 30년 영동 7현 포기]`, GEO.adj[r.id].some(x => ctlOf(G.regions[x]) === G.player) ? 'warn' : 'info');
@@ -129,6 +132,14 @@ function liaodongYear() {
   const r = G.regions.liaoyang; if (!r || r.owner) return;
   const target = r.pop * 0.05 + (G.han || 0) * NORTH.liaoGar;
   r.garrison += (target - r.garrison) * 0.3;
+}
+// 군현은 본국이 버티는 동안 이웃에게 굽히지 않는다 (조공·속국·항복·병합)
+function northDiploBlock(a, b, act) {
+  const fa = G.factions[a], fb = G.factions[b], H = G.han || 0;
+  if (H < NORTH.yieldHan) return null;
+  if (fb && fb.commandery && ['demandTribute', 'vassalize', 'surrender', 'annex'].includes(act)) return '본국(한)이 버티는 한 군현은 굽히지 않는다';
+  if (fa && fa.commandery && act === 'offerTribute') return '군현은 이웃에게 조공하지 않는다';
+  return null;
 }
 function northIntegBlock(fid, rid, act) {
   if (rid === 'liaoyang' && (G.han || 0) >= NORTH.liaoHan && !['trade', 'envoy'].includes(act)) return '한(漢)의 요동군: 중원이 안정되어 있는 한 굽히지 않는다';

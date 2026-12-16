@@ -51,7 +51,11 @@ console.log('③ 먼 땅');
   const b = R(`(() => { const f = ${CMD}; G.han = 5; let n = 0; for (let i = 0; i < 40 && owned(f.id).some(r => cmdFar(f, r)); i++) commanderyYear(f); const x = G.regions.xinbin; return { owner: x.owner, left: owned(f.id).map(r => r.id) }; })()`);
   ok('정세가 낮으면 변경을 정리한다: 현도가 독립 취락이 된다', b.owner === null && !b.left.includes('xinbin'), b);
   const c = fresh()(`(() => { const f = ${CMD}; G.han = 90; for (let i = 0; i < 40; i++) commanderyYear(f); return owned(f.id).map(r => r.id); })()`);
-  ok('정세가 높으면 먼 땅을 버리지 않는다', c.includes('xinbin'), c);
+  ok('정세가 아주 높으면(90) 먼 땅을 버리지 않는다', c.includes('xinbin'), c);
+  const d = fresh()(`(() => { const f = ${CMD}; let y = null; for (let i = 0; i < 200 && y == null; i++) { G.han = 80; commanderyYear(f); if (!G.regions.xinbin.owner) y = i; } return { y, haeju: owned(f.id).some(r => r.id === 'haeju') }; })()`);
+  ok('정세 80에서도 거둘 것이 적은 현도는 언젠가 버린다 (해주는 남는다)', d.y != null && d.haeju, d);
+  const e = fresh()(`(() => { const f = ${CMD}, o = Object.values(G.factions).find(x => x.alive && !x.commandery); o.stage = 5; o.influence = 300; G.han = 80; const hi = ['demandTribute', 'vassalize', 'surrender'].map(a => diploBlock(o.id, f.id, a)); G.han = 20; const lo = diploBlock(o.id, f.id, 'demandTribute'); return { hi, lo }; })()`);
+  ok('정세가 높으면 군현은 조공·속국·항복을 받지 않는다', e.hi.every(x => /군현/.test(x || '')) && !/군현/.test(e.lo || ''), e);
 }
 
 console.log('④ 인수 하사');

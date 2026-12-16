@@ -697,6 +697,7 @@ function diploBlock(a, b, act) {
   const infNeed = act === 'annex' ? annexCost(b) : D.inf;
   if (fa.influence < infNeed) return `영향력 ${infNeed} 필요`;
   if (D.cost && !canAfford(fa, D.cost)) return `재화 ${D.cost.wealth} 필요`;
+  { const nb = northDiploBlock(a, b, act); if (nb) return nb; } // 군현 (north.js)
   const war = r.war;
   if (act !== 'peace' && act !== 'surrender' && act !== 'war' && war) return '전쟁 중';
   switch (act) {
