@@ -275,3 +275,34 @@ table.stab td:last-child { text-align: right; width: 40px; }
 .prov .hege { display: flex; height: 8px; border-radius: 3px; overflow: hidden; margin: 5px 0 2px; border: 1px solid #0006; }
 .prov .hege i { display: block; height: 100%; }
 .prov a { color: #e8d9a8; }
+
+/* ---- 취락의 생애: 인구 압력 고리 · 이주 예고 · 계보 ---- */
+.pring { fill: none; stroke-width: 0.9; display: none; pointer-events: none; }
+.pring.bg { stroke: rgba(20,14,6,.45); stroke-width: 1.3; }
+.z-near .pring, .m-life .pring { display: inline; }
+.pring.k-room { stroke: #8fc27a; }
+.pring.k-thin { stroke: #8aa2b8; }
+.pring.k-village { stroke: #e6cf5a; }
+.pring.k-full, .pring.k-packed { stroke: #d9a24a; }
+.pring.k-migrate { stroke: #f07a32; stroke-width: 1.2; }
+.pring.k-decline { stroke: #d0564a; stroke-dasharray: 1.2 1 !important; }
+.lineage { fill: none; stroke: #f3e2b0; stroke-width: 0.7; stroke-dasharray: 0.6 1.4; stroke-linecap: round; display: none; }
+.z-near .lineage, .m-life .lineage { display: inline; }
+.m-life .lineage { stroke-width: 0.9; }
+.migr { fill: none; stroke: #f07a32; stroke-width: 1.1; stroke-dasharray: 2.4 1.6; stroke-linecap: round; opacity: .9; animation: migflow 1.4s linear infinite; }
+.mighead { fill: #f07a32; }
+@keyframes migflow { to { stroke-dashoffset: -8; } }
+.still .migr { animation: none; }
+@media (prefers-reduced-motion: reduce) { .migr { animation: none; } }
+.rname.young, .wname.young { font-style: italic; fill: #d8f0b8; }
+.m-life .rname.old { letter-spacing: .06em; }
+.vil.young { stroke-dasharray: 0.8 0.6; fill-opacity: .75; }
+.btn.xs.on { background: #6b5a2e; }
+.lifebox .pbar { position: relative; height: 7px; background: #2b261c; border-radius: 3px; margin: 4px 0; overflow: hidden; }
+.lifebox .pbar i { display: block; height: 100%; }
+.lifebox .pbar b { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.45); }
+.lifebox .k-room { background: #8fc27a; color: #8fc27a; } .lifebox .k-thin { background: #8aa2b8; color: #8aa2b8; }
+.lifebox .k-village { background: #e6cf5a; color: #e6cf5a; } .lifebox .k-full, .lifebox .k-packed { background: #d9a24a; color: #d9a24a; }
+.lifebox .k-migrate { background: #f07a32; color: #f07a32; } .lifebox .k-decline { background: #d0564a; color: #d0564a; }
+.lifebox .pk { background: none !important; }
+.lifebox a { color: #e8c86a; }

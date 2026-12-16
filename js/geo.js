@@ -337,6 +337,10 @@ const MapView = {
       const t = svgEl('text', { x: gm.x.toFixed(1), y: gm.y.toFixed(1), class: 'provname k-' + p.kind, transform: `rotate(${gm.ang.toFixed(1)} ${gm.x.toFixed(1)} ${gm.y.toFixed(1)})`, 'font-size': gm.size.toFixed(1) }, this.provLayer);
       t.textContent = p.name; this.provEls[p.id] = t;
     }
+    // 취락의 생애: 모촌-자촌 계보 실, 이주 예고 화살표
+    this.lifeLayer = svgEl('g', { class: 'nohit lifelayer' }, svg);
+    const mk = svgEl('marker', { id: 'migHead', viewBox: '0 0 6 6', refX: 4, refY: 3, markerWidth: 4, markerHeight: 4, orient: 'auto' }, defs);
+    svgEl('path', { d: 'M0,0.6L5.4,3L0,5.4Z', class: 'mighead' }, mk);
     this.pathLayer = svgEl('g', { class: 'nohit' }, svg);
     const vilL = svgEl('g', { class: 'nohit vils' }, svg);
     for (const d of REGIONS) this.els[d.id].vg = svgEl('g', {}, vilL);
@@ -369,6 +373,7 @@ const MapView = {
     const ik = Math.max(0.45, Math.min(1.3, this.k));
     for (const d of REGIONS) { const [x, y] = GEO.center[d.id], e = this.els[d.id]; e.icon.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${ik.toFixed(3)})`); e.name.setAttribute('y', (y - 2 - 4 * ik).toFixed(1)); e.pol.setAttribute('y', (y + 4 + 4 * ik).toFixed(1)); }
     // 지역 이름은 멀리서 볼 때 보이고, 가까이 가면 취락 이름에 자리를 내준다 (지역 보기에서는 늘 보인다)
+    this.svg.classList.toggle('z-near', scale > 1.5);
     if (this.provLayer) { const far = clamp((2.6 - scale) / 1.4, 0, 1); this.provLayer.style.opacity = this.provAlways ? 1 : far; }
     if (this.onZoom) this.onZoom();
   },

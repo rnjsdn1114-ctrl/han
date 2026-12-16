@@ -31,6 +31,7 @@ const UI = {
     $('#zoomIn').onclick = () => { const [x, y, w, h] = MapView.vb; MapView.vb = [x + w * 0.15, y + h * 0.15, w * 0.7, h * 0.7]; MapView.apply(); };
     $('#zoomOut').onclick = () => { const [x, y, w, h] = MapView.vb; MapView.vb = [x - w * 0.2, y - h * 0.2, w * 1.4, h * 1.4]; MapView.apply(); };
     $('#zoomAll').onclick = () => MapView.reset();
+    $('#motion').onclick = () => this.setMotion(!this.motion());
     $('#zoomHome').onclick = () => { const f = G && G.factions[G.player]; if (f && f.capital) MapView.focus(f.capital, 300); };
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return;
@@ -307,6 +308,11 @@ const UI = {
         if (r.owner === G.player && isCut(r)) return '#8a3a2c';
         return v > 0 ? mix('#3a4030', '#7fb069', v) : mix('#2e3328', T.color, 0.35);
       }
+      case 'life': {
+        if (r.wild) return mix('#2a2e26', T.color, 0.35);
+        const c = crowding(r), base = c < VIL_ABANDON_AT ? mix('#4a5a6a', '#6f8a72', c / VIL_ABANDON_AT) : c < VIL_FOUND_AT ? mix('#6f8a72', '#c8b45a', (c - VIL_ABANDON_AT) / (VIL_FOUND_AT - VIL_ABANDON_AT)) : mix('#c8b45a', '#d0743a', clamp((c - VIL_FOUND_AT) / 0.25, 0, 1));
+        return mix(base, '#2a2418', 0.15);
+      }
       case 'pop': return r.wild ? '#2e3328' : scale(r.pop / 9000, '#3a3f30', '#e8d36a');
       case 'integ': return r.owner ? scale(r.integ / 100, '#7a2a20', '#59b36a') : '#3a3a34';
       case 'influence': return this.mode === 'play' && !r.wild ? scale((r.owner === G.player ? 100 : (r.infl[G.player] || 0)) / 100, '#2a2c34', '#e0b04a') : '#2e3328';
@@ -328,12 +334,17 @@ const UI = {
     if (this.mapMode === 'land') el.innerHTML = `<b>토지 이용</b> ${LAND_KEYS.map(k => `<span><i style="background:${LAND_COLORS[k]}"></i>${LAND_NAMES[k]}</span>`).join('')}<small>가장 넓은 두 용도를 섞은 색 · 어두울수록 지력이 낮음</small>`;
     else if (this.mapMode === 'province') el.innerHTML = `<b>지역 (자연 경계)</b><span>산줄기·수계·바다로 나뉜 생활 공간 ${PROVINCES.length}곳</span><span>소유 단위가 아니며 여러 세력이 나눠 가질 수 있음</span><small>경계선 대신 색조로 구분 · 고개(⌃)와 강이 실제 경계 · 지역을 고르면 밝아짐</small>`;
     else if (this.mapMode === 'strategy') el.innerHTML = `<b>보급·전략</b><span><i style="background:#7fb069"></i>보급선 닿는 곳 (진할수록 강함)</span><span><i style="background:#8a3a2c"></i>고립된 우리 땅</span><span>🛡 필수 방어지</span><span>◎ 돌파 요충지 (전쟁 상대)</span><span>🌾 곡창</span>`;
-    el.style.display = ['land', 'strategy', 'province'].includes(this.mapMode) ? '' : 'none';
+    else if (this.mapMode === 'life') el.innerHTML = `<b>취락의 생애</b><span><i style="background:#4a5a6a"></i>사람이 적음</span><span><i style="background:#6f8a72"></i>여유</span><span><i style="background:#c8b45a"></i>새 마을이 생길 만큼 참</span><span><i style="background:#d0743a"></i>가득 참</span><span>⇢ 이주 예고</span><span>— 모촌·자촌 계보</span><small>취락 둘레 고리 = 수용력 대비 인구 · 기울임 이름 = 생긴 지 ${NEW_SETTLE_YEARS}년 안 된 신촌</small>`;
+    el.style.display = ['land', 'strategy', 'province', 'life'].includes(this.mapMode) ? '' : 'none';
   },
   renderMap() {
     this.mapLegend();
     MapView.provAlways = this.mapMode === 'province';
     MapView.svg.classList.toggle('m-province', this.mapMode === 'province');
+    MapView.svg.classList.toggle('m-life', this.mapMode === 'life');
+    MapView.svg.classList.toggle('still', !this.motion());
+    { const mb = $('#motion'); if (mb) mb.classList.toggle('on', this.motion()); }
+    this.drawLife();
     if (MapView.provEls) { const cur = this.sel && provinceOf(this.sel); for (const k in MapView.provEls) MapView.provEls[k].classList.toggle('on', !!cur && cur.id === k); }
     const play = this.mode === 'play';
     const showOv = this.mapMode === 'political' || this.mapMode === 'relation';
@@ -355,7 +366,7 @@ const UI = {
       e.hatch.style.display = showOv && r.colonize ? '' : 'none';
       this.drawTerritory(r, e, showOv && f ? { col, op, st, mine: play && st.fid === G.player } : null);
       e.vg.innerHTML = '';
-      if (!r.wild) for (const v of r.vil) { const vs = 0.9 + Math.sqrt(villagePop(r, v) / 1000) * 0.6; const c = svgEl('circle', { cx: v.x, cy: v.y, r: vs, class: 'vil ' + st.k }, e.vg); if (f && st.k !== 'sphere') c.setAttribute('stroke', mix(f.color, '#000000', 0.35)); }
+      if (!r.wild) for (const v of r.vil) { const vs = 0.9 + Math.sqrt(villagePop(r, v) / 1000) * 0.6; const c = svgEl('circle', { cx: v.x, cy: v.y, r: vs, class: 'vil ' + st.k + (isNewVillage(v) ? ' young' : '') }, e.vg); if (f && st.k !== 'sphere') c.setAttribute('stroke', mix(f.color, '#000000', 0.35)); }
       // 취락 아이콘
       e.icon.innerHTML = '';
       const x = 0, y = 0;
@@ -365,10 +376,14 @@ const UI = {
         if (bl(r, 'walls')) svgEl('circle', { cx: x, cy: y, r: s + 1.6, class: 'palisade' }, e.icon);
         if (isCap) svgEl('path', { d: starPath(x, y, s + 2.2, (s + 2.2) * 0.45), class: 'cap-star', fill: f.isPlayer ? '#ffd84a' : '#f3e6c4' }, e.icon);
         else svgEl('circle', { cx: x, cy: y, r: s, class: 'settle ' + st.k, fill: st.k === 'direct' ? mix(f.color, '#ffffff', 0.25) : st.k === 'subject' ? '#efe4c8' : '#e2d6b4', stroke: f && st.k !== 'sphere' ? mix(f.color, '#000000', 0.35) : '#4a3a20' }, e.icon);
+        // 인구 압력 고리: 둘레가 찬 만큼 수용력에 가까움, 색은 곧 일어날 변화
+        const pr = pressureOf(r), R = s + (bl(r, 'walls') ? 3 : 2.4), C = 2 * Math.PI * R, fill = clamp(pr.crowd, 0.02, 1);
+        svgEl('circle', { cx: x, cy: y, r: R, class: 'pring bg' }, e.icon);
+        svgEl('circle', { cx: x, cy: y, r: R, class: 'pring k-' + pr.k, 'stroke-dasharray': `${(C * fill).toFixed(2)} ${C.toFixed(2)}`, transform: `rotate(-90)` }, e.icon);
       } else if (r.colonize) svgEl('circle', { cx: x, cy: y, r: 2.4, class: 'colonize' }, e.icon);
       if (this.mapMode === 'strategy' && play) this.stratMark(r, e);
       e.pol.textContent = r.wild ? (r.colonize ? '개척 중' : '') : (st.k === 'direct' || st.k === 'subject' ? f.name : r.polity);
-      e.name.classList.toggle('mine', play && ctlOf(r) === G.player);
+      e.name.setAttribute('class', (r.wild ? 'wname' : 'rname') + (isNewSettle(r) ? ' young' : r.wild || r.founded != null ? '' : ' old') + (play && ctlOf(r) === G.player ? ' mine' : ''));
     }
     for (const b of MapView.borderEls) {
       const ca = ctlOf(G.regions[b.a]), cb = ctlOf(G.regions[b.b]);
@@ -382,6 +397,38 @@ const UI = {
     const a = this.selArmy && G.armies[this.selArmy];
     $('#hint').textContent = a ? `${a.name} 선택됨 — 이동·공격할 지역을 클릭하세요 · 같은 지역 클릭: 정지 · 우클릭/ESC: 선택 해제` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
     $('#hint').classList.toggle('on', !!a);
+  },
+  // 지도 움직임: 설정에서 끌 수 있고, 운영체제의 '동작 줄이기'가 켜져 있으면 기본으로 꺼진다
+  motion() {
+    let v = null; try { v = localStorage.getItem('han_motion'); } catch (e) {}
+    if (v === '0') return false; if (v === '1') return true;
+    return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  },
+  setMotion(on) { try { localStorage.setItem('han_motion', on ? '1' : '0'); } catch (e) {} this.renderMap(); },
+  // 취락의 생애 레이어: 모촌→자촌 계보 실(오래될수록 옅게), 이주 예고 화살표
+  drawLife() {
+    const L = MapView.lifeLayer; if (!L) return;
+    L.innerHTML = '';
+    const curve = (a, b, bend, shrinkA, shrinkB) => {
+      const [x1, y1] = a, [x2, y2] = b, dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy) || 1;
+      const sx = x1 + dx / d * shrinkA, sy = y1 + dy / d * shrinkA, ex = x2 - dx / d * shrinkB, ey = y2 - dy / d * shrinkB;
+      const mx = (sx + ex) / 2 - dy / d * d * bend, my = (sy + ey) / 2 + dx / d * d * bend;
+      return `M${sx.toFixed(1)},${sy.toFixed(1)}Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
+    };
+    for (const id in G.regions) {
+      const r = G.regions[id];
+      if (r.wild) continue;
+      if (r.origin && G.regions[r.origin]) {
+        const age = settleAge(r) || 0, op = 0.18 + 0.6 * Math.exp(-age / 50);
+        const p = svgEl('path', { d: curve(GEO.center[r.origin], GEO.center[id], 0.12, 5, 5), class: 'lineage', 'stroke-opacity': op.toFixed(2) }, L);
+        const t = svgEl('title', {}, p); t.textContent = `${G.regions[r.origin].name} → ${r.name} (${yearStr(r.founded)}에 나뉨)`;
+      }
+      const pr = pressureOf(r);
+      if (pr.k === 'migrate') {
+        const p = svgEl('path', { d: curve(GEO.center[id], GEO.center[pr.target], -0.18, 7, 6), class: 'migr', 'marker-end': 'url(#migHead)' }, L);
+        const t = svgEl('title', {}, p); t.textContent = `${r.name}: ${pr.text}`;
+      }
+    }
   },
   // 취락(중심)과 마을을 원과 길로 이은 생활권 영역. 겹침 없이 하나의 덩어리로 보이도록 그룹 불투명도를 쓴다.
   drawTerritory(r, e, o) {
@@ -647,6 +694,13 @@ const UI = {
         ${play && r.owner !== G.player ? stat('우리에 대한 호감', `<span class="${(r.op[G.player] || 0) < 0 ? 'neg' : 'pos'}">${fmt(r.op[G.player] || 0)}</span>`) : ''}
       </div>`;
     if (!r.wild) html += `<h4>생활권 취락 (${1 + r.vil.length}곳 · 마을 한도 ${villageCap(r)})</h4><div class="setl"><span>◉ ${esc(r.polity || r.name)} (중심)</span><span>${fmt(mainPop(r))}명</span>${r.vil.map(v => `<span>· ${esc(v.name)}</span><span>${fmt(villagePop(r, v))}명</span>`).join('')}</div><p class="small muted">인구가 수용력의 80%를 넘으면 새 마을(농경지)이 생겨 수용력 +10%, 식량 +4%. 인구가 줄거나 전쟁에 휘말리면 마을이 사라집니다.</p>`;
+    if (!r.wild) { const pr = pressureOf(r), age = settleAge(r), ds = daughtersOf(r), og = r.origin && G.regions[r.origin];
+      const nm = x => `<a href="#" onclick="UI.click('${x.id}');return false">${esc(x.name)}</a>`;
+      html += `<h4>취락의 생애</h4><div class="lifebox">
+        <div class="pbar"><i class="k-${pr.k}" style="width:${Math.min(100, pr.crowd * 100).toFixed(0)}%"></i><b style="left:${VIL_ABANDON_AT * 100}%"></b><b style="left:${VIL_FOUND_AT * 100}%"></b></div>
+        <div class="small"><span class="pk k-${pr.k}">●</span> ${esc(pr.text)} <small class="muted">(수용력의 ${Math.round(pr.crowd * 100)}%)</small></div>
+        <div class="small">${age == null ? '처음부터 있던 <b>고촌</b>' : `${yearStr(r.founded)}에 생긴 ${age < NEW_SETTLE_YEARS ? '<b>신촌</b>' : '취락'} (${age}년)`}${og ? ` · 모촌 ${nm(og)}` : ''}${ds.length ? ` · 자촌 ${ds.map(nm).join(', ')}` : ''}</div>
+      </div>`; }
     else html += `<p class="small muted">정착 취락이 없는 ${T.name} 지대. 사람이 없는 땅은 아니며, 주변 공동체가 채집·수렵·목축 등으로 계절마다 이용합니다. 인구가 찬 이웃 취락에서 이주민이 들어와 새 마을이 생길 수 있습니다. 군대는 지나갈 수 있지만 보급이 소모됩니다.${play ? ' 인접한 직할지가 있으면 개척할 수 있습니다.' : ''}</p>`;
     if (!r.wild && !r.owner && inflRows.length) html += `<h4>영향력</h4>${inflRows.map(([k, v]) => `<div class="infl"><span>${esc(G.factions[k].name)}</span><div class="bar"><i style="width:${v}%;background:${G.factions[k].color}"></i></div><b>${fmt(v)}</b></div>`).join('')}`;
     // 통합 행동

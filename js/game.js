@@ -185,12 +185,41 @@ function loseVillage(r, why) {
   if (G.player && ctlOf(r) === G.player) log(`🏚 ${r.name} 생활권의 '${v.name}'이(가) ${why}.`, 'bad');
   return v;
 }
+// 취락의 생애: 지도 표시(압력 고리·이주 예고)와 실제 규칙이 같은 기준을 쓰도록 상수로 묶는다
+const VIL_FOUND_AT = 0.8, VIL_ABANDON_AT = 0.45, MIGRATE_AT = 0.88, MIGRATE_MIN_POP = 1500, NEW_SETTLE_YEARS = 30;
+function crowding(r) { return r.wild ? 0 : r.pop / popCap(r); }
+function migrationLoad(r) { return r.wild ? 0 : r.pop / (popCap(r) * (r.owner ? 1 : 0.75)); }
+// 이주민이 향할 땅: 이웃 미개척지 가운데 수용력이 가장 큰 곳 (산악·개척 중·군대 있는 곳 제외)
+function migrationTarget(r) {
+  const opts = GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.wild && !x.colonize && x.terrain !== 'mountain' && !armiesAt(x.id).length);
+  return opts.length ? opts.sort((a, b) => popCap(b) - popCap(a))[0] : null;
+}
+// 취락의 현재 압력 상태 — 곧 일어날 정착 변화
+function pressureOf(r) {
+  if (r.wild) return { k: 'none' };
+  const crowd = crowding(r), mig = migrationLoad(r), vc = villageCap(r);
+  if (mig >= MIGRATE_AT && r.pop >= MIGRATE_MIN_POP) {
+    const t = migrationTarget(r);
+    return t ? { k: 'migrate', crowd, mig, target: t.id, text: `사람이 넘친다 — ${t.name}(으)로 이주가 일어날 수 있다` } : { k: 'packed', crowd, mig, text: '사람이 넘치지만 옮겨 갈 빈 땅이 없다' };
+  }
+  if (crowd >= VIL_FOUND_AT) return r.vil.length < vc ? { k: 'village', crowd, mig, text: '들이 차서 새 마을이 생길 수 있다' } : { k: 'full', crowd, mig, text: '들이 가득 찼다 (마을 자리가 더 없다)' };
+  if (crowd < VIL_ABANDON_AT) return r.vil.length ? { k: 'decline', crowd, mig, text: '사람이 줄어 마을이 버려질 수 있다' } : { k: 'thin', crowd, mig, text: '땅에 비해 사람이 적다' };
+  return { k: 'room', crowd, mig, text: '땅에 여유가 있다' };
+}
+// 취락의 나이: 처음부터 있던 취락은 '고촌', 생긴 지 30년이 안 된 취락은 '신촌'
+function yearsSince(y) { return G.year - y - (y < 0 && G.year > 0 ? 1 : 0); } // 기원 0년은 없다
+function settleAge(r) { return r.wild || r.founded == null ? null : yearsSince(r.founded); }
+function isNewVillage(v) { return v.since > -100 && yearsSince(v.since) < NEW_SETTLE_YEARS; }
+function isNewSettle(r) { const a = settleAge(r); return a != null && a < NEW_SETTLE_YEARS; }
+// 개척으로 생긴 취락의 모촌: 개척한 세력의 이웃 취락 가운데 가장 큰 곳
+function colonySource(r, fid) { const c = GEO.adj[r.id].map(n => G.regions[n]).filter(x => !x.wild && ctlOf(x) === fid).sort((a, b) => b.pop - a.pop)[0]; return c ? c.id : null; }
+function daughtersOf(r) { return regionList().filter(x => !x.wild && x.origin === r.id); }
 function villageDrift() {
   for (const r of regionList()) {
     if (r.wild) continue;
-    const full = r.pop / popCap(r);
-    if (full >= 0.8 && Math.random() < 0.08) foundVillage(r);
-    else if (full < 0.45 && r.vil.length && Math.random() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
+    const full = crowding(r);
+    if (full >= VIL_FOUND_AT && Math.random() < 0.08) foundVillage(r);
+    else if (full < VIL_ABANDON_AT && r.vil.length && Math.random() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
     // 마을은 시간이 지나며 조금씩 커진다 (중심 취락 비중 40% 이상 유지)
     const tot = r.vil.reduce((s, v) => s + v.share, 0);
     if (tot < 0.6) r.vil.forEach(v => v.share = Math.min(0.15, v.share + 0.002));
@@ -861,13 +890,13 @@ function phasePopulation(fs) {
 // 새 취락은 영토가 아니라 모(母)취락 세력의 영향권으로 시작한다.
 function settleDrift() {
   for (const r of shuffle(regionList())) {
-    if (r.wild || r.pop < 1500) continue;
-    const full = r.pop / (popCap(r) * (r.owner ? 1 : 0.75));
-    if (full < 0.88 || Math.random() > 0.035) continue;
-    const opts = GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.wild && !x.colonize && x.terrain !== 'mountain' && !armiesAt(x.id).length);
-    if (!opts.length) continue;
-    const t = opts.sort((a, b) => popCap(b) - popCap(a))[0], mig = Math.min(500, r.pop * 0.12);
+    if (r.wild || r.pop < MIGRATE_MIN_POP) continue;
+    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035) continue;
+    const t = migrationTarget(r);
+    if (!t) continue;
+    const mig = Math.min(500, r.pop * 0.12);
     r.pop -= mig; t.wild = false; t.pop = mig; t.vil = []; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04;
+    t.founded = G.year; t.origin = r.id;
     t.polity = t.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 마을';
     const fid = ctlOf(r);
     if (fid) { t.infl[fid] = 45; t.op[fid] = 30; }
@@ -909,7 +938,7 @@ function phasePolitics(fs) {
     nearArmy[f.id] = new Set(); armiesOf(f.id).filter(a => armySize(a) >= 200).forEach(a => { nearArmy[f.id].add(a.loc); GEO.adj[a.loc].forEach(n => nearArmy[f.id].add(n)); });
   }
   for (const r of regionList()) {
-    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
+    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.founded = G.year; r.origin = colonySource(r, c.fid); r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
     if (r.owner) continue;
     for (const f of fs) {
       const d = dists[f.id][r.id]; const ti = r.ties[f.id] || {};
