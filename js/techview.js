@@ -46,7 +46,7 @@ const TECH_LINKS = (() => {
 Object.assign(UI, {
   // 기술을 누르면: 방식이 있으면 고르는 창, 없으면 바로 연구
   techPick(id) {
-    const f = G.factions[G.player], t = TECH_BY[id], vs = TECH_VARIANTS[id];
+    const f = G.factions[G.player], t = TECH_BY[id], vs = TECH_ROUTES[id];
     if (!vs || (f.techVar && f.techVar[id])) return this.act(setResearch(G.player, id));
     const raw = TECH_COND[id] ? TECH_COND[id](f) : null, best = bestVariant(f, t);
     const row = (v, V) => {
@@ -64,7 +64,7 @@ Object.assign(UI, {
   },
   techVarLabel(f, t) {
     const V = varOf(f, t.id); if (V) return V.name;
-    if (f.research.cur === t.id && f.research.var) return TECH_VARIANTS[t.id][f.research.var].name;
+    if (f.research.cur === t.id && f.research.var) return TECH_ROUTES[t.id][f.research.var].name;
     return '';
   },
 
@@ -98,7 +98,7 @@ Object.assign(UI, {
     for (const k of S.tech || []) if (pos[k]) { const a = pos[sl], b = pos[k]; edges += `<path d="M${a.x + W / 2},${a.y + H} L${b.x + W / 2},${b.y}" class="tv-e cond"/>`; }
     const st = t => techState(f, t);
     const nodes = TECHS.filter(t => pos[t.id]).map(t => {
-      const p = pos[t.id], s = st(t), vl = this.techVarLabel(f, t), hasV = !!TECH_VARIANTS[t.id];
+      const p = pos[t.id], s = st(t), vl = this.techVarLabel(f, t), hasV = !!TECH_ROUTES[t.id];
       return `<g class="tv-n ${s} ${t.id === sl ? 'sel' : ''} ${near.has(t.id) ? 'near' : ''} ${f.research.cur === t.id ? 'cur' : ''}" onclick="UI.techMap('${t.id}')">
         <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="4"/>
         <text x="${p.x + 7}" y="${p.y + 14}" class="t1">${esc(t.name)}${hasV ? ' ◇' : ''}</text>
@@ -126,7 +126,7 @@ Object.assign(UI, {
     const techs = L.tech.map(k => chip(`🔬 ${TECH_BY[k].name}의 조건`, hasTech(f, k), ''));
     const SYS = { central: '중앙 통제력', legit: '정당성', foreign: '외래 문물' };
     const soc = [...Object.keys(L.soc).map(g => chip(`👥 ${SOC[g].name} 증가`, null, SOC[g].desc)), ...L.path.map(p => chip(`${PATHS[p].icon} ${PATHS[p].name} 성향`, c.char === p ? true : null, PATHS[p].good)), ...L.sys.map(k => chip(`◎ ${SYS[k]}`, null))];
-    const vs = TECH_VARIANTS[id], my = f.techVar && f.techVar[id];
+    const vs = TECH_ROUTES[id], my = f.techVar && f.techVar[id];
     const varRows = vs ? Object.entries(vs).map(([v, V]) => { const b = my ? null : varBlock(f, t, v);
       return `<div class="tvv ${my === v ? 'on' : b ? 'off' : ''}"><b>${V.name}${my === v ? ' ✔' : ''}<span class="vcost">×${V.cost || 1}</span></b><small>${V.desc}</small>${TV.varLine(V)}${!my && b ? `<small class="why">우리 나라: ${b}</small>` : !my ? '<small class="pos">우리 나라: 고를 수 있음</small>' : ''}</div>`; }).join('') : '';
     const stateTxt = { done: '습득함', open: `연구 가능 · ${techCost(f, t)} RP`, req: '선행 기술 필요: ' + t.req.filter(x => !hasTech(f, x)).map(x => TECH_BY[x].name).join(', '), cond: '조건: ' + techCond(f, t), stage: `${STAGES[t.stage].name} 단계 필요`, future: '향후 확장' }[s];

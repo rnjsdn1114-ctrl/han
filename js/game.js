@@ -113,7 +113,7 @@ const controlled = fid => regionList().filter(r => r.owner === fid || r.subOf ==
 const ctlOf = r => r.owner || r.subOf || null;
 const hasTech = (f, t) => f.techs.includes(t);
 const bl = (r, k) => r.b[k] || 0;
-function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { const T = TECH_BY[t]; if (T && T.fx[key]) s += T.fx[key]; } return s + civFx(f, key); }
+function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { const T = TECH_BY[t]; if (T && T.fx[key]) s += T.fx[key] * adoptFrac(f, t); } return s + civFx(f, key); } // 기술 효과는 정착도만큼 (techciv.js)
 const TECH_BY = {}; TECHS.forEach(t => TECH_BY[t.id] = t);
 function adminCap(f) { return STAGES[f.stage].admin + fx(f, 'adminCap'); }
 function prodMul(f) { return 0.6 + 0.4 * Math.min(1, f.stab / 60); }
@@ -393,6 +393,7 @@ function disband(aid) {
 }
 function recordBattle(rep) {
   G.battles.unshift(rep); if (G.battles.length > 40) G.battles.length = 40;
+  techXpBattle(rep);
   civBattle(rep);
   const mine = rep.att.fid === G.player || rep.def.fid === G.player;
   const t = `⚔ ${rep.region} 전투: ${rep.att.name} ${fmt(uTot(rep.att.start))}명 vs ${rep.def.name} ${fmt(uTot(rep.def.start) + rep.def.garrison[0])}명 → ${rep.attWin ? '공격측 승리' : '방어측 승리'}${rep.occupied ? ' · 점령' : ''} (손실 ${fmt(rep.lossA)} / ${fmt(rep.lossD)})`;
@@ -855,7 +856,7 @@ function setResearch(fid, id, v) {
   const f = G.factions[fid], t = TECH_BY[id];
   if (!t || !techAvailable(f, t)) return { ok: false, msg: '연구할 수 없는 기술입니다.' };
   const vb = varStart(f, t, v); if (vb) return { ok: false, msg: vb };
-  f.research.cur = id; const V = f.research.var && TECH_VARIANTS[id] && TECH_VARIANTS[id][f.research.var];
+  f.research.cur = id; const V = f.research.var && TECH_ROUTES[id] && TECH_ROUTES[id][f.research.var];
   return { ok: true, msg: `연구 시작: ${t.name}${V ? ` — ${V.name}` : ''}` };
 }
 
@@ -874,6 +875,7 @@ function endTurn() {
   fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
   fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
   fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
+  fs.forEach(techCivYear);                   // 5d2. 기술과 나라: 경험·정착·모습·공명 (techciv.js)
   fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   fs.filter(f => f.isPlayer && f.alive).forEach(autoTurn);           // 6b. 플레이어가 맡긴 일 (auto.js, AI와 같은 함수)
@@ -964,7 +966,7 @@ function phaseGrowth(f) {
     const T = TECH_BY[f.research.cur];
     if (f.research.prog >= techCost(f, T)) {
       f.research.prog -= techCost(f, T); f.techs.push(T.id); f.research.cur = null;
-      const V = varLearn(f, T.id);
+      const V = varLearn(f, T.id); techCivLearn(f, T.id);
       if (f.isPlayer) log(`🔬 '${T.name}'${V ? `(${V.name})` : ''} 기술을 습득했다. (${T.desc})`, 'good');
     }
   }

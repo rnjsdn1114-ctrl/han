@@ -29,8 +29,8 @@ const AI = {
     const n = need && opts.find(t => t.id === need);
     if (n && setResearch(f.id, n.id).ok) return;
     const pref = AI_PREF[f.personality] || [];
-    const p = opts.filter(t => pref.includes(t.id));
-    setResearch(f.id, (p.length && rnd() < 0.75 ? pick(p) : opts.sort((a, b) => a.cost - b.cost)[0]).id);
+    // 성향 우선순위 × 친화 × 실천 경험 (techciv.js)
+    setResearch(f.id, opts.map(t => [t, aiTechScore(f, t, pref)]).sort((a, b) => b[1] - a[1])[0][0].id);
   },
   develop(f) {
     const ch = stageChecks(f);

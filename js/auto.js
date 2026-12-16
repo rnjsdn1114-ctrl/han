@@ -47,7 +47,7 @@ function autoTurn(f) {
     if (!started && !f.research.cur && A.rFocus && RESEARCH_FOCUS[A.rFocus]) {
       const RF = RESEARCH_FOCUS[A.rFocus], opts = TECHS.filter(t => techAvailable(f, t));
       const t = RF.pref.map(id => opts.find(o => o.id === id)).find(Boolean) || opts.sort((a, b) => a.cost - b.cost)[0];
-      if (t) { const r = setResearch(f.id, t.id, TECH_VARIANTS[t.id] ? bestVariant(f, t, RF.tag) || undefined : undefined); if (r.ok) started = r.msg; }
+      if (t) { const r = setResearch(f.id, t.id, TECH_ROUTES[t.id] ? bestVariant(f, t, RF.tag) || undefined : undefined); if (r.ok) started = r.msg; }
     }
     if (started) notes.push(`🔬 ${started}`);
   }
