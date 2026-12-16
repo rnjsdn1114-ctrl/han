@@ -39,6 +39,7 @@ const AI = {
       const flag = H ? { bg: H.color, fg: '#f2efe6', sym: H.sym } : { bg: f.color.startsWith('#') ? f.color : '#555555', fg: '#f2efe6', sym: pick(FLAG_SYMBOLS.slice(0, 9)) };
       declareState(f.id, name === f.name ? name + ' 왕국' : name, flag);
     }
+    { const R = rulerOf(f); if (R.age >= 45 && !R.heir && f.influence > 40 + 25 + f.stage * 5) designateHeir(f.id); }
     if (f.stab < 40) { for (const k of ['relief', 'rite', 'elites']) if (!policy(f.id, k).ok) continue; }
     const weights = {
       econ: { port: 2, farm: 4, market: 3, workshop: 2, irrigation: 3, settlement: 2, granary: 1, road: 1, smelter: 1, walls: 0.5, altar: 1 },

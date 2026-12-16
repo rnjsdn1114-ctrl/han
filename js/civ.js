@@ -207,6 +207,8 @@ function civFxAll(f) {
   if (c.char) add(PATHS[c.char].fx, 0.5 + 0.5 * (c.charStr || 0));
   // 전통
   for (const k in c.trad) add(TRADITIONS[k].fx);
+  // 결속 → 사기·동원 (dynasty.js) [가설]
+  if (typeof cohOf === 'function') { const k = cohOf(f) - 50; add({ morale: k / 5, levy: k / 2500 }); }
   // 정당성 → 영향력
   add({ infl: (c.legit - 50) / 400 });
   return v;

@@ -490,7 +490,7 @@ function stabilityParts(f) {
   const p = {};
   p.food = f.famine ? -15 : t.netFood < 0 ? -6 : (f.stock.food > t.cons * 0.5 ? 5 : 1);
   const altar = regs.some(r => bl(r, 'altar')) ? 3 : 0;
-  p.authority = Math.round(2 + f.stage * 2 + fx(f, 'stab') + (f.isState ? 4 : 0) + Math.min(10, f.prestige * 0.5) + altar);
+  p.authority = authorityScore(f, altar); // 우두머리 + 결속 + 제도 (dynasty.js). 단계는 작은 몫만
   p.elite = Math.round((f.elite - 50) / 4);
   p.war = -Math.round(f.warWeary / 4);
   const pop = regs.reduce((s, r) => s + r.pop, 0) || 1;
@@ -504,9 +504,10 @@ function stabilityParts(f) {
   return p;
 }
 const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', mods: '정책·사건 효과' };
+const STAB_BASE = 45; // [가설] 밸런스 v2: 50→45. 권위가 결속·우두머리·제도에서 나오므로 기본값을 낮춘다
 function phaseStability(f) {
   const p = stabilityParts(f);
-  const target = clamp(50 + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
+  const target = clamp(STAB_BASE + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
   const before = f.stab;
   f.stab = clamp(f.stab + (target - f.stab) * 0.35 + rand(-1, 1), 0, 100);
   f.stabDelta = f.stab - before; f.parts = p; f.stabTarget = target;
@@ -859,6 +860,7 @@ function endTurn() {
   fs.forEach(phaseConstruction);             // 4. 건설 진행
   phasePolitics(fs);                         // 5. 정치: 영향력·세력권·안정도
   fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
+  fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   phaseDiplomacy();                          // 7. 외교 처리
   phaseMilitary();                           // 8. 군사: 보급·이동·전투·점령

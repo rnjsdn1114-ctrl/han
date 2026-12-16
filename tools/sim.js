@@ -12,7 +12,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
 const { fork } = require('child_process');
 const ROOT_ARG = process.argv.indexOf('--root'), ROOT = ROOT_ARG > 0 ? path.resolve(process.argv[ROOT_ARG + 1]) : path.join(__dirname, '..');
-const RULE_FILES = ['data', 'geo', 'game', 'war', 'supply', 'nature', 'province', 'command', 'civ', 'chronicle', 'ai'];
+
 
 function parseArgs(argv) {
   const o = { seeds: '1-5', years: 500, out: null, jobs: Math.max(1, require('os').cpus().length), start: 'miryang', root: null, verify: null, allmil: false, passive: false, quiet: false, worker: false };
@@ -26,6 +26,8 @@ function parseArgs(argv) {
 function seedList(s) { const out = []; for (const part of String(s).split(',')) { const [a, b] = part.split('-').map(Number); for (let x = a; x <= (b || a); x++) out.push(x); } return out; }
 
 // ---------- 한 판 ----------
+// 규칙 파일은 index.html 의 <script> 순서대로, 화면 전용(ui·pixelmap)만 빼고 불러온다
+const RULE_FILES = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/<script src="js\/(\w+)\.js"/g)].map(m => m[1]).filter(f => !['ui', 'pixelmap'].includes(f));
 const SRC = RULE_FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n');
 const DRIVER = fs.readFileSync(path.join(ROOT, 'tools', 'sim_driver.js'), 'utf8');
 function makeCtx(opt) {

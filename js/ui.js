@@ -149,6 +149,7 @@ const UI = {
   research(id) { this.act(setResearch(G.player, id)); },
   stage() { this.act(advanceStage(G.player)); },
   policy(k) { this.act(policy(G.player, k)); },
+  heir() { this.act(designateHeir(G.player)); },
   law(k, o) { this.act(proposeLaw(G.player, k, o)); },
   pol(k) { this.act(togglePolicy(G.player, k)); },
   cult(k) { this.act(setCult(G.player, k)); },
@@ -265,7 +266,7 @@ const UI = {
     const f = G.factions[G.player], p = f.parts || stabilityParts(f);
     this.modal(`<h2>안정도 ${fmt(f.stab)} <small class="${f.stabDelta >= 0 ? 'pos' : 'neg'}">${f.stabDelta >= 0 ? '+' : ''}${fmt(f.stabDelta, 1)}</small></h2>
       ${bar(f.stab, 100, 'stab ' + stabClass(f.stab))}
-      <p class="small muted">목표치 ${fmt(f.stabTarget || 50)} 쪽으로 매년 35%씩 움직입니다. (기준 50 + 아래 요인)</p>
+      <p class="small muted">목표치 ${fmt(f.stabTarget || STAB_BASE)} 쪽으로 매년 35%씩 움직입니다. (기준 ${STAB_BASE} + 아래 요인)</p>
       ${this.stabTable(f)}
       ${this.stabEffects(f)}
       <div class="row"><button class="btn" onclick="UI.close();UI.goTab('domestic')">안정 정책 보기</button><button class="btn ghost" onclick="UI.close()">닫기</button></div>`);
@@ -718,6 +719,19 @@ const UI = {
       <div class="kv"><span>중앙 통제력</span><b>${Math.round(c.central)}</b></div>${bar(c.central)}
       <div class="kv"><span>외래 문물</span><b>${Math.round(c.foreign)}</b></div>${bar(c.foreign)}
       <div class="kv"><span>행정 효율 (정책 효과 배율)</span><b>${pct(c.eff)}%</b></div>`;
+    // 1b. 결속과 우두머리 (dynasty.js)
+    { const R = rulerOf(f), ap = authorityParts(f), hl = Math.round(heirLegit(f)), coh = Math.round(cohOf(f));
+      h += `<details class="civ" open><summary>결속과 우두머리</summary>
+      <div class="kv"><span>결속</span><b class="${coh < 35 ? 'neg' : coh > 65 ? 'pos' : ''}">${coh}</b></div>${bar(coh)}
+      ${(f.cohWhy || []).length ? `<ul class="why">${f.cohWhy.map(([t, v]) => `<li class="${v > 0 ? 'pos' : 'neg'}">${t} ${v > 0 ? '+' : ''}${v}</li>`).join('')}</ul>` : ''}
+      <p class="small muted">결속은 건국기와 외적 앞에서 강하고, 오랜 평화·쌓인 재물·넓은 영토·다른 문화가 늘수록 약해진다. 번영할수록 결속이 풀린다.</p>
+      <div class="kv"><span>우두머리</span><b>${esc(R.name)} · ${R.age}세 · 능력 ${R.abil} · 정당성 ${R.legit}</b></div>
+      <div class="kv"><span>후계자 정당성</span><b class="${hl < 45 ? 'neg' : hl >= 65 ? 'pos' : ''}">${hl}${R.heir ? ' (책봉함)' : ''}</b></div>
+      <div class="kv"><span>제도</span><b>${institutions(f).toFixed(1)} / 10</b></div>
+      <div class="small">권위 = 우두머리 ${sg(ap.ruler)} · 결속 ${sg(ap.coh)} · 제도 ${sg(ap.inst)} · 단계 ${sg(ap.stage)}</div>
+      ${f.crisis && G.year - f.crisis.y < 5 ? `<div class="small neg">최근 계승: ${esc(f.crisis.old)} → ${esc(R.name)}, 위기 ${Math.round(f.crisis.s * 100)}%</div>` : ''}
+      <p class="small muted">우두머리가 늙으면 계승이 다가온다. 후계자 정당성이 낮고 제도(문자·기록·행정·성문법·중앙 사법·관료)가 얕을수록, 귀족·지방 유력자가 등을 돌렸을수록 계승이 흔들린다. 부계 직계 상속 법과 후계자 책봉이 계승을 다진다.</p>
+      <button class="btn sm" ${R.heir ? 'disabled' : ''} onclick="UI.heir()">후계자 책봉 <small>영향력 ${25 + f.stage * 5} · 유력자 충성 −4</small></button></details>`; }
     // 2. 변화의 원인
     h += `<details class="civ" open><summary>왜 이렇게 되었나 — 상호작용</summary>${c.why && c.why.length ? `<ul class="why">${c.why.map(w => `<li>${w}</li>`).join('')}</ul>` : '<p class="small muted">아직 뚜렷한 흐름이 없다. 한 해가 지나면 원인이 보인다.</p>'}
       <div class="small">안정도 영향: 사회 ${sg(c.parts.society || 0)} · 정당성 ${sg(c.parts.legit || 0)} · 문화 ${sg(c.parts.culture || 0)} · 신앙 ${sg(c.parts.faith || 0)}</div></details>`;
