@@ -327,6 +327,8 @@ const EVENT_DEFS = [
     opts: [{ l: '새 마을을 일군다', d: '인구 +5%, 목재 -8', fx: (f, r) => { r.pop *= 1.05; f.stock.wood -= 8; } },
       { l: '좋은 일이다', d: '인구 +2%', fx: (f, r) => { r.pop *= 1.02; } }] },
 ];
+// 사건 정의: 장수의 요구는 그때그때 만든다 (command.js)
+const eventDef = ev => ev.id === 'demand' ? demandEvent(ev) : EVENT_DEFS.find(e => e.id === ev.id);
 const EVENTS = {
   roll() {
     const f = G.factions[G.player];
@@ -344,8 +346,8 @@ const EVENTS = {
     }
   },
   resolve(ev, optIdx) {
-    const E = EVENT_DEFS.find(e => e.id === ev.id), f = G.factions[G.player], r = G.regions[ev.rid];
-    if (!E || !r || r.owner !== G.player) return;
+    const E = eventDef(ev), f = G.factions[G.player], r = G.regions[ev.rid];
+    if (!E || !r || (ev.id !== 'demand' && r.owner !== G.player)) return;
     E.opts[optIdx].fx(f, r);
     f.elite = clamp(f.elite, 0, 100);
     log(`📜 ${E.title}: ${E.opts[optIdx].l}`, 'info', null, 'event');
