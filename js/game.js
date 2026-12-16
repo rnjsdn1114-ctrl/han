@@ -4,11 +4,20 @@ const SAVE_KEY = 'han_save_v3';
 const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
 const SAVE_VER = 3;
-const rand = (a, b) => a + Math.random() * (b - a);
+// ---------- 규칙 난수 ----------
+// 게임 규칙의 무작위는 모두 G.rng(mulberry32 상태, 저장 데이터에 들어간다)에서 나온다. 같은 저장에서 불러오면 같은 미래가 나온다.
+// 화면 표현(애니메이션 등)은 이 난수를 쓰지 않는다. 그림이 결과를 바꾸면 안 된다.
+function rnd() {
+  if (!G || G.rng == null) return Math.random();
+  let t = (G.rng = (G.rng + 0x6D2B79F5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const rand = (a, b) => a + rnd() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (v, d = 0) => Number(v).toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
-const pick = a => a[Math.floor(Math.random() * a.length)];
-const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 const yearStr = y => (y < 0 ? `기원전 ${-y}년` : `${y}년`);
 const REG = {}; REGIONS.forEach(d => REG[d.id] = d);
 const COMM_T = { river: 1.25, coast: 1.2, plain: 1.0, hill: 0.9, mountain: 0.75, forest: 0.8, marsh: 0.8 };
@@ -39,8 +48,8 @@ function claim(fid, rid, integ) {
   const r = G.regions[rid];
   r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
 }
-function newGame(startId) {
-  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
+function newGame(startId, seed) {
+  G = { v: SAVE_VER, rng: (seed != null ? seed : Math.floor(Math.random() * 2 ** 31)) | 0, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
   REGIONS.forEach(d => G.regions[d.id] = newRegion(d));
   let i = 0;
   for (const sf of START_FACTIONS) {
@@ -55,7 +64,7 @@ function newGame(startId) {
       [cap, ...(sf.extra || [])].forEach(r => { claim(id, r, 90); Object.assign(G.regions[r], { culture: 3, agri: 1.4, b: { farm: 2, walls: 2, market: 1 } }); });
     }
     const a0 = createArmy(id, cap, { inf: Math.round(G.regions[cap].pop * (sf.stage ? 0.08 : 0.04)), arc: sf.stage ? 250 : 0 });
-    if (Math.random() < 0.6 || sf.stage) assignCmd(a0, newChar(id, sf.stage ? 1 : 0));
+    if (rnd() < 0.6 || sf.stage) assignCmd(a0, newChar(id, sf.stage ? 1 : 0));
   }
   // 플레이어
   const r0 = G.regions[startId];
@@ -221,8 +230,8 @@ function villageDrift() {
   for (const r of regionList()) {
     if (r.wild) continue;
     const full = crowding(r);
-    if (full >= VIL_FOUND_AT && Math.random() < 0.08) foundVillage(r);
-    else if (full < VIL_ABANDON_AT && r.vil.length && Math.random() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
+    if (full >= VIL_FOUND_AT && rnd() < 0.08) foundVillage(r);
+    else if (full < VIL_ABANDON_AT && r.vil.length && rnd() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
     // 마을은 시간이 지나며 조금씩 커진다 (중심 취락 비중 40% 이상 유지)
     const tot = r.vil.reduce((s, v) => s + v.share, 0);
     if (tot < 0.6) r.vil.forEach(v => v.share = Math.min(0.15, v.share + 0.002));
@@ -234,10 +243,10 @@ function regionProd(r, f) {
   const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) * (isCut(r) ? 0.6 : 1) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0)) * m;
+  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0) + (T.forage ? w * T.forage * clamp(landOf(r).forest / LAND_T[r.terrain].forest, 0.3, 1.2) : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road') + 0.5 * bl(r, 'port');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) * Math.max(0.5, 1 + F('tax')) : 1;
-  const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
+  const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax * (f ? distTaxMul(r, f) : 1); // 도읍에서 멀면 덜 걷힌다 (dynasty.js)
   const wood = r.pop / 1000 * 2 * landWoodMul(r) * (1 + F('prod')) * m;
   const stone = r.pop / 1000 * T.stone * (1 + F('prod')) * m;
   const iron = ((r.iron ? 0.6 : 0) + bl(r, 'smelter') * (r.iron ? 3 : 1) * fuelMul(r)) * (1 + F('ironMul')) * m;
@@ -397,6 +406,7 @@ function occupy(r, fid, quiet) {
   const f = G.factions[fid];
   if (pf) { const rw = rel(fid, prev); rw.gain = rw.gain || {}; rw.gain[fid] = (rw.gain[fid] || 0) + 1; }
   if (f) civConquest(r, fid, prev);
+  lootOnOccupy(r, fid, prev); // 점령지 몫의 재물 (economy.js)
   if (!quiet) {
     if (fid === G.player) log(`🏴 ${r.name}을(를) 점령했다. (${wasIndep ? '독립 취락' : pf.name + '의 땅'})`, 'good');
     else if (prev === G.player) log(`🔥 ${f.name}이(가) 우리의 ${r.name}을(를) 점령했다!`, 'bad');
@@ -431,7 +441,7 @@ function eliminate(f, why) {
 // ---------- 세력 집계 ----------
 function calcFaction(f) {
   const regs = owned(f.id), subs = subjects(f.id);
-  const t = { food: 0, wood: 0, stone: 0, iron: 0, wealth: 0, labor: 0, rp: 0, inf: 0, cons: 0, upkeep: 0, trade: 0, tribIn: 0, armyWealth: 0, armyFood: 0, admin: 0 };
+  const t = { food: 0, wood: 0, stone: 0, iron: 0, wealth: 0, labor: 0, rp: 0, inf: 0, cons: 0, upkeep: 0, trade: 0, tribIn: 0, armyWealth: 0, armyFood: 0, admin: 0, elite: 0, hoard: 0 };
   for (const r of regs) { const p = regionProd(r, f); for (const k in p) if (k in t) t[k] += p[k]; }
   for (const r of subs) { const p = regionProd(r, null); t.tribIn += p.wealth * 0.25; t.food += p.food * 0.12; t.inf += 0.6; t.labor += p.labor * 0.2; }
   for (const r of regionList()) {
@@ -450,11 +460,15 @@ function calcFaction(f) {
     for (const u in UNITS) t.armyWealth += a.units[u] / 100 * UNITS[u].upkeep * (1 + fx(f, 'upkeep'));
     t.armyFood += armySize(a) / 100 * ARMY_FOOD;
   }
+  t.armyWealth *= armyUpkeepMul(f); // 상비군이 크면 유지비가 가파르게 는다 (economy.js)
+  t.food *= levyFoodMul(f);         // 많이 동원하면 농사짓는 손이 준다 (economy.js)
   const n = regs.length, cap = adminCap(f);
   t.admin = 0.4 * Math.max(0, n - 1) + 2 * Math.max(0, n - cap);
   t.inf = (t.inf + 3 + f.stage * 0.4 + vassalsOf(f.id).length * 1.5) * STAGES[f.stage].inflMul * (1 + fx(f, 'infl'));
-  t.rp += 0.5;
-  t.netWealth = t.wealth + t.trade + t.tribIn - t.upkeep - t.armyWealth - t.admin;
+  t.rp = rpScale(t.rp) + 0.5; // 규모에 대해 완만하게 (techkeep.js)
+  t.elite = (t.wealth + t.trade + t.tribIn) * eliteShare(f); // 지배층 소비 (economy.js)
+  t.hoard = hoardLoss(f);                                     // 쌓인 재물이 흩어짐 (economy.js)
+  t.netWealth = t.wealth + t.trade + t.tribIn - t.upkeep - t.armyWealth - t.admin - t.elite - t.hoard;
   t.netFood = t.food - t.cons - t.armyFood;
   t.storage = (50 + regs.reduce((s, r) => s + r.pop / 100 * 2 + 120 * bl(r, 'granary'), 0)) * (1 + fx(f, 'storage'));
   f.last = t;
@@ -467,7 +481,9 @@ function calcFaction(f) {
   return t;
 }
 function calcAll() { for (const f of Object.values(G.factions)) if (f.alive) calcFaction(f); }
+let LOG_MUTE = 0; // AI가 겪는 사건의 효과 문구(플레이어 시점)를 기록에 남기지 않을 때 잠시 올린다
 function log(text, type = 'info', fid = null, cat = 'main', ref = null) {
+  if (LOG_MUTE) return;
   G.log.unshift({ y: G.year, text, type, cat, ref });
   if (G.log.length > 300) G.log.length = 300;
 }
@@ -479,7 +495,7 @@ function stabilityParts(f) {
   const p = {};
   p.food = f.famine ? -15 : t.netFood < 0 ? -6 : (f.stock.food > t.cons * 0.5 ? 5 : 1);
   const altar = regs.some(r => bl(r, 'altar')) ? 3 : 0;
-  p.authority = Math.round(2 + f.stage * 2 + fx(f, 'stab') + (f.isState ? 4 : 0) + Math.min(10, f.prestige * 0.5) + altar);
+  p.authority = authorityScore(f, altar); // 우두머리 + 결속 + 제도 (dynasty.js). 단계는 작은 몫만
   p.elite = Math.round((f.elite - 50) / 4);
   p.war = -Math.round(f.warWeary / 4);
   const pop = regs.reduce((s, r) => s + r.pop, 0) || 1;
@@ -489,13 +505,15 @@ function stabilityParts(f) {
   p.conflict = -Math.round(over * 6 + subjects(f.id).filter(r => (r.op[f.id] || 0) < 0).length * 2 + (f.stock.wealth < 0 ? 8 : 0));
   const cp = (f.civ && f.civ.parts) || {};
   p.society = cp.society || 0; p.legit = cp.legit || 0; p.culture = cp.culture || 0; p.faith = cp.faith || 0;
+  p.gentry = -Math.min(GENTRY.stabMax, Math.round((f.gentry ? f.gentry.short : 0) * GENTRY.stabPer)); // 자리를 얻지 못한 호족 (dynasty.js)
   p.mods = f.mods.reduce((s, m) => s + m.v, 0);
   return p;
 }
-const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', mods: '정책·사건 효과' };
+const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', gentry: '호족의 자리 다툼', mods: '정책·사건 효과' };
+const STAB_BASE = 42; // [가설] 밸런스 v2: 50→42. 권위가 결속·우두머리·제도에서 나오므로 기본값을 낮춘다 (BAL.cohesion 을 끄면 50)
 function phaseStability(f) {
   const p = stabilityParts(f);
-  const target = clamp(50 + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
+  const target = clamp((BAL.cohesion ? STAB_BASE : 50) + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
   const before = f.stab;
   f.stab = clamp(f.stab + (target - f.stab) * 0.35 + rand(-1, 1), 0, 100);
   f.stabDelta = f.stab - before; f.parts = p; f.stabTarget = target;
@@ -505,11 +523,11 @@ function phaseStability(f) {
   f.warWeary = clamp(wars ? f.warWeary + 3 * wars : f.warWeary - 6, 0, 100);
   f.prestige *= 0.92;
   // 낮은 안정도의 결과
-  if (f.stab < 40) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) < 20 && Math.random() < 0.15) {
+  if (f.stab < 40) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) < 20 && rnd() < 0.15) {
     r.subOf = null; r.op[f.id] = (r.op[f.id] || 0) - 15; r.infl[f.id] = (r.infl[f.id] || 0) * 0.6;
     log(`${r.name}이(가) ${f.name}의 혼란을 틈타 복속 관계를 끊고 독립했다.`, f.isPlayer ? 'bad' : 'info');
   }
-  if (f.stab < 30 && !f.isPlayer) for (const r of owned(f.id)) if (r.id !== f.capital && (r.integ < 50 || f.stab < 15) && Math.random() < (r.integ < 50 ? 0.1 : 0.05)) {
+  if (f.stab < 30 && !f.isPlayer) for (const r of owned(f.id)) if (r.id !== f.capital && (r.integ < 50 || f.stab < 15) && rnd() < (r.integ < 50 ? 0.1 : 0.05)) {
     r.owner = null; r.integ = 0; r.garrison = Math.round(r.pop * 0.06); r.op[f.id] = -40;
     log(`${r.name}이(가) ${f.name}에 반기를 들고 독립했다.`, 'info');
   }
@@ -691,13 +709,13 @@ function aiAccepts(a, b, act) {
   switch (act) {
     case 'trade': return r.op >= 10 + (p === 'military' ? 10 : 0);
     case 'access': return !r.war && r.op >= 15;
-    case 'alliance': return r.op >= 40 + (p === 'diplo' ? -10 : 0) && Math.random() < 0.7;
-    case 'marriage': return r.op >= 25 && Math.random() < (p === 'diplo' ? 0.8 : 0.55);
+    case 'alliance': return r.op >= 40 + (p === 'diplo' ? -10 : 0) && rnd() < 0.7;
+    case 'marriage': return r.op >= 25 && rnd() < (p === 'diplo' ? 0.8 : 0.55);
     case 'demandTribute': return ratio >= 2.2 - (r.marriage ? 0.5 : 0) - (r.op > 40 ? 0.4 : 0) || (ratio >= 1.5 && r.op >= 60);
     case 'offerTribute': return true;
     case 'vassalize': return ratio >= 2.5 - (r.marriage ? 0.6 : 0) && r.op >= 30;
     case 'annex': return r.op >= 50;
-    case 'peace': { const ws = warScore(b, a); return ws < 0 || G.year - r.warStart >= 6 || ratio > 1.4 || fb.warWeary > 50 || fb.stab < 30 || Math.random() < 0.15; }
+    case 'peace': { const ws = warScore(b, a); return ws < 0 || G.year - r.warStart >= 6 || ratio > 1.4 || fb.warWeary > 50 || fb.stab < 30 || rnd() < 0.15; }
     case 'surrender': return ratio >= 2.5 && warScore(b, a) < 0;
   }
   return true;
@@ -731,6 +749,7 @@ function applyDiplo(a, b, act) {
     case 'annex': {
       const rs = controlled(b); rs.forEach(x => { if (x.owner === b) { x.owner = a; x.integ = 40; } else x.subOf = a; });
       armiesOf(b).forEach(x => { x.fid = a; x.name = fa.name + ' ' + x.name.split(' ').pop(); });
+      Object.values(G.chars || {}).forEach(c => { if (c.fid === b) c.fid = a; }); // 병합된 세력의 지휘관도 넘어온다 (안 하면 다음 해 사라진다)
       fb.alive = false; for (const k in G.rel) if (k.split('|').includes(b)) delete G.rel[k];
       msg = `${fa.name}이(가) ${fb.name}의 취락 ${rs.length}곳을 평화적으로 병합했다!`; break;
     }
@@ -847,6 +866,9 @@ function endTurn() {
   fs.forEach(phaseConstruction);             // 4. 건설 진행
   phasePolitics(fs);                         // 5. 정치: 영향력·세력권·안정도
   fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
+  fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
+  fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
+  fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   phaseDiplomacy();                          // 7. 외교 처리
   phaseMilitary();                           // 8. 군사: 보급·이동·전투·점령
@@ -872,8 +894,11 @@ function phaseProduction(f) {
   for (const k in G.rel) {
     const r = G.rel[k]; if (!r.tribute || r.tribute !== f.id) continue;
     const recv = G.factions[k.split('|').find(x => x !== f.id)]; if (!recv || !recv.alive) continue;
-    const w = Math.max(0, t.wealth * 0.15), fd = Math.max(0, t.food * 0.08);
+    const w = Math.min(Math.max(0, t.wealth * 0.15), Math.max(0, f.stock.wealth)), fd = Math.min(Math.max(0, t.food * 0.08), Math.max(0, f.stock.food)); // 가진 것보다 많이 바치지는 못한다
     f.stock.wealth -= w; f.stock.food -= fd; recv.stock.wealth += w; recv.stock.food += fd;
+    // 받는 쪽이 이미 이번 해 생산을 마쳤을 수 있으니 상한을 다시 적용한다 (처리 순서에 따라 999·저장 한도를 넘던 문제)
+    if (recv.last && recv.stock.food > recv.last.storage) recv.stock.food = recv.last.storage;
+    recv.stock.wealth = Math.min(recv.stock.wealth, 999);
   }
   if (f.stock.food > t.storage) f.stock.food = t.storage;
   for (const k of ['wood', 'stone', 'iron', 'wealth']) f.stock[k] = Math.min(f.stock[k], 999);
@@ -908,7 +933,7 @@ function phasePopulation(fs) {
 function settleDrift() {
   for (const r of shuffle(regionList())) {
     if (r.wild || r.pop < MIGRATE_MIN_POP) continue;
-    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035 * waterMigrateMul(r) * (r.owner && G.factions[r.owner].civ && G.factions[r.owner].civ.pol.frontier ? 2 : 1)) continue;
+    if (migrationLoad(r) < MIGRATE_AT || rnd() > 0.035 * waterMigrateMul(r) * (r.owner && G.factions[r.owner].civ && G.factions[r.owner].civ.pol.frontier ? 2 : 1)) continue;
     const t = migrationTarget(r);
     if (!t) continue;
     const mig = Math.min(500, r.pop * 0.12);
@@ -1024,14 +1049,14 @@ function contestOf(r) {
 function phaseDiplomacy() {
   for (const k in G.rel) {
     const r = G.rel[k];
-    if (r.vassal && r.op < -20 && Math.random() < 0.3) {
+    if (r.vassal && r.op < -20 && rnd() < 0.3) {
       const v = G.factions[r.vassal], o = G.factions[k.split('|').find(x => x !== r.vassal)];
       r.vassal = null; r.tribute = null;
       if (v && o) log(`${v.name}이(가) ${o.name}의 지배에서 벗어나 독립을 선언했다.`, isPlayerRel(v.id, o.id) ? 'bad' : 'info');
-    } else if (r.tribute && !r.vassal && r.op < -30 && Math.random() < 0.3) r.tribute = null;
+    } else if (r.tribute && !r.vassal && r.op < -30 && rnd() < 0.3) r.tribute = null;
   }
   // 복속 취락 이탈 (호감이 매우 낮을 때)
-  for (const r of regionList()) if (r.subOf && (r.op[r.subOf] || 0) < -30 && Math.random() < 0.25) {
+  for (const r of regionList()) if (r.subOf && (r.op[r.subOf] || 0) < -30 && rnd() < 0.25) {
     const f = G.factions[r.subOf]; r.subOf = null;
     log(`${r.name}이(가) ${f.name}에 대한 복속을 거부하고 독립했다.`, f.isPlayer ? 'bad' : 'info');
   }
@@ -1065,7 +1090,12 @@ function phaseMilitary() {
 }
 function checkGameOver() {
   const p = G.factions[G.player];
-  if (!p.alive) G.over = { win: false, text: '모든 취락과 군대를 잃고 세력이 소멸했습니다.' };
+  if (!p.alive) {
+    // 다음 장: 우리 나라에서 갈라져 나간 나라가 남아 있으면 그 나라로 이어서 다스린다 (dynasty.js 분열)
+    const heir = Object.values(G.factions).find(o => o.alive && o.origin === p.id && owned(o.id).length);
+    if (heir) { switchPlayer(heir.id); log(`🏛 ${p.name}은(는) 사라졌지만, 갈라져 나갔던 ${heir.name}이(가) 그 뒤를 잇는다.`, 'warn'); return; }
+    G.over = { win: false, text: '모든 취락과 군대를 잃고 세력이 소멸했습니다.' };
+  }
   else if (regionList().filter(r => !r.wild).every(r => ctlOf(r) === G.player)) G.over = { win: true, text: '한반도의 모든 취락을 하나로 통합했습니다!' };
 }
 
@@ -1076,7 +1106,7 @@ function loadGame() {
     let s = localStorage.getItem(SAVE_KEY), g;
     if (s) { g = JSON.parse(s); if (g.v !== SAVE_VER) return false; }
     else { s = localStorage.getItem(V2_SAVE_KEY); if (!s) return false; g = JSON.parse(s); if (g.v !== 2) return false; g = migrateV2(g); }
-    G = g; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); if (!regionList().some(r => r.chief != null)) localLeaders(true); return true;
+    G = g; if (G.rng == null) G.rng = Math.floor(Math.random() * 2 ** 31) | 0; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); if (!regionList().some(r => r.chief != null)) localLeaders(true); return true;
   } catch (e) { return false; }
 }
 // v2 → v3: 군대에 붙어 있던 지휘관(이름·지휘)을 독립 인물로 옮기고 전투 상태 필드를 추가

@@ -28,7 +28,7 @@ function newChar(fid, lv = 1) {
   G.chars = G.chars || {}; G.nextChar = (G.nextChar || 1);
   const st = () => clamp(Math.round(rand(1, 3.5) + lv * 1.4 + rand(0, 2)), 1, 10);
   const id = 'c' + (G.nextChar++);
-  G.chars[id] = { id, fid, name: pick(NAME_A) + pick(NAME_B) + (Math.random() < 0.4 ? pick(NAME_B) : ''), mu: st(), tac: st(), mob: st(), loyalty: Math.round(rand(55, 85)), pers: pick(Object.keys(CPERS)), age: Math.round(rand(22, 40)), army: null, wins: 0, losses: 0 };
+  G.chars[id] = { id, fid, name: pick(NAME_A) + pick(NAME_B) + (rnd() < 0.4 ? pick(NAME_B) : ''), mu: st(), tac: st(), mob: st(), loyalty: Math.round(rand(55, 85)), pers: pick(Object.keys(CPERS)), age: Math.round(rand(22, 40)), army: null, wins: 0, losses: 0 };
   return G.chars[id];
 }
 const cmdOf = a => (a && a.cmd && G.chars && G.chars[a.cmd]) || null;
@@ -65,13 +65,13 @@ function phaseCommanders() {
     if (!f || !f.alive) { delete G.chars[c.id]; continue; }
     c.age++;
     const a = c.army && G.armies[c.army] && G.armies[c.army].cmd === c.id ? G.armies[c.army] : null;
-    if (c.age > 55 && Math.random() < 0.05 + (c.age - 55) * 0.01) {
+    if (c.age > 55 && rnd() < 0.05 + (c.age - 55) * 0.01) {
       if (a) a.cmd = null; delete G.chars[c.id];
       if (f.isPlayer) log(`⚱ 지휘관 ${c.name}이(가) ${c.age}세로 세상을 떠났다.`, 'warn', null, 'battle');
       continue;
     }
     c.loyalty = clamp(c.loyalty + (f.stock.wealth > 0 ? 1 : -5) + (f.stab < 35 ? -3 : f.stab > 65 ? 1 : 0) + (c.pers === 'reck' ? -1 : 0) + (warsOf(f.id).length && !a ? -1 : 0), 0, 100);
-    if (c.loyalty < 20 && a && Math.random() < 0.15) defect(c, a, f);
+    if (c.loyalty < 20 && a && rnd() < 0.15) defect(c, a, f);
   }
 }
 function defect(c, a, f) {
@@ -128,7 +128,7 @@ function takeLoss(U, frac, kind, extra) {
 
 // atk/def: 군대 배열. opts: { garrison, from, edge, rng, dry, season }
 function battle(rid, atk, def, opts = {}) {
-  const r = G.regions[rid], rnd = opts.rng || Math.random;
+  const r = G.regions[rid], rng = opts.rng || rnd;
   let tKey = r.terrain;
   if (opts.edge && opts.from) { const o = G.regions[opts.from]; if (TERRAIN[o.terrain].def < TERRAIN[tKey].def) tKey = o.terrain; }
   const T = TERRAIN[tKey];
@@ -175,13 +175,13 @@ function battle(rid, atk, def, opts = {}) {
   const mobA = aC ? aC.mob : 2, mobD = dC ? dC.mob : 2;
   const surpA = aC ? clamp(0.04 + 0.03 * (mobA - mobD) + CPERS[aC.pers].surprise + (ROUGH.includes(tKey) ? 0.06 : 0), 0, 0.4) : 0;
   const surpD = dC ? clamp(0.03 + 0.03 * (mobD - mobA) + CPERS[dC.pers].surprise + (ROUGH.includes(tKey) ? 0.06 : 0), 0, 0.4) : 0;
-  const sr = rnd(); let surprise = null;
+  const sr = rng(); let surprise = null;
   if (sr < surpA && surpA >= surpD) surprise = 'att'; else if (sr < surpD) surprise = 'def';
   if (surprise === 'att') dM -= 8; if (surprise === 'def') aM -= 8;
   phases.push({ k: 'meet', l: '조우', note: surprise ? `${surprise === 'att' ? '공격군' : '방어군'} 기습 성공 (상대 사기 -8, 첫 교전 ×1.35)` : '기습 없음' });
   // 2. 전술 선택
-  const iA = instinctTactic(aC, aU, tKey, rnd), iD = instinctTactic(dC, dU, tKey, rnd);
-  const tA = readTactic(aC, iA, iD, aU, tKey, rnd), tD = def.length ? readTactic(dC, iD, iA, dU, tKey, rnd) : 'shield';
+  const iA = instinctTactic(aC, aU, tKey, rng), iD = instinctTactic(dC, dU, tKey, rng);
+  const tA = readTactic(aC, iA, iD, aU, tKey, rng), tD = def.length ? readTactic(dC, iD, iA, dU, tKey, rng) : 'shield';
   const tacA = TACTICS[tA].beats.includes(tD) ? TAC_WIN : 1, tacD = TACTICS[tD].beats.includes(tA) ? TAC_WIN : 1;
   phases.push({ k: 'tac', l: '전술 선택', note: `${TACTICS[tA].name} vs ${TACTICS[tD].name} — ${tacA > 1 ? '공격군 전술 우세' : tacD > 1 ? '방어군 전술 우세' : '상성 없음'}` });
   { const nA = uTot(aU), nD = uTot(dU) + gar;
@@ -201,14 +201,14 @@ function battle(rid, atk, def, opts = {}) {
   const lossMul = (mine, other) => (mine === 'charge' ? 1.1 : 1) * (mine === 'shield' ? 0.85 : 1) * (mine === 'delay' || other === 'delay' ? 0.7 : 1);
   let routed = null;
   // 전투 운: 전투 전체의 기세(0.8~1.2)와 매 교전의 운(0.75~1.25)
-  const fortA = 0.8 + rnd() * 0.4, fortD = 0.8 + rnd() * 0.4;
+  const fortA = 0.8 + rng() * 0.4, fortD = 0.8 + rng() * 0.4;
   const round = (label, kind, k, first) => {
     const surA = first && surprise === 'att' ? 1.35 : 1, surD = first && surprise === 'def' ? 1.35 : 1;
     const ambA = kind === 'melee' && first && tA === 'ambush' ? 1.25 : 1, ambD = kind === 'melee' && first && tD === 'ambush' ? 1.25 : 1;
     const nA = uTot(aU), nD = uTot(dU) + gar, eA = engagedShare(nA, capA), eD = engagedShare(nD, capD);
     const lineA = Math.min(1, capA / Math.max(1, nA)), lineD = Math.min(1, capD / Math.max(1, nD));
-    const A = power(aU, 'a', kind, 0) * eA * statA * tacA * tacPow(tA) * surA * ambA * (0.5 + aM / 200) * (brkA ? 0.7 : 1) * fortA * (0.75 + rnd() * 0.5);
-    const D = power(dU, 'd', kind, gar) * eD * statD * tacD * tacPow(tD) * surD * ambD * (0.5 + dM / 200) * (brkD ? 0.7 : 1) * fortD * (0.75 + rnd() * 0.5);
+    const A = power(aU, 'a', kind, 0) * eA * statA * tacA * tacPow(tA) * surA * ambA * (0.5 + aM / 200) * (brkA ? 0.7 : 1) * fortA * (0.75 + rng() * 0.5);
+    const D = power(dU, 'd', kind, gar) * eD * statD * tacD * tacPow(tD) * surD * ambD * (0.5 + dM / 200) * (brkD ? 0.7 : 1) * fortD * (0.75 + rng() * 0.5);
     const ratio = A / Math.max(1, D);
     // 손실률은 맞붙은 전열 기준. 예비대는 다치지 않는다
     const lD = clamp(k * Math.pow(ratio, 0.75), 0.01, 0.4) * lossMul(tD, tA), lA = clamp(k * Math.pow(1 / Math.max(ratio, 0.01), 0.75), 0.01, 0.4) * lossMul(tA, tD);
@@ -219,8 +219,8 @@ function battle(rid, atk, def, opts = {}) {
     dM -= (lD * 100 * (0.5 + 0.5 * lineD) + (ratio > 1.25 ? 6 : 0)) * (1 - 0.025 * muD) * (tD === 'delay' ? 0.7 : 1) * (brkD ? 1.5 : 1);
     // 대열: 손실, 기습, 전술 패배, 험지 공격, 밀리는 기세가 깎는다. 지휘관 전술이 높을수록 덜 흐트러진다
     const tacOfA = aC ? aC.tac : 2, tacOfD = dC ? dC.tac : 2, roughAtk = kind === 'melee' && !opts.edge && ROUGH.includes(tKey);
-    cA -= (lA * 110 + (first && surprise === 'def' ? 15 : 0) + (tacD > 1 ? 8 : 0) + (roughAtk ? 6 : 0) + (ratio < 0.8 ? 6 : 0) + rnd() * 24) * (1 - 0.03 * tacOfA);
-    cD -= (lD * 110 + (first && surprise === 'att' ? 15 : 0) + (tacA > 1 ? 8 : 0) + (ratio > 1.25 ? 6 : 0) + rnd() * 24) * (1 - 0.03 * tacOfD);
+    cA -= (lA * 110 + (first && surprise === 'def' ? 15 : 0) + (tacD > 1 ? 8 : 0) + (roughAtk ? 6 : 0) + (ratio < 0.8 ? 6 : 0) + rng() * 24) * (1 - 0.03 * tacOfA);
+    cD -= (lD * 110 + (first && surprise === 'att' ? 15 : 0) + (tacA > 1 ? 8 : 0) + (ratio > 1.25 ? 6 : 0) + rng() * 24) * (1 - 0.03 * tacOfD);
     phases.push({ k: kind, l: label, A: Math.round(A), D: Math.round(D), lossA: lA * lineA, lossD: lD * lineD, aM: Math.round(aM), dM: Math.round(dM) });
     if (!brkA && cA < COH_BREAK) { brkA = true; aM -= 6; phases.push({ k: 'coh', l: '대열 붕괴', note: `공격군 대열이 무너졌다 (이후 전투력 ×0.7, 사기 하락 ×1.5)` }); }
     if (!brkD && cD < COH_BREAK) { brkD = true; dM -= 6; phases.push({ k: 'coh', l: '대열 붕괴', note: `방어군 대열이 무너졌다 (이후 전투력 ×0.7, 사기 하락 ×1.5)` }); }
@@ -242,7 +242,7 @@ function battle(rid, atk, def, opts = {}) {
   if (cont) phases.push({ k: 'cont', l: '전투 지속', note: '승부가 나지 않아 다음 계절에도 전투가 이어진다' });
   else {
     // 7. 승패 판정
-    attWin = routed ? routed === 'def' : rnd() < Math.pow(curA, 1.6) / (Math.pow(curA, 1.6) + Math.pow(curD, 1.6));   // 결전의 운: 우세한 쪽이 이길 가능성이 크지만 숫자대로만 끝나지는 않는다
+    attWin = routed ? routed === 'def' : rng() < Math.pow(curA, 1.6) / (Math.pow(curA, 1.6) + Math.pow(curD, 1.6));   // 결전의 운: 우세한 쪽이 이길 가능성이 크지만 숫자대로만 끝나지는 않는다
     // 8. 추격 및 후퇴
     const loserU = attWin ? dU : aU, wMob = attWin ? mobA : mobD, lMob = attWin ? mobD : mobA;
     const routK = routed ? 0.12 : 0.05;
@@ -260,7 +260,7 @@ function battle(rid, atk, def, opts = {}) {
   const melee = phases.filter(p => p.A !== undefined);
   const cmdInfo = c => c ? { name: c.name, mu: c.mu, tac: c.tac, mob: c.mob, pers: CPERS[c.pers].name } : null;
   return {
-    id: 'b' + G.turn + '_' + (G.season || 0) + '_' + Math.floor(Math.random() * 1e6), year: G.year, season: SEASONS[G.season || 0], rid, region: r.name, terrain: tKey, crossing, pass: !!pass, edge: !!opts.edge,
+    id: 'b' + G.turn + '_' + (G.season || 0) + '_' + Math.floor(rng() * 1e6), year: G.year, season: SEASONS[G.season || 0], rid, region: r.name, terrain: tKey, crossing, pass: !!pass, edge: !!opts.edge,
     att: { fid: aF.id, name: aF.name, armies: atk.map(a => a.name), start: aU0, end: { ...aU }, mods: aMods, morale: [Math.round(aM0), Math.round(aM)], general: aC ? aC.name : null, cmd: cmdInfo(aC), tactic: TACTICS[tA].name },
     def: { fid: dFid, name: dF ? dF.name : `${r.polity || r.name} 주민`, armies: def.map(a => a.name), start: dU0, end: { ...dU }, garrison: [g0, gar], mods: dMods, morale: [Math.round(dM0), Math.round(dM)], general: dC ? dC.name : null, cmd: cmdInfo(dC), tactic: TACTICS[tD].name },
     tacWin: tacA > 1 ? 'att' : tacD > 1 ? 'def' : null, surprise, front: [capA, capD], broke: [brkA, brkD], phases, rounds: melee, routed, scattered, pursuit, captured, attWin, cont,
@@ -279,7 +279,7 @@ function startFight(rid, atk, def, ctx) {
   const key = fightKey(rid, [...atk, ...def].map(a => a.id)) + '|' + G.turn + '|' + (G.season || 0);
   if (G.seasonKeys[key]) return false;            // 같은 계절 같은 군대 쌍의 중복 전투 방지
   G.seasonKeys[key] = true;
-  const id = 'f' + G.turn + '_' + (G.season || 0) + '_' + Object.keys(G.fights).length + '_' + Math.floor(Math.random() * 1e4);
+  const id = 'f' + G.turn + '_' + (G.season || 0) + '_' + Object.keys(G.fights).length + '_' + Math.floor(rnd() * 1e4);
   const fgt = { id, rid, aFid: atk[0].fid, dFid: def.length ? def[0].fid : ctlOf(G.regions[rid]), from: ctx.from || null, edge: !!ctx.edge, hostileSettle: !!ctx.hostileSettle, seasons: 0, log: [] };
   G.fights[id] = fgt;
   runFight(fgt, atk, def);
@@ -324,14 +324,14 @@ function finishFight(fgt, atk, def, rep) {
   for (const c of winners.map(cmdOf).filter(Boolean)) { c.wins++; c.loyalty = clamp(c.loyalty + 4, 0, 100); }
   for (const c of losers.map(cmdOf).filter(Boolean)) {
     c.losses++; c.loyalty = clamp(c.loyalty - 3, 0, 100);
-    if (Math.random() < 0.06) { merged.cmdKilled = c.name; const a = G.armies[c.army]; if (a) a.cmd = null; delete G.chars[c.id]; }
+    if (rnd() < 0.06) { merged.cmdKilled = c.name; const a = G.armies[c.army]; if (a) a.cmd = null; delete G.chars[c.id]; }
   }
   if (rep.attWin) {
     // 방어군 후퇴 (퇴로가 없으면 와해)
     def.forEach(e => { if (G.armies[e.id]) { const res = retreat(e, fgt.aFid, fgt.edge ? null : null); if (res === 'broken') merged.broken = (merged.broken || []).concat(e.name); } });
     if (fgt.hostileSettle && !fgt.edge) {
       merged.occupied = true; occupy(r, fgt.aFid);
-      if (r.vil.length && Math.random() < 0.35) { const v = loseVillage(r, '전란으로 불타 버려졌다'); if (v) merged.burned = v.name; }
+      if (r.vil.length && rnd() < 0.35) { const v = loseVillage(r, '전란으로 불타 버려졌다'); if (v) merged.burned = v.name; }
       atk.forEach(a => { if (G.armies[a.id] && a.dest === r.id) { a.path = []; a.dest = null; } });
     }
     aF.prestige += 2;
@@ -367,7 +367,7 @@ function safeFor(army, rid, victorFid) {
 }
 // 후퇴: 아군 칸 우선, 그다음 미개척지. 퇴로가 없거나 사기가 바닥이면 와해(해산)
 function retreat(army, victorFid) {
-  if (army.morale <= 5 && Math.random() < 0.5) { breakArmy(army); return 'broken'; }
+  if (army.morale <= 5 && rnd() < 0.5) { breakArmy(army); return 'broken'; }
   const opts = GEO.adj[army.loc].filter(n => safeFor(army, n, victorFid) && !armiesAt(n).some(b => b.fid === victorFid))
     .sort((x, y) => (ctlOf(G.regions[y]) === army.fid) - (ctlOf(G.regions[x]) === army.fid));
   if (!opts.length) { breakArmy(army); return 'broken'; }
@@ -688,7 +688,7 @@ function phaseMovement() {
       if (!a.path.length || a.fight) { a.mpc = 0; a.fatigue = Math.max(0, (a.fatigue || 0) - 25); continue; }
       a.mpc = Math.min(Math.max(maxMp(a), moveCost(a.loc, a.path[0])), (a.mpc || 0) + maxMp(a) / 4);
       const c = cmdOf(a);
-      if (c && c.loyalty < 40 && Math.random() < (40 - c.loyalty) / 100 * (latOf(a) === 'strict' ? 0.5 : 1)) {
+      if (c && c.loyalty < 40 && rnd() < (40 - c.loyalty) / 100 * (latOf(a) === 'strict' ? 0.5 : 1)) {
         stopped.add(a.id);
         if (a.fid === G.player) log(`😠 ${a.name}: 지휘관 ${c.name}(충성 ${Math.round(c.loyalty)})이(가) ${SEASONS[s]} 이동 명령을 따르지 않았다.`, 'warn', null, 'battle');
       }

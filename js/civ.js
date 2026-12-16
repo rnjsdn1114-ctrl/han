@@ -207,6 +207,8 @@ function civFxAll(f) {
   if (c.char) add(PATHS[c.char].fx, 0.5 + 0.5 * (c.charStr || 0));
   // 전통
   for (const k in c.trad) add(TRADITIONS[k].fx);
+  // 결속 → 사기·동원 (dynasty.js) [가설]
+  if (typeof cohOf === 'function') { const k = cohOf(f) - 50; add({ morale: k / 5, levy: k / 2500 }); }
   // 정당성 → 영향력
   add({ infl: (c.legit - 50) / 400 });
   return v;
@@ -237,7 +239,7 @@ function techCost(f, t) {
   let m = 1;
   if (contacts(f).some(o => hasTech(o, t.id))) m -= 0.25;
   if (f.civ && f.civ.trad.openness) m -= TRADITIONS.openness.techDisc;
-  return Math.round(t.cost * m);
+  return Math.round(t.cost * m * (typeof techDiffMul === 'function' ? techDiffMul(f, t) : 1)); // 확산·첫 개발·다시 배우기 (techkeep.js)
 }
 
 // ---------- 행정 효율 · 슬롯 ----------
@@ -434,7 +436,7 @@ function civYear(f) {
   // 13. 갈등: 무게 있는 집단의 큰 불만
   for (const g of SOC_KEYS) {
     const share = c.soc[g] * SOC[g].w / W;
-    if (share < 0.12 || att[g] > -20 || Math.random() > 0.2) continue;
+    if (share < 0.12 || att[g] > -20 || rnd() > 0.2) continue;
     conflictEvent(f, g);
   }
   // 14. 이웃: 같은 국가 제례·문화는 가까워지고, 군사 국가는 경계받는다
