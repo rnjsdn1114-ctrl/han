@@ -1,90 +1,78 @@
-// HAN AI끼리 시뮬레이션 (브라우저 없이 Node로 규칙 코드만 돌린다)
-// 사용법: node tools/sim.js [햇수=200] [판 수=5] [시작 취락=miryang]
-//   ALLMIL=1  모든 세력을 군사 성향으로 (전투 코드 스트레스 시험)
-//   PASSIVE=1 플레이어 세력은 아무것도 하지 않는다 (기본은 플레이어 자리도 AI가 맡는다)
-// 출력: 오류(예외)와 상태 이상(NaN·죽은 세력의 땅 등), 25년마다 상위 5개 세력, 10년마다 지표 평균
-// 판마다 난수 씨앗이 고정되어 같은 코드면 같은 결과가 나온다.
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const repo = path.join(__dirname, '..');
-const [YEARS = '200', SEEDS = '5', START = 'miryang'] = process.argv.slice(2);
-const files = ['data','geo','game','war','supply','nature','province','command','civ','chronicle','ai'];
-const src = files.map(f => fs.readFileSync(path.join(repo, 'js', f + '.js'), 'utf8')).join('\n;\n');
-function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
-const driver = `
-;(function(){
-  newGame(START);
-  const p = G.factions[G.player]; if (!globalThis.PASSIVE) { p.isPlayer = false; p.personality = 'econ'; } if (globalThis.ALLMIL) for (const f of Object.values(G.factions)) if (!f.commandery) f.personality = 'military';
-})();
-globalThis.__ev = [];
-for (const nm of ['declareWar','makePeace','occupy','eliminate','advanceStage','declareState','recordBattle']) {
-  const orig = globalThis[nm];
-  globalThis[nm] = function(...a) { __ev.push({ y: G.year, t: nm, a: a.map(x => typeof x === 'object' && x ? (x.id || x.name || '') : x).slice(0,3) }); return orig.apply(this, a); };
+#!/usr/bin/env node
+// HAN 헤드리스 실행기: 브라우저 없이 규칙 코드(js/)만 불러와 AI끼리 N년을 돌리고 지표를 기록한다.
+// 플레이어 자리도 AI가 맡는다. 판마다 G.rng 씨앗이 고정이라 같은 코드·같은 씨앗이면 같은 역사가 나온다.
+//
+//   node tools/sim.js --seeds 1-30 --years 500 --out results/baseline.json [--jobs 4] [--start miryang]
+//   node tools/sim.js --verify 7 --years 200     같은 씨앗을 두 번 돌려 상태 해시가 같은지 확인
+//   --root DIR: 다른 폴더(예: 기준선용 git worktree)의 js/ 규칙을 불러온다. 돌리는 도중 파일을 고쳐도 섞이지 않게 쓴다.
+//   옵션: --allmil (모든 세력 군사 성향), --passive (플레이어 세력은 아무것도 하지 않음), --quiet
+//
+// 출력 JSON: { meta, runs: [ { seed, ms, errors, checks, series: [10년마다 지표], summary } ] }
+// 분포 비교와 그래프는 tools/report.js 가 만든다.
+const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
+const { fork } = require('child_process');
+const ROOT_ARG = process.argv.indexOf('--root'), ROOT = ROOT_ARG > 0 ? path.resolve(process.argv[ROOT_ARG + 1]) : path.join(__dirname, '..');
+const RULE_FILES = ['data', 'geo', 'game', 'war', 'supply', 'nature', 'province', 'command', 'civ', 'chronicle', 'ai'];
+
+function parseArgs(argv) {
+  const o = { seeds: '1-5', years: 500, out: null, jobs: Math.max(1, require('os').cpus().length), start: 'miryang', root: null, verify: null, allmil: false, passive: false, quiet: false, worker: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i].replace(/^--/, ''), v = argv[i + 1];
+    if (['allmil', 'passive', 'quiet', 'worker'].includes(k)) o[k] = true;
+    else { o[k] = ['years', 'jobs', 'verify'].includes(k) ? +v : v; i++; }
+  }
+  return o;
 }
-{ const ol = log; globalThis.log = function(text, ...r) { if (/독립했다|반기를|떨어져 나가/.test(text)) __ev.push({ y: G.year, t: 'secede' }); return ol(text, ...r); }; }
-globalThis.__G = () => G;
-globalThis.__step = () => { try { G.over = null; endTurn(); G.over = null;
-  for (const ev of G.events.splice(0)) EVENTS.resolve(ev, Math.floor(Math.random() * EVENT_DEFS.find(e => e.id === ev.id).opts.length));
-  for (const pd of G.pending.splice(0)) answerPending(pd, Math.random() < 0.5);
-  return null; } catch (e) { return e; } };
-globalThis.__check = () => {
-  const bad = [];
-  const walk = (o, pth, d) => { if (d > 4 || o == null) return; for (const k in o) { const v = o[k]; if (typeof v === 'number' && !Number.isFinite(v)) bad.push(pth + '.' + k + '=' + v); else if (typeof v === 'object') walk(v, pth + '.' + k, d + 1); } };
-  for (const f of Object.values(G.factions)) { walk(f, f.id, 0); if (f.alive) { for (const k in f.stock) if (f.stock[k] < -1) bad.push(f.id + ' neg stock ' + k + '=' + Math.round(f.stock[k])); if (f.influence < -1) bad.push(f.id + ' neg infl ' + Math.round(f.influence)); } }
-  for (const r of Object.values(G.regions)) { walk(r, r.id, 0);
-    if (r.owner && !(G.factions[r.owner] && G.factions[r.owner].alive)) bad.push(r.id + ' owner dead ' + r.owner);
-    if (r.subOf && !(G.factions[r.subOf] && G.factions[r.subOf].alive)) bad.push(r.id + ' subOf dead ' + r.subOf);
-    if (r.owner && r.subOf) bad.push(r.id + ' both owner&subOf');
-    if (r.wild && (r.owner || r.subOf)) bad.push(r.id + ' wild but owned');
-  }
-  for (const a of Object.values(G.armies)) { walk(a, a.id, 0);
-    if (!G.factions[a.fid] || !G.factions[a.fid].alive) bad.push(a.id + ' army of dead ' + a.fid);
-    if (!G.regions[a.loc]) bad.push(a.id + ' bad loc ' + a.loc);
-    for (const u in a.units) if (a.units[u] < 0) bad.push(a.id + ' neg units ' + u);
-  }
-  for (const c of Object.values(G.chars || {})) if (c.army && !G.armies[c.army]) bad.push('char ' + c.id + ' points to missing army ' + c.army);
-  return bad;
-};
-globalThis.__agg = () => {
-  const fs = Object.values(G.factions).filter(f => f.alive && !f.commandery && owned(f.id).length);
-  const med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
-  const pct = c => Math.round(100 * fs.filter(c).length / Math.max(1, fs.length));
-  let wars = 0; for (const k in G.rel) if (G.rel[k].war) wars++;
-  return { y: G.year, n: fs.length, stabMed: Math.round(med(fs.map(f => f.stab))), stab95: pct(f => f.stab >= 95), stabLt40: pct(f => f.stab < 40), wCap: pct(f => f.stock.wealth >= 990), iCap: pct(f => f.influence >= 495), techMed: med(fs.map(f => f.techs.length)), foodFull: pct(f => f.stock.food >= f.last.storage * 0.98), famine: pct(f => f.famine), wars, stageMed: med(fs.map(f => f.stage)), states: fs.filter(f => f.isState).length, rpMed: Math.round(med(fs.map(f => f.last.rp))), regMax: Math.max(...fs.map(f => owned(f.id).length)), overCap: pct(f => owned(f.id).length > adminCap(f)) };
-};
-globalThis.__api = { regionList, owned, controlled, armiesOf, armySize, warsOf, vassalsOf, totalPop };
-`;
-const out = [];
-for (let s = 1; s <= +SEEDS; s++) {
-  const errs = {}, seen = {}, agg = [];
-  const ctx = { PASSIVE: !!process.env.PASSIVE, ALLMIL: !!process.env.ALLMIL, console, Math: Object.create(Math), START, localStorage: { getItem(){return null}, setItem(){} }, document: { createElementNS(){ return { setAttribute(){}, appendChild(){}, style:{} }; } }, window: { addEventListener(){} }, setTimeout, structuredClone };
-  ctx.Math.random = mulberry(s * 7919);
-  Object.setPrototypeOf(ctx.Math, Math);
+function seedList(s) { const out = []; for (const part of String(s).split(',')) { const [a, b] = part.split('-').map(Number); for (let x = a; x <= (b || a); x++) out.push(x); } return out; }
+
+// ---------- 한 판 ----------
+const SRC = RULE_FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n');
+const DRIVER = fs.readFileSync(path.join(ROOT, 'tools', 'sim_driver.js'), 'utf8');
+function makeCtx(opt) {
+  const stub = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : stub(), apply: () => stub(), set: () => true });
+  const ctx = { console, OPT: opt, localStorage: { getItem() { return null; }, setItem() {} }, document: stub(), window: stub(), setTimeout: () => 0, structuredClone };
   vm.createContext(ctx);
-  try { vm.runInContext(src + driver, ctx, { filename: 'han.js' }); } catch (e) { console.log('LOAD ERR', e.stack); process.exit(1); }
-  const hist = [];
-  for (let y = 0; y < +YEARS; y++) {
-    const e = ctx.__step();
-    if (e) { const k = (e.stack || String(e)).split('\n').slice(0, 3).join(' | '); errs[k] = (errs[k] || 0) + 1; if (errs[k] === 1) console.log(`seed ${s} y${y} ERR`, e.stack.split('\n').slice(0,6).join('\n')); }
-    const G = ctx.__G();
-    const bad = ctx.__check(); for (const b of bad) { const k = b.replace(/[0-9.\-]+/g,'#'); if (!seen[k]) { seen[k] = 1; console.log(`seed ${s} ${G.year} CHECK`, b); } }
-    if (y % 10 === 9) agg.push(ctx.__agg());
-    if (y % 25 === 24 || y === +YEARS - 1) {
-      const A = ctx.__api;
-      const alive = Object.values(G.factions).filter(f => f.alive);
-      hist.push({ y: G.year, alive: alive.length, top: alive.map(f => ({ n: f.name, p: f.personality, st: f.stage, s: f.isState ? 1 : 0, reg: A.owned(f.id).length, sub: A.controlled(f.id).length - A.owned(f.id).length, pop: Math.round(A.totalPop(f)), stab: Math.round(f.stab), food: Math.round(f.stock.food), wl: Math.round(f.stock.wealth), arm: A.armiesOf(f.id).reduce((t, a) => t + A.armySize(a), 0), wars: A.warsOf(f.id).length, tech: f.techs.length })).sort((a, b) => b.pop - a.pop) });
-    }
-    if (G.over) break;
-  }
-  out.push({ seed: s, errs, hist, ev: ctx.__ev, agg });
+  vm.runInContext(SRC + '\n;\n' + DRIVER, ctx, { filename: 'han-rules.js' });
+  return ctx;
 }
-for (const r of out) {
-  console.log(`=== seed ${r.seed}  errors: ${Object.values(r.errs).reduce((a,b)=>a+b,0)}`);
-  const by = {}; for (const e of r.ev) { const d = Math.floor((e.y + 100) / 25) * 25 - 100; by[d] = by[d] || {}; by[d][e.t] = (by[d][e.t] || 0) + 1; }
-  for (const d in by) console.log('  events', d, JSON.stringify(by[d]));
-  for (const h of r.hist) console.log(`${h.y} alive=${h.alive} | ` + h.top.slice(0, 5).map(t => `${t.n}(${t.p[0]}) st${t.st}${t.s?'S':''} r${t.reg}+${t.sub} pop${t.pop} stab${t.stab} f${t.food} w${t.wl} arm${t.arm} war${t.wars} tc${t.tech}`).join(' ; '));
+function runSeed(seed, opt) {
+  const t0 = Date.now();
+  const ctx = makeCtx({ start: opt.start, allmil: opt.allmil, passive: opt.passive });
+  ctx.SIM.init(seed);
+  for (let y = 0; y < opt.years; y++) ctx.SIM.step();
+  const res = ctx.SIM.result();
+  res.seed = seed; res.ms = Date.now() - t0;
+  res.hash = crypto.createHash('sha1').update(ctx.SIM.stateJSON()).digest('hex').slice(0, 16);
+  return res;
 }
 
-// aggregate across seeds
-const keys = Object.keys(out[0].agg[0]);
-console.log('\nAGG (mean across seeds)'); console.log(keys.join('\t'));
-for (let i = 0; i < out[0].agg.length; i++) console.log(keys.map(k => { const v = out.filter(o => o.agg[i]).map(o => o.agg[i][k]); return k === 'y' ? v[0] : (v.reduce((a, b) => a + b, 0) / v.length).toFixed(k === 'stageMed' || k==='techMed' ? 1 : 0); }).join('\t'));
+// ---------- 병렬 ----------
+function runAll(seeds, opt) {
+  return new Promise(resolve => {
+    const queue = seeds.slice(), runs = [], jobs = Math.min(opt.jobs, seeds.length); let live = 0;
+    const next = () => {
+      if (!queue.length) { if (!live) resolve(runs.sort((a, b) => a.seed - b.seed)); return; }
+      const seed = queue.shift(); live++;
+      const w = fork(__filename, ['--worker', '--root', ROOT, '--years', opt.years, '--start', opt.start, ...(opt.allmil ? ['--allmil'] : []), ...(opt.passive ? ['--passive'] : [])]);
+      w.on('message', r => { runs.push(r); if (!opt.quiet) console.log(`seed ${r.seed}: ${(r.ms / 1000).toFixed(1)}s, 오류 ${r.errors.length}, 세력 ${r.summary.aliveEnd}, 패권 교체 ${r.summary.hegemonyChanges}`); w.kill(); live--; next(); });
+      w.send(seed);
+    };
+    for (let i = 0; i < jobs; i++) next();
+  });
+}
+
+const opt = parseArgs(process.argv.slice(2));
+if (opt.worker) process.on('message', seed => process.send(runSeed(seed, opt)));
+else if (opt.verify != null) {
+  const a = runSeed(opt.verify, opt), b = runSeed(opt.verify, opt);
+  console.log(`seed ${opt.verify} × ${opt.years}년: ${a.hash} / ${b.hash} → ${a.hash === b.hash ? '같음 (재현됨)' : '다름 (재현 안 됨!)'}`);
+  process.exit(a.hash === b.hash ? 0 : 1);
+} else {
+  const t0 = Date.now();
+  runAll(seedList(opt.seeds), opt).then(runs => {
+    const out = { meta: { root: ROOT, seeds: opt.seeds, years: opt.years, start: opt.start, allmil: opt.allmil, passive: opt.passive, wallSec: Math.round((Date.now() - t0) / 1000), date: new Date().toISOString() }, runs };
+    if (opt.out) { fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true }); fs.writeFileSync(opt.out, JSON.stringify(out)); }
+    const errs = runs.reduce((s, r) => s + r.errors.length, 0);
+    console.log(`\n${runs.length}판 × ${opt.years}년, ${out.meta.wallSec}초 (판당 평균 ${(runs.reduce((s, r) => s + r.ms, 0) / runs.length / 1000).toFixed(1)}초), 오류 ${errs}건${opt.out ? ' → ' + opt.out : ''}`);
+  });
+}

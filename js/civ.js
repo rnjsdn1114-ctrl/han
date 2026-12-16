@@ -434,7 +434,7 @@ function civYear(f) {
   // 13. 갈등: 무게 있는 집단의 큰 불만
   for (const g of SOC_KEYS) {
     const share = c.soc[g] * SOC[g].w / W;
-    if (share < 0.12 || att[g] > -20 || Math.random() > 0.2) continue;
+    if (share < 0.12 || att[g] > -20 || rnd() > 0.2) continue;
     conflictEvent(f, g);
   }
   // 14. 이웃: 같은 국가 제례·문화는 가까워지고, 군사 국가는 경계받는다

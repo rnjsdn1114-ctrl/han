@@ -228,7 +228,7 @@ function levyTick() {
     const r = G.regions[a.levyOf];
     a.morale = Math.min(a.morale, LEVY_MORALE);
     if (!r || r.subOf !== a.fid) levyHome(a, '복속이 풀려 고향으로 흩어졌다.');
-    else if ((r.op[a.fid] || 0) < -10 && Math.random() < 0.25) levyHome(a, '고향의 민심이 돌아서 흩어졌다.');
+    else if ((r.op[a.fid] || 0) < -10 && rnd() < 0.25) levyHome(a, '고향의 민심이 돌아서 흩어졌다.');
     else if (!warsOf(a.fid).length) levyHome(a, '전쟁이 끝나 고향으로 돌아갔다.');
   }
 }

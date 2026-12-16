@@ -4,11 +4,20 @@ const SAVE_KEY = 'han_save_v3';
 const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
 const SAVE_VER = 3;
-const rand = (a, b) => a + Math.random() * (b - a);
+// ---------- 규칙 난수 ----------
+// 게임 규칙의 무작위는 모두 G.rng(mulberry32 상태, 저장 데이터에 들어간다)에서 나온다. 같은 저장에서 불러오면 같은 미래가 나온다.
+// 화면 표현(애니메이션 등)은 이 난수를 쓰지 않는다. 그림이 결과를 바꾸면 안 된다.
+function rnd() {
+  if (!G || G.rng == null) return Math.random();
+  let t = (G.rng = (G.rng + 0x6D2B79F5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const rand = (a, b) => a + rnd() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (v, d = 0) => Number(v).toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
-const pick = a => a[Math.floor(Math.random() * a.length)];
-const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 const yearStr = y => (y < 0 ? `기원전 ${-y}년` : `${y}년`);
 const REG = {}; REGIONS.forEach(d => REG[d.id] = d);
 const COMM_T = { river: 1.25, coast: 1.2, plain: 1.0, hill: 0.9, mountain: 0.75, forest: 0.8, marsh: 0.8 };
@@ -39,8 +48,8 @@ function claim(fid, rid, integ) {
   const r = G.regions[rid];
   r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
 }
-function newGame(startId) {
-  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
+function newGame(startId, seed) {
+  G = { v: SAVE_VER, rng: (seed != null ? seed : Math.floor(Math.random() * 2 ** 31)) | 0, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
   REGIONS.forEach(d => G.regions[d.id] = newRegion(d));
   let i = 0;
   for (const sf of START_FACTIONS) {
@@ -55,7 +64,7 @@ function newGame(startId) {
       [cap, ...(sf.extra || [])].forEach(r => { claim(id, r, 90); Object.assign(G.regions[r], { culture: 3, agri: 1.4, b: { farm: 2, walls: 2, market: 1 } }); });
     }
     const a0 = createArmy(id, cap, { inf: Math.round(G.regions[cap].pop * (sf.stage ? 0.08 : 0.04)), arc: sf.stage ? 250 : 0 });
-    if (Math.random() < 0.6 || sf.stage) assignCmd(a0, newChar(id, sf.stage ? 1 : 0));
+    if (rnd() < 0.6 || sf.stage) assignCmd(a0, newChar(id, sf.stage ? 1 : 0));
   }
   // 플레이어
   const r0 = G.regions[startId];
@@ -221,8 +230,8 @@ function villageDrift() {
   for (const r of regionList()) {
     if (r.wild) continue;
     const full = crowding(r);
-    if (full >= VIL_FOUND_AT && Math.random() < 0.08) foundVillage(r);
-    else if (full < VIL_ABANDON_AT && r.vil.length && Math.random() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
+    if (full >= VIL_FOUND_AT && rnd() < 0.08) foundVillage(r);
+    else if (full < VIL_ABANDON_AT && r.vil.length && rnd() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
     // 마을은 시간이 지나며 조금씩 커진다 (중심 취락 비중 40% 이상 유지)
     const tot = r.vil.reduce((s, v) => s + v.share, 0);
     if (tot < 0.6) r.vil.forEach(v => v.share = Math.min(0.15, v.share + 0.002));
@@ -505,11 +514,11 @@ function phaseStability(f) {
   f.warWeary = clamp(wars ? f.warWeary + 3 * wars : f.warWeary - 6, 0, 100);
   f.prestige *= 0.92;
   // 낮은 안정도의 결과
-  if (f.stab < 40) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) < 20 && Math.random() < 0.15) {
+  if (f.stab < 40) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) < 20 && rnd() < 0.15) {
     r.subOf = null; r.op[f.id] = (r.op[f.id] || 0) - 15; r.infl[f.id] = (r.infl[f.id] || 0) * 0.6;
     log(`${r.name}이(가) ${f.name}의 혼란을 틈타 복속 관계를 끊고 독립했다.`, f.isPlayer ? 'bad' : 'info');
   }
-  if (f.stab < 30 && !f.isPlayer) for (const r of owned(f.id)) if (r.id !== f.capital && (r.integ < 50 || f.stab < 15) && Math.random() < (r.integ < 50 ? 0.1 : 0.05)) {
+  if (f.stab < 30 && !f.isPlayer) for (const r of owned(f.id)) if (r.id !== f.capital && (r.integ < 50 || f.stab < 15) && rnd() < (r.integ < 50 ? 0.1 : 0.05)) {
     r.owner = null; r.integ = 0; r.garrison = Math.round(r.pop * 0.06); r.op[f.id] = -40;
     log(`${r.name}이(가) ${f.name}에 반기를 들고 독립했다.`, 'info');
   }
@@ -691,13 +700,13 @@ function aiAccepts(a, b, act) {
   switch (act) {
     case 'trade': return r.op >= 10 + (p === 'military' ? 10 : 0);
     case 'access': return !r.war && r.op >= 15;
-    case 'alliance': return r.op >= 40 + (p === 'diplo' ? -10 : 0) && Math.random() < 0.7;
-    case 'marriage': return r.op >= 25 && Math.random() < (p === 'diplo' ? 0.8 : 0.55);
+    case 'alliance': return r.op >= 40 + (p === 'diplo' ? -10 : 0) && rnd() < 0.7;
+    case 'marriage': return r.op >= 25 && rnd() < (p === 'diplo' ? 0.8 : 0.55);
     case 'demandTribute': return ratio >= 2.2 - (r.marriage ? 0.5 : 0) - (r.op > 40 ? 0.4 : 0) || (ratio >= 1.5 && r.op >= 60);
     case 'offerTribute': return true;
     case 'vassalize': return ratio >= 2.5 - (r.marriage ? 0.6 : 0) && r.op >= 30;
     case 'annex': return r.op >= 50;
-    case 'peace': { const ws = warScore(b, a); return ws < 0 || G.year - r.warStart >= 6 || ratio > 1.4 || fb.warWeary > 50 || fb.stab < 30 || Math.random() < 0.15; }
+    case 'peace': { const ws = warScore(b, a); return ws < 0 || G.year - r.warStart >= 6 || ratio > 1.4 || fb.warWeary > 50 || fb.stab < 30 || rnd() < 0.15; }
     case 'surrender': return ratio >= 2.5 && warScore(b, a) < 0;
   }
   return true;
@@ -912,7 +921,7 @@ function phasePopulation(fs) {
 function settleDrift() {
   for (const r of shuffle(regionList())) {
     if (r.wild || r.pop < MIGRATE_MIN_POP) continue;
-    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035 * waterMigrateMul(r) * (r.owner && G.factions[r.owner].civ && G.factions[r.owner].civ.pol.frontier ? 2 : 1)) continue;
+    if (migrationLoad(r) < MIGRATE_AT || rnd() > 0.035 * waterMigrateMul(r) * (r.owner && G.factions[r.owner].civ && G.factions[r.owner].civ.pol.frontier ? 2 : 1)) continue;
     const t = migrationTarget(r);
     if (!t) continue;
     const mig = Math.min(500, r.pop * 0.12);
@@ -1028,14 +1037,14 @@ function contestOf(r) {
 function phaseDiplomacy() {
   for (const k in G.rel) {
     const r = G.rel[k];
-    if (r.vassal && r.op < -20 && Math.random() < 0.3) {
+    if (r.vassal && r.op < -20 && rnd() < 0.3) {
       const v = G.factions[r.vassal], o = G.factions[k.split('|').find(x => x !== r.vassal)];
       r.vassal = null; r.tribute = null;
       if (v && o) log(`${v.name}이(가) ${o.name}의 지배에서 벗어나 독립을 선언했다.`, isPlayerRel(v.id, o.id) ? 'bad' : 'info');
-    } else if (r.tribute && !r.vassal && r.op < -30 && Math.random() < 0.3) r.tribute = null;
+    } else if (r.tribute && !r.vassal && r.op < -30 && rnd() < 0.3) r.tribute = null;
   }
   // 복속 취락 이탈 (호감이 매우 낮을 때)
-  for (const r of regionList()) if (r.subOf && (r.op[r.subOf] || 0) < -30 && Math.random() < 0.25) {
+  for (const r of regionList()) if (r.subOf && (r.op[r.subOf] || 0) < -30 && rnd() < 0.25) {
     const f = G.factions[r.subOf]; r.subOf = null;
     log(`${r.name}이(가) ${f.name}에 대한 복속을 거부하고 독립했다.`, f.isPlayer ? 'bad' : 'info');
   }
@@ -1080,7 +1089,7 @@ function loadGame() {
     let s = localStorage.getItem(SAVE_KEY), g;
     if (s) { g = JSON.parse(s); if (g.v !== SAVE_VER) return false; }
     else { s = localStorage.getItem(V2_SAVE_KEY); if (!s) return false; g = JSON.parse(s); if (g.v !== 2) return false; g = migrateV2(g); }
-    G = g; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); if (!regionList().some(r => r.chief != null)) localLeaders(true); return true;
+    G = g; if (G.rng == null) G.rng = Math.floor(Math.random() * 2 ** 31) | 0; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); if (!regionList().some(r => r.chief != null)) localLeaders(true); return true;
   } catch (e) { return false; }
 }
 // v2 → v3: 군대에 붙어 있던 지휘관(이름·지휘)을 독립 인물로 옮기고 전투 상태 필드를 추가

@@ -28,7 +28,7 @@ const AI = {
     if (n) { f.research.cur = n.id; return; }
     const pref = AI_PREF[f.personality] || [];
     const p = opts.filter(t => pref.includes(t.id));
-    f.research.cur = (p.length && Math.random() < 0.75 ? pick(p) : opts.sort((a, b) => a.cost - b.cost)[0]).id;
+    f.research.cur = (p.length && rnd() < 0.75 ? pick(p) : opts.sort((a, b) => a.cost - b.cost)[0]).id;
   },
   develop(f) {
     const ch = stageChecks(f);
@@ -52,7 +52,7 @@ const AI = {
       const opts = Object.keys(weights).filter(k => buildingAvailable(f, k) && (!BUILDINGS[k].coastal || r.coastal) && bl(r, k) + r.queue.filter(q => q.k === k).length < maxLevel(f, k) && canAfford(f, BUILDINGS[k].cost, buildCostMult(r, k)));
       if (!opts.length) continue;
       if (f.last.netFood < f.last.cons * 0.05 && opts.includes('farm')) { build(f.id, r.id, 'farm'); continue; }
-      let tot = opts.reduce((s, k) => s + weights[k], 0), x = Math.random() * tot;
+      let tot = opts.reduce((s, k) => s + weights[k], 0), x = rnd() * tot;
       for (const k of opts) { x -= weights[k]; if (x <= 0) { build(f.id, r.id, k); break; } }
     }
   },
@@ -69,7 +69,7 @@ const AI = {
       .sort((a, b) => (b.infl[f.id] || 0) + (isChief(b) ? 15 : 0) - (a.infl[f.id] || 0) - (isChief(a) ? 15 : 0)); // 유력 취락을 먼저 끌어들이면 주변이 따라온다
     const order = f.personality === 'military' ? ['coerce', 'subjugate', 'tribute', 'trade', 'envoy'] :
       f.personality === 'econ' ? ['subjugate', 'trade', 'tribute', 'marriage', 'envoy'] : ['subjugate', 'marriage', 'protect', 'trade', 'envoy'];
-    const maxActs = Math.random() < (f.personality === 'diplo' ? 0.6 : 0.4) ? 1 : 0;
+    const maxActs = rnd() < (f.personality === 'diplo' ? 0.6 : 0.4) ? 1 : 0;
     for (const r of cands.slice(0, 5)) {
       if (acts >= maxActs) break;
       for (const act of order) {
@@ -78,7 +78,7 @@ const AI = {
       }
     }
     // 개척
-    if (acts < 2 && f.personality !== 'military' && Math.random() < 0.15) {
+    if (acts < 2 && f.personality !== 'military' && rnd() < 0.15) {
       const w = regionList().find(r => r.wild && !integBlock(f.id, r.id, 'colonize'));
       if (w && f.stock.food > 80) integrate(f.id, w.id, 'colonize');
     }
@@ -95,7 +95,7 @@ const AI = {
     if (f.troops >= target || f.stock.food < 25 || f.last.netWealth < 0) return;
     const regs = owned(f.id).sort((a, b) => b.pop - a.pop);
     const r = regs[0];
-    const u = hasTech(f, 'drill') && f.stock.iron > 10 && Math.random() < 0.3 ? 'cav' : hasTech(f, 'weapons') && Math.random() < 0.4 ? 'arc' : 'inf';
+    const u = hasTech(f, 'drill') && f.stock.iron > 10 && rnd() < 0.3 ? 'cav' : hasTech(f, 'weapons') && rnd() < 0.4 ? 'arc' : 'inf';
     const arm = armiesOf(f.id).find(a => a.loc === r.id);
     recruit(f.id, r.id, u, Math.min(300, Math.round(target - f.troops)), arm && arm.id);
   },
@@ -116,26 +116,26 @@ const AI = {
     };
     const P = f.personality;
     if (r.war) return;
-    if (P === 'diplo' && Math.random() < 0.4 && f.stock.wealth > 20 && !diploBlock(f.id, n, 'envoy')) { doDiplo(f.id, n, 'envoy'); return; }
-    if (Math.random() < 0.25 && propose('trade')) return;
-    if (P !== 'military' && Math.random() < 0.15 && propose('marriage')) return;
-    if (Math.random() < 0.12 && propose('alliance')) return;
-    if (ratio >= 2.2 && Math.random() < 0.15 && propose('demandTribute')) return;
-    if (r.tribute === n && Math.random() < 0.2 && propose('vassalize')) return;
-    if (r.vassal === n && Math.random() < 0.25 && !toPlayer && !diploBlock(f.id, n, 'annex')) { doDiplo(f.id, n, 'annex'); return; }
-    if (!toPlayer && ratio < 0.35 && r.op > -20 && Math.random() < 0.1 && !overlordOf(f.id) && !diploBlock(f.id, n, 'offerTribute')) doDiplo(f.id, n, 'offerTribute');
+    if (P === 'diplo' && rnd() < 0.4 && f.stock.wealth > 20 && !diploBlock(f.id, n, 'envoy')) { doDiplo(f.id, n, 'envoy'); return; }
+    if (rnd() < 0.25 && propose('trade')) return;
+    if (P !== 'military' && rnd() < 0.15 && propose('marriage')) return;
+    if (rnd() < 0.12 && propose('alliance')) return;
+    if (ratio >= 2.2 && rnd() < 0.15 && propose('demandTribute')) return;
+    if (r.tribute === n && rnd() < 0.2 && propose('vassalize')) return;
+    if (r.vassal === n && rnd() < 0.25 && !toPlayer && !diploBlock(f.id, n, 'annex')) { doDiplo(f.id, n, 'annex'); return; }
+    if (!toPlayer && ratio < 0.35 && r.op > -20 && rnd() < 0.1 && !overlordOf(f.id) && !diploBlock(f.id, n, 'offerTribute')) doDiplo(f.id, n, 'offerTribute');
   },
   war(f) {
     for (const e of warsOf(f.id)) {
       const r = rel(f.id, e);
       const losing = powerRatio(f.id, e) < 0.8 || warScore(f.id, e) < 0 || f.warWeary > 50 || f.stab < 30 || f.regionsN > adminCap(f) + 2;
-      if ((losing || G.year - r.warStart > 6) && Math.random() < 0.35) {
+      if ((losing || G.year - r.warStart > 6) && rnd() < 0.35) {
         if (G.factions[e].isPlayer) { if (!G.pending.some(p => p.from === f.id)) G.pending.push({ from: f.id, act: 'peace' }); }
         else if (!diploBlock(f.id, e, 'peace')) doDiplo(f.id, e, 'peace');
       }
-      if (!G.factions[e].isPlayer && G.factions[e].alive && !diploBlock(f.id, e, 'surrender') && Math.random() < 0.3) doDiplo(f.id, e, 'surrender');
+      if (!G.factions[e].isPlayer && G.factions[e].alive && !diploBlock(f.id, e, 'surrender') && rnd() < 0.3) doDiplo(f.id, e, 'surrender');
     }
-    if (!warsOf(f.id).length && f.personality === 'military' && !f.commandery && f.stab > 40 && f.regionsN <= adminCap(f) && Math.random() < 0.1) {
+    if (!warsOf(f.id).length && f.personality === 'military' && !f.commandery && f.stab > 40 && f.regionsN <= adminCap(f) && rnd() < 0.1) {
       const cand = neighborsOf(f.id).filter(n => {
         const r = rel(f.id, n);
         if (r.alliance || r.marriage || r.vassal || r.tribute || r.truce > G.year || r.op > 10) return false;
@@ -148,9 +148,9 @@ const AI = {
   moveArmies(f, exile) {
     const enemies = new Set(warsOf(f.id));
     // 열세면 복속 취락에 병력을 요청한다
-    if (enemies.size && Math.random() < 0.4) {
+    if (enemies.size && rnd() < 0.4) {
       const mine = armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0), foe = Math.max(...[...enemies].map(e => armiesOf(e).reduce((s, a) => s + armyStrength(a), 0)));
-      if (mine < foe) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) >= 20 && Math.random() < 0.5) subjectLevy(f.id, r.id);
+      if (mine < foe) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) >= 20 && rnd() < 0.5) subjectLevy(f.id, r.id);
     }
     // 작전 계획: 여러 군대를 집결지에 모은 뒤 한 목표를 함께 친다
     const camp = enemies.size ? planCampaign(f, enemies) : (f.camp = null);
@@ -159,7 +159,7 @@ const AI = {
     const myArmies = armiesOf(f.id);
     for (const a of myArmies) {
       if (!G.armies[a.id] || inCamp.has(a.id)) continue;
-      if (a.order && a.order.type !== 'defend' && Math.random() < 0.7) continue;
+      if (a.order && a.order.type !== 'defend' && rnd() < 0.7) continue;
       const str = armyStrength(a);
       // 1) 위협받는 자기 취락 방어
       const threatened = owned(f.id).filter(r => GEO.adj[r.id].concat(r.id).some(n => armiesAt(n).some(b => enemies.has(b.fid))));
@@ -182,7 +182,7 @@ const AI = {
           else if (armiesAt(r.id).some(b => enemies.has(b.fid))) consider(r.id, 3);
           else if (exile && !r.wild && !c) consider(r.id, 5);
         }
-      } else if (!f.commandery && (f.personality === 'military' || (f.personality === 'econ' && Math.random() < 0.3)) && f.stab > 40 && f.regionsN < adminCap(f) && Math.random() < 0.1) {
+      } else if (!f.commandery && (f.personality === 'military' || (f.personality === 'econ' && rnd() < 0.3)) && f.stab > 40 && f.regionsN < adminCap(f) && rnd() < 0.1) {
         const d = distFrom(f.id, 1);
         for (const r of regionList()) if (!r.wild && !ctlOf(r) && d[r.id] === 1 && (r.op[f.id] || 0) < 20 && !protectorOf(r)) consider(r.id, 1);
       }
@@ -259,7 +259,7 @@ function answerPending(p, yes) {
   if (!yes) {
     r.op -= p.act === 'demandTribute' ? 10 : 5;
     log(`${f.name}의 ${DIPLO[p.act].name} 제안을 거절했다.`, 'info');
-    if (p.act === 'demandTribute' && !r.war && r.truce <= G.year && Math.random() < (f.personality === 'military' ? 0.6 : 0.3)) {
+    if (p.act === 'demandTribute' && !r.war && r.truce <= G.year && rnd() < (f.personality === 'military' ? 0.6 : 0.3)) {
       f.influence += DIPLO.war.inf; doDiplo(p.from, G.player, 'war');
     }
     return;
@@ -312,7 +312,7 @@ const EVENT_DEFS = [
     text: r => `통합되지 않은 ${r.name}의 토착 세력이 들고 일어났다!`,
     opts: [{ l: '무력으로 진압한다', d: '인구 -5%, 통합 +20, 충성도 -5', fx: (f, r) => { r.pop *= 0.95; r.integ = Math.min(100, r.integ + 20); f.elite -= 5; } },
       { l: '토착 세력과 협상한다', d: '재화 -20, 통합 +10, 안정도 +3 (2년)', fx: (f, r) => { f.stock.wealth -= 20; r.integ += 10; allMod(f, '반란 협상', 3, 2); } },
-      { l: '방치한다', d: '이 취락이 독립할 수 있다', fx: (f, r) => { if (Math.random() < 0.6) { r.owner = null; r.integ = 0; r.garrison = r.pop * 0.07; r.op[f.id] = -40; r.infl[f.id] = 20; log(`🔥 ${r.name}이(가) 떨어져 나가 독립 취락이 되었다!`, 'bad'); } else allMod(f, '반란 방치', -5, 2); } }] },
+      { l: '방치한다', d: '이 취락이 독립할 수 있다', fx: (f, r) => { if (rnd() < 0.6) { r.owner = null; r.integ = 0; r.garrison = r.pop * 0.07; r.op[f.id] = -40; r.infl[f.id] = 20; log(`🔥 ${r.name}이(가) 떨어져 나가 독립 취락이 되었다!`, 'bad'); } else allMod(f, '반란 방치', -5, 2); } }] },
   { id: 'raid', title: '외적의 침입', w: f => owned(f.id).some(r => r.coastal || GEO.center[r.id][1] < 300) ? 0.7 : 0, region: f => pick(owned(f.id).filter(r => r.coastal || GEO.center[r.id][1] < 300)),
     text: r => r.coastal ? `왜(倭)의 해적선이 ${r.name} 앞바다에 나타났다!` : `말갈 기병이 ${r.name}을(를) 노리고 남하한다!`,
     opts: [{ l: '맞서 싸운다', d: '수비대·주둔군으로 막는다 (약하면 피해)', fx: (f, r) => { const raid = 150 + G.turn * 4; const def = settlementDefense(r) + armiesAt(r.id, f.id).reduce((s, a) => s + armyStrength(a), 0); if (def > raid) { r.garrison *= 0.8; f.influence += 8; f.prestige += 3; log('외적을 물리쳤다! 영향력 +8', 'good'); } else { r.pop *= 0.93; f.stock.food -= 15; allMod(f, '약탈 피해', -6, 2); log('외적에게 약탈당했다.', 'bad'); } } },
@@ -330,9 +330,9 @@ const EVENT_DEFS = [
 const EVENTS = {
   roll() {
     const f = G.factions[G.player];
-    if (!f.alive || !owned(f.id).length || Math.random() > 0.45) return;
+    if (!f.alive || !owned(f.id).length || rnd() > 0.45) return;
     const ws = EVENT_DEFS.map(e => Math.max(0, e.w(f)));
-    let x = Math.random() * ws.reduce((a, b) => a + b, 0);
+    let x = rnd() * ws.reduce((a, b) => a + b, 0);
     for (let i = 0; i < ws.length; i++) {
       x -= ws[i];
       if (x <= 0) {
