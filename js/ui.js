@@ -32,6 +32,9 @@ const UI = {
     $('#zoomOut').onclick = () => { const [x, y, w, h] = MapView.vb; MapView.vb = [x - w * 0.2, y - h * 0.2, w * 1.4, h * 1.4]; MapView.apply(); };
     $('#zoomAll').onclick = () => MapView.reset();
     $('#motion').onclick = () => this.setMotion(!this.motion());
+    if (typeof PIX !== 'undefined') PIX.attach($('#center'));
+    $('#pixel').onclick = () => this.setPixel(!this.pixOn());
+    $('#pixSeason').onchange = e => { this.pixSea = e.target.value === 'auto' ? null : +e.target.value; this.renderMap(); };
     $('#zoomHome').onclick = () => { const f = G && G.factions[G.player]; if (f && f.capital) MapView.focus(f.capital, 300); };
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return;
@@ -190,6 +193,8 @@ const UI = {
       if (i >= snaps.length) return finish();
       const sn = snaps[i], raided = new Set(sn.raids);
       for (const id in G.regions) { const [c, o] = this.seasonLook(G.regions[id], sn.s, raided.has(id)), el = MapView.els[id].sea; el.setAttribute('fill', c); el.setAttribute('fill-opacity', clamp(o, 0, 0.8).toFixed(2)); }
+      // 그림 지도도 그 계절의 모습으로 (바탕을 미리 칠해 둔 계절만)
+      if (this.pixOn() && PIX.S && PIX.ready(sn.s)) this.pixUpdate(sn.s);
       for (const a of Object.values(G.armies)) if (sn.locs[a.id]) a.loc = sn.locs[a.id];
       this.renderArmies();
       for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
@@ -266,7 +271,7 @@ const UI = {
   },
   stabTable(f) {
     const p = f.parts || {};
-    const extra = { food: f.famine ? '기근' : `순 식량 ${fmt(f.last.netFood, 1)}`, authority: `${STAGES[f.stage].name}${f.isState ? ' · 국가' : ''}`, elite: `충성도 ${fmt(f.elite)}`, war: `전쟁 피로 ${fmt(f.warWeary)}`, integ: `평균 통합 ${fmt(f.integAvg || 0)}%`, conflict: `직할 ${f.regionsN}/${adminCap(f)}`, mods: f.mods.map(m => `${m.name} ${m.v > 0 ? '+' : ''}${m.v}(${m.y}년)`).join(', ') || '-' };
+    const extra = { food: f.famine ? '기근' : `순 식량 ${fmt(f.last.netFood, 1)}`, authority: `${STAGES[f.stage].name}${f.isState ? ' · 국가' : ''}`, elite: `충성도 ${fmt(f.elite)}`, war: `전쟁 피로 ${fmt(f.warWeary)}`, integ: `평균 통합 ${fmt(f.integAvg || 0)}%`, conflict: `직할 ${f.regionsN}/${adminCap(f)}`, society: '집단들의 만족 (국가 탭)', legit: `정당성 ${fmt((f.civ && f.civ.legit) || 50)}`, culture: `다른 문화 ${Math.round(((f.civ && f.civ.div) || 0) * 100)}%`, faith: (p.faith || 0) < 0 ? '외래 신앙과 옛 신앙의 충돌' : '충돌 없음', mods: f.mods.map(m => `${m.name} ${m.v > 0 ? '+' : ''}${m.v}(${m.y}년)`).join(', ') || '-' };
     return `<table class="eco stab">${Object.keys(STAB_LABELS).map(k => `<tr><td>${STAB_LABELS[k]}</td><td class="muted small">${esc(extra[k])}</td><td class="${(p[k] || 0) >= 0 ? 'pos' : 'neg'}"><b>${(p[k] || 0) >= 0 ? '+' : ''}${p[k] || 0}</b></td></tr>`).join('')}</table>`;
   },
   stabEffects(f) {
@@ -385,6 +390,7 @@ const UI = {
   },
   renderMap() {
     this.mapLegend();
+    this.pixUpdate();
     MapView.provAlways = this.mapMode === 'province';
     MapView.svg.classList.toggle('m-province', this.mapMode === 'province');
     MapView.svg.classList.toggle('m-life', this.mapMode === 'life');
@@ -439,7 +445,7 @@ const UI = {
     for (const b of MapView.borderEls) {
       const ca = ctlOf(G.regions[b.a]), cb = ctlOf(G.regions[b.b]);
       let cls = 'bd-none';
-      if (showOv || this.mapMode === 'province') { b.el.setAttribute('class', cls); continue; }
+      if (showOv || this.mapMode === 'province' || this.mapMode === 'nature') { b.el.setAttribute('class', cls); continue; }
       if (ca !== cb && (ca || cb)) cls = play && (ca === G.player || cb === G.player) ? 'bd-player' : 'bd-faction';
       else if (ca && ca === cb && (G.regions[b.a].owner !== G.regions[b.b].owner)) cls = 'bd-sub';
       b.el.setAttribute('class', cls);
@@ -448,6 +454,25 @@ const UI = {
     const a = this.selArmy && G.armies[this.selArmy];
     $('#hint').textContent = a ? `${a.name} 선택됨 — 이동·공격할 지역을 클릭하세요 · 같은 지역 클릭: 정지 · 우클릭/ESC: 선택 해제` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
     $('#hint').classList.toggle('on', !!a);
+  },
+  // 그림 지도(픽셀): 기본으로 켜져 있고 '그림 지도' 단추로 예전 색칠 지도로 돌아갈 수 있다. 게임 규칙·저장과 무관한 보기 설정
+  pixOn() { if (typeof PIX === 'undefined') return false; let v = null; try { v = localStorage.getItem('han_pixel'); } catch (e) {} return v !== '0'; },
+  setPixel(on) { try { localStorage.setItem('han_pixel', on ? '1' : '0'); } catch (e) {} this.renderMap(); },
+  pixMode() { return this.mapMode === 'nature' ? 'nature' : this.mapMode === 'political' ? 'political' : 'life'; },
+  pixSeason() { return this.pixSea != null ? this.pixSea : (G && G.season) || 0; },
+  pixUpdate(season) {
+    const on = this.pixOn(), svg = MapView.svg, base = ['terrain', 'nature', 'political', 'relation'].includes(this.mapMode);
+    svg.classList.toggle('pix', on); svg.classList.toggle('pix-base', on && base); svg.classList.toggle('pix-data', on && !base);
+    svg.classList.toggle('m-nature', this.mapMode === 'nature'); svg.classList.toggle('m-land', this.mapMode === 'land');
+    document.body.classList.toggle('pix', on);
+    { const b = $('#pixel'); if (b) b.classList.toggle('on', on); const ss = $('#pixSeason'); if (ss) ss.style.display = on ? '' : 'none'; }
+    if (!on) return;
+    const go = () => { PIX.update({ season: season != null ? season : this.pixSeason(), mode: this.pixMode() }); PIX.place(MapView.vb, svg.getBoundingClientRect()); for (let s = 0; s < 4; s++) PIX.warm(s); };
+    if (PIX.S) return go();
+    // 처음 한 번은 지형 계산에 1초 남짓 걸린다: 화면을 먼저 띄우고 그린다
+    if (this.pixWait) return; this.pixWait = true;
+    let msg = $('#pixMsg'); if (!msg) { msg = document.createElement('div'); msg.id = 'pixMsg'; msg.textContent = '그림 지도를 그리는 중…'; $('#center').appendChild(msg); }
+    setTimeout(() => { try { go(); } finally { this.pixWait = false; msg.remove(); } }, 30);
   },
   // 지도 움직임: 설정에서 끌 수 있고, 운영체제의 '동작 줄이기'가 켜져 있으면 기본으로 꺼진다
   motion() {

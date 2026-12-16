@@ -24,11 +24,11 @@
       <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="map-tools">
         <select id="mapMode" title="지도 보기">
-          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">지형</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="culture">문화 분포</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option>
+          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">땅과 삶 (지형·취락·논밭)</option><option value="nature">자연 (사람의 흔적 없이)</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="culture">문화 분포</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option>
           <option value="influence">우리 영향력</option><option value="integ">통합도</option><option value="pop">인구</option>
         </select>
         <button class="btn xs" id="zoomIn">＋</button><button class="btn xs" id="zoomOut">－</button>
-        <button class="btn xs" id="zoomAll">전체</button><button class="btn xs" id="zoomHome">도읍</button><button class="btn xs" id="motion" title="지도 움직임 켜기/끄기 (꺼도 모든 정보는 정지된 표시로 남는다)">움직임</button>
+        <button class="btn xs" id="zoomAll">전체</button><button class="btn xs" id="zoomHome">도읍</button><select id="pixSeason" title="그림 지도의 계절 (규칙과 무관한 보기)"><option value="auto">계절: 지금</option><option value="0">봄</option><option value="1">여름</option><option value="2">가을</option><option value="3">겨울</option></select><button class="btn xs" id="pixel" title="그림 지도(픽셀) 켜기/끄기 — 끄면 예전 색칠 지도">그림 지도</button><button class="btn xs" id="motion" title="지도 움직임 켜기/끄기 (꺼도 모든 정보는 정지된 표시로 남는다)">움직임</button>
       </div>
       <div id="hint"></div>
     </section>
@@ -51,6 +51,7 @@
   <script src="js/command.js"></script>
   <script src="js/civ.js"></script>
   <script src="js/ai.js"></script>
+  <script src="js/pixelmap.js"></script>
   <script src="js/ui.js"></script>
 </body>
 </html>

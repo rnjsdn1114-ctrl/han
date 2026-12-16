@@ -288,7 +288,7 @@ const MapView = {
       const m = svgEl('marker', { id: 'arr-' + t, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 4, markerHeight: 4, orient: 'auto' }, defs);
       svgEl('path', { d: 'M0,0L10,5L0,10z', fill: t === 'move' ? '#f6e7b0' : '#ff5a3c' }, m);
     }
-    svgEl('rect', { x: -1000, y: -1000, width: MAP.W + 2000, height: MAP.H + 2000, fill: 'url(#sea)' }, svg);
+    svgEl('rect', { x: -1000, y: -1000, width: MAP.W + 2000, height: MAP.H + 2000, fill: 'url(#sea)', class: 'searect' }, svg);
     const fg = svgEl('g', { class: 'foreign' }, svg);
     for (const k in FOREIGN_LL) svgEl('path', { d: toPath(FOREIGN_LL[k].map(p => proj(p[0], p[1]))) }, fg);
     const lbl = (t, lon, lat, cls) => { const p = proj(lon, lat); svgEl('text', { x: p[0], y: p[1], class: cls }, svg).textContent = t; };
@@ -330,7 +330,7 @@ const MapView = {
     this.hlLayer = svgEl('g', { class: 'nohit' }, svg);
     svgEl('path', { d: toPath(GEO.mainland), class: 'coast' }, svg);
     svgEl('path', { d: toPath(GEO.jeju), class: 'coast' }, svg);
-    const rv = svgEl('g', { class: 'nohit' }, svg);
+    const rv = svgEl('g', { class: 'nohit rivers' }, svg);
     // 강은 구간마다 따로 그린다: 강가의 삶(인구·농지·교역)과 그해의 물에 따라 굵기가 달라진다
     this.riverSegs = [];
     RIVERS_LL.forEach(r => { const pts = r.pts.map(p => proj(p[0], p[1])), n = pts.length - 1;
@@ -340,7 +340,7 @@ const MapView = {
         const cells = REGIONS.map(d => [d.id, Math.hypot(GEO.center[d.id][0] - mid[0], GEO.center[d.id][1] - mid[1])]).sort((a, b) => a[1] - b[1]).slice(0, 3);
         this.riverSegs.push({ el, river: r.name, border: !!r.border, ws: WATERSHED_OF[r.name], cells: cells.map(c => c[0]), wts: cells.map(c => 1 / (1 + c[1] / 20)), down: n > 1 ? i / (n - 1) : 1 });
       } });
-    const mt = svgEl('g', { class: 'nohit' }, svg);
+    const mt = svgEl('g', { class: 'nohit mts' }, svg);
     svgEl('path', { d: toLine(RIDGE_LL.map(p => proj(p[0], p[1]))), class: 'ridge' }, mt);
     RANGES_LL.forEach(r => svgEl('path', { d: toLine(r.map(p => proj(p[0], p[1]))), class: 'ridge thin' }, mt));
     PEAKS.forEach(([n, lon, lat]) => { const [x, y] = proj(lon, lat); svgEl('path', { d: `M${x - 4},${y + 3}L${x},${y - 4}L${x + 4},${y + 3}Z`, class: 'peak' }, mt); });
@@ -370,7 +370,7 @@ const MapView = {
     for (const d of REGIONS) {
       const [x, y] = GEO.center[d.id];
       const g = svgEl('g', { class: 'nohit' }, lab);
-      const icon = svgEl('g', {}, g);
+      const icon = svgEl('g', { class: 'ic' }, g);
       const name = svgEl('text', { x, y: y - 5, class: d.wild ? 'wname' : 'rname' }, g); name.textContent = d.name;
       const pol = svgEl('text', { x, y: y + 9, class: 'rpol' }, g);
       Object.assign(this.els[d.id], { g, icon, name, pol });
@@ -397,6 +397,7 @@ const MapView = {
     // 지역 이름은 멀리서 볼 때 보이고, 가까이 가면 취락 이름에 자리를 내준다 (지역 보기에서는 늘 보인다)
     this.svg.classList.toggle('z-near', scale > 1.5);
     if (this.provLayer) { const far = clamp((2.6 - scale) / 1.4, 0, 1); this.provLayer.style.opacity = this.provAlways ? 1 : far; }
+    if (typeof PIX !== 'undefined' && PIX.canvas) PIX.place(this.vb, this.svg.getBoundingClientRect());
     if (this.onZoom) this.onZoom();
   },
   focus(id, w = 260) {
