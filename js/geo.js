@@ -329,6 +329,14 @@ const MapView = {
     // 고개(산줄기를 넘는 경계) 표시
     const ps = svgEl('g', { class: 'nohit passes' }, svg);
     for (const e of GEO.edges) if (NATURE.passEdge[e.a + '|' + e.b]) { const m = e.pts[Math.floor(e.pts.length / 2)]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }
+    // 지역(프로빈스) 이름: 경계선 없이 옛 지도처럼 크고 흐린 글자로 강줄기·분지 방향을 따라 쓴다
+    this.provLayer = svgEl('g', { class: 'nohit provnames' }, svg);
+    this.provEls = {};
+    if (typeof PROVINCES !== 'undefined') for (const p of PROVINCES) {
+      const gm = provinceLabelGeom(p.id);
+      const t = svgEl('text', { x: gm.x.toFixed(1), y: gm.y.toFixed(1), class: 'provname k-' + p.kind, transform: `rotate(${gm.ang.toFixed(1)} ${gm.x.toFixed(1)} ${gm.y.toFixed(1)})`, 'font-size': gm.size.toFixed(1) }, this.provLayer);
+      t.textContent = p.name; this.provEls[p.id] = t;
+    }
     this.pathLayer = svgEl('g', { class: 'nohit' }, svg);
     const vilL = svgEl('g', { class: 'nohit vils' }, svg);
     for (const d of REGIONS) this.els[d.id].vg = svgEl('g', {}, vilL);
@@ -360,6 +368,8 @@ const MapView = {
     }
     const ik = Math.max(0.45, Math.min(1.3, this.k));
     for (const d of REGIONS) { const [x, y] = GEO.center[d.id], e = this.els[d.id]; e.icon.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${ik.toFixed(3)})`); e.name.setAttribute('y', (y - 2 - 4 * ik).toFixed(1)); e.pol.setAttribute('y', (y + 4 + 4 * ik).toFixed(1)); }
+    // 지역 이름은 멀리서 볼 때 보이고, 가까이 가면 취락 이름에 자리를 내준다 (지역 보기에서는 늘 보인다)
+    if (this.provLayer) { const far = clamp((2.6 - scale) / 1.4, 0, 1); this.provLayer.style.opacity = this.provAlways ? 1 : far; }
     if (this.onZoom) this.onZoom();
   },
   focus(id, w = 260) {

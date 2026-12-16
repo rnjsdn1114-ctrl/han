@@ -225,3 +225,36 @@ const FLAG_COLORS = ['#b8322a', '#2f6f4f', '#3a5a8c', '#5a3a7a', '#c08a1e', '#22
 const FLAG_SYMBOLS = ['☀', '☽', '✦', '◆', '▲', '鳥', '龍', '山', '火', '新', '加', '百', '高'];
 const NAME_A = ['을', '명', '부', '고', '우', '연', '해', '소', '달', '마', '가', '비', '진', '혁', '무', '석', '거', '이', '탈', '구'];
 const NAME_B = ['지', '두', '로', '루', '개', '리', '미', '소', '발', '근', '수', '태', '방', '하', '손', '해', '부', '라'];
+
+// ── 지역(프로빈스): 산줄기·수계·바다 같은 자연 경계로 묶은 칸 묶음 ──
+// 소유 단위가 아니다. 세력은 지금처럼 칸을 다스리고, 한 지역을 여러 세력이 나눠 가질 수 있다.
+// 자동 묶음(자연 결합도) 초안을 손으로 고친 고정 데이터. 칸마다 정확히 한 지역에 속한다.
+// kind: plain 평야 · basin 분지 · coast 해안 · upland 산간 · island 섬
+const PROVINCES = [
+  { id: 'p_nakdong_low', name: '낙동강 하류 평야', kind: 'plain', cells: ['miryang', 'cheongdo', 'changnyeong', 'gimhae', 'yangsan', 'busan'] },
+  { id: 'p_namgang', name: '남강·마산만', kind: 'coast', cells: ['jinju', 'haman', 'changwon', 'goseong'] },
+  { id: 'p_gaya', name: '가야산·황강 산간', kind: 'upland', cells: ['goryeong', 'hapcheon', 'geochang', 'w_gaya', 'w_deogyu'] },
+  { id: 'p_geumho', name: '금호강 분지', kind: 'basin', cells: ['daegu', 'yeongcheon', 'seongju'] },
+  { id: 'p_sangju', name: '낙동강 상류 들', kind: 'plain', cells: ['sangju', 'gimcheon'] },
+  { id: 'p_andong', name: '안동 분지·태백 산록', kind: 'basin', cells: ['andong', 'uiseong', 'yeongju', 'w_taebaek', 'w_juwang'] },
+  { id: 'p_hyeongsan', name: '형산강·동해 남안', kind: 'coast', cells: ['gyeongju', 'ulsan', 'pohang', 'yeongdeok', 'w_gaji'] },
+  { id: 'p_mangyeong', name: '만경·동진 평야', kind: 'plain', cells: ['iksan', 'jeonju', 'jeongeup'] },
+  { id: 'p_yeongsan', name: '영산강 유역', kind: 'plain', cells: ['gwangju', 'naju', 'haenam', 'w_yeongsan'] },
+  { id: 'p_seomjin', name: '섬진강·노령 산간', kind: 'upland', cells: ['namwon', 'suncheon', 'w_jiri', 'w_noryeong'] },
+  { id: 'p_tamna', name: '탐라', kind: 'island', cells: ['jeju'] },
+  { id: 'p_naepo', name: '아산만·내포', kind: 'coast', cells: ['cheonan', 'seosan', 'w_asan'] },
+  { id: 'p_geum', name: '금강 중류', kind: 'plain', cells: ['gongju', 'buyeo', 'daejeon', 'cheongju', 'w_songni'] },
+  { id: 'p_han_low', name: '한강 하류', kind: 'plain', cells: ['hanam', 'incheon', 'suwon'] },
+  { id: 'p_namhan', name: '남한강 상류', kind: 'upland', cells: ['chungju', 'wonju', 'yangpyeong', 'w_sobaek'] },
+  { id: 'p_bukhan', name: '북한강 산간', kind: 'basin', cells: ['chuncheon', 'w_hwacheon', 'w_seorak'] },
+  { id: 'p_yeongdong', name: '영동 해안', kind: 'coast', cells: ['gangneung', 'samcheok', 'w_odae'] },
+  { id: 'p_imjin', name: '임진·예성강', kind: 'plain', cells: ['paju', 'kaesong', 'cheorwon', 'w_masik'] },
+  { id: 'p_daedong', name: '대동강·재령 평야', kind: 'plain', cells: ['pyongyang', 'sariwon', 'haeju', 'w_myeorak'] },
+  { id: 'p_chongchon', name: '청천강·묘향 산간', kind: 'upland', cells: ['anju', 'w_myohyang', 'w_nangnim'] },
+  { id: 'p_amnok', name: '압록강 유역', kind: 'upland', cells: ['uiju', 'kanggye', 'w_amnok'] },
+  { id: 'p_wonsan', name: '원산만·금강 산록', kind: 'coast', cells: ['wonsan', 'w_geumgang'] },
+  { id: 'p_hamhung', name: '함흥 평야', kind: 'plain', cells: ['hamhung', 'bukcheong'] },
+  { id: 'p_gaema', name: '개마고원', kind: 'upland', cells: ['hyesan', 'w_gaema', 'w_baekdu'] },
+  { id: 'p_gwanbuk', name: '관북 해안·두만강', kind: 'coast', cells: ['chongjin', 'w_chilbo', 'w_musan', 'w_hoeryong'] },
+];
+const PROVINCE_KINDS = { plain: '평야', basin: '분지', coast: '해안', upland: '산간', island: '섬' };

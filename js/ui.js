@@ -290,6 +290,13 @@ const UI = {
     const scale = (v, a, b) => mix(a, b, clamp(v, 0, 1));
     const T = TERRAIN[r.terrain];
     switch (this.mapMode) {
+      case 'province': {
+        // 지역마다 자연 색조를 지형색에 얹는다. 경계선은 그리지 않고, 고른 지역만 밝힌다
+        const pv = provinceOf(r.id), i = PROVINCES.indexOf(pv);
+        const tint = { plain: ['#d6c07a', '#c9b36a', '#e0c98a'], basin: ['#b8a46a', '#c4ad78'], coast: ['#9fb8a8', '#a9c2b0', '#93ad9c'], upland: ['#7f8f6a', '#8a9873', '#75855f'], island: ['#a6b9c4'] }[pv.kind];
+        const sel = this.sel && provinceOf(this.sel) === pv;
+        return mix(mix(T.color, tint[i % tint.length], 0.55), '#fff4d0', sel ? 0.22 : 0);
+      }
       case 'land': { const L = landOf(r); let c = LAND_COLORS.rough, acc = 0; const ks = LAND_KEYS.slice().sort((a, b) => L[b] - L[a]);
         // 가장 넓은 두 용도를 섞고, 지력이 낮으면 어둡게
         c = mix(LAND_COLORS[ks[0]], LAND_COLORS[ks[1]], clamp(L[ks[1]] / (L[ks[0]] + L[ks[1]]), 0, 0.5));
@@ -319,11 +326,15 @@ const UI = {
     let el = $('#mapLegend');
     if (!el) { el = document.createElement('div'); el.id = 'mapLegend'; $('#map').parentNode.appendChild(el); }
     if (this.mapMode === 'land') el.innerHTML = `<b>토지 이용</b> ${LAND_KEYS.map(k => `<span><i style="background:${LAND_COLORS[k]}"></i>${LAND_NAMES[k]}</span>`).join('')}<small>가장 넓은 두 용도를 섞은 색 · 어두울수록 지력이 낮음</small>`;
+    else if (this.mapMode === 'province') el.innerHTML = `<b>지역 (자연 경계)</b><span>산줄기·수계·바다로 나뉜 생활 공간 ${PROVINCES.length}곳</span><span>소유 단위가 아니며 여러 세력이 나눠 가질 수 있음</span><small>경계선 대신 색조로 구분 · 고개(⌃)와 강이 실제 경계 · 지역을 고르면 밝아짐</small>`;
     else if (this.mapMode === 'strategy') el.innerHTML = `<b>보급·전략</b><span><i style="background:#7fb069"></i>보급선 닿는 곳 (진할수록 강함)</span><span><i style="background:#8a3a2c"></i>고립된 우리 땅</span><span>🛡 필수 방어지</span><span>◎ 돌파 요충지 (전쟁 상대)</span><span>🌾 곡창</span>`;
-    el.style.display = this.mapMode === 'land' || this.mapMode === 'strategy' ? '' : 'none';
+    el.style.display = ['land', 'strategy', 'province'].includes(this.mapMode) ? '' : 'none';
   },
   renderMap() {
     this.mapLegend();
+    MapView.provAlways = this.mapMode === 'province';
+    MapView.svg.classList.toggle('m-province', this.mapMode === 'province');
+    if (MapView.provEls) { const cur = this.sel && provinceOf(this.sel); for (const k in MapView.provEls) MapView.provEls[k].classList.toggle('on', !!cur && cur.id === k); }
     const play = this.mode === 'play';
     const showOv = this.mapMode === 'political' || this.mapMode === 'relation';
     for (const id in G.regions) {
@@ -362,7 +373,7 @@ const UI = {
     for (const b of MapView.borderEls) {
       const ca = ctlOf(G.regions[b.a]), cb = ctlOf(G.regions[b.b]);
       let cls = 'bd-none';
-      if (showOv) { b.el.setAttribute('class', cls); continue; }
+      if (showOv || this.mapMode === 'province') { b.el.setAttribute('class', cls); continue; }
       if (ca !== cb && (ca || cb)) cls = play && (ca === G.player || cb === G.player) ? 'bd-player' : 'bd-faction';
       else if (ca && ca === cb && (G.regions[b.a].owner !== G.regions[b.b].owner)) cls = 'bd-sub';
       b.el.setAttribute('class', cls);
@@ -603,6 +614,18 @@ const UI = {
         ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}
         ${passes.length ? `<div class="small rv">⛰ 고개 (이동 +1, 넘어 공격 ×${PASS_ATK}): ${passes.join(', ')}</div>` : ''}
         <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div></div>`;
+    { const pv = provinceOf(r.id), ps = provinceStats(pv.id), links = provinceLinks(pv.id).slice(0, 4);
+      const hcol = k => k === 'indep' ? '#8a7c66' : G.factions[k].color, hname = k => k === 'indep' ? '독립 취락' : G.factions[k].name;
+      const cname = id => G.regions[id].polity || G.regions[id].name;
+      html += `<h4>지역 · ${esc(pv.name)} <small class="muted">${PROVINCE_KINDS[pv.kind]} · ${pv.cells.length}칸</small></h4>
+        <div class="prov">
+          <div class="small">${esc(ps.hegeText)}${ps.center ? ` · 중심 취락 <b>${esc(cname(ps.center))}</b>${ps.cocenter ? `·<b>${esc(cname(ps.cocenter))}</b> (공동)` : ''}` : ' · 중심 취락 없음'}</div>
+          ${ps.pop ? `<div class="hege">${ps.hege.map(h => `<i style="width:${(h.v * 100).toFixed(1)}%;background:${hcol(h.k)}" title="${esc(hname(h.k))} ${Math.round(h.v * 100)}%"></i>`).join('')}</div>
+          <div class="small muted">${ps.hege.slice(0, 3).map(h => `${esc(hname(h.k))} ${Math.round(h.v * 100)}%`).join(' · ')}</div>` : ''}
+          <div class="chips nat"><span>인구 ${fmt(ps.pop)}</span><span>취락 ${ps.settled}곳 · 마을 ${ps.vil}곳</span><span>빈 땅 ${ps.wild}칸</span><span>농지 ${Math.round(ps.farm * 100)}% · 산림 ${Math.round(ps.forest * 100)}%</span><span>식량 ${fmt(ps.food)}</span></div>
+          ${ps.settles.length ? `<div class="setl">${ps.settles.slice(0, 6).map(x => `<span>${x.village ? '·' : '◉'} ${esc(x.name)}${x.rid === r.id ? ' <small class="muted">(여기)</small>' : ''}</span><span>${fmt(x.pop)}명</span>`).join('')}${ps.settles.length > 6 ? `<span class="muted">외 ${ps.settles.length - 6}곳</span><span></span>` : ''}</div>` : ''}
+          ${links.length ? `<div class="small muted">이웃 지역: ${links.map(l => `<a href="#" onclick="UI.click('${PROV_BY[l.q].cells.find(c => !G.regions[c].wild) || PROV_BY[l.q].cells[0]}');return false">${esc(PROV_BY[l.q].name)}</a> (${l.text})`).join(', ')}</div>` : ''}
+        </div>`; }
     { const L = landOf(r), sl = play ? supplyLineAt(G.player, r.id) : 0;
       const mine = play ? strategicKeys(G.player)[r.id] : null, c = ctlOf(r), foe = play && c && c !== G.player ? strategicKeys(c)[r.id] : null;
       html += `<h4>토지와 보급</h4><div class="landbar">${LAND_KEYS.map(k => `<i style="width:${(L[k] * 100).toFixed(1)}%;background:${LAND_COLORS[k]}" title="${LAND_NAMES[k]} ${Math.round(L[k] * 100)}%"></i>`).join('')}</div>

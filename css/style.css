@@ -266,3 +266,12 @@ table.stab td:last-child { text-align: right; width: 40px; }
 #mapLegend span { display: inline-flex; align-items: center; gap: 4px; }
 #mapLegend i { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
 #mapLegend small { width: 100%; color: #b9ad8f; }
+.provnames { transition: opacity .3s; }
+.provname { fill: #f6ecd0; fill-opacity: .62; font-family: 'Nanum Myeongjo', 'Batang', serif; font-weight: 700; letter-spacing: .45em; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: #1a140a; stroke-opacity: .35; stroke-width: .6px; }
+.provname.on { fill-opacity: .92; }
+.m-province .cell-lines { display: none; }
+.provname.k-upland { fill: #e6efd8; }
+.provname.k-coast { fill: #e4f1f4; }
+.prov .hege { display: flex; height: 8px; border-radius: 3px; overflow: hidden; margin: 5px 0 2px; border: 1px solid #0006; }
+.prov .hege i { display: block; height: 100%; }
+.prov a { color: #e8d9a8; }
