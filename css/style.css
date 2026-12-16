@@ -185,7 +185,7 @@ table.eco { width: 100%; border-collapse: collapse; font-size: 12px; } .eco td, 
 .csw { width: 22px; height: 22px; border: 2px solid transparent; border-radius: 3px; cursor: pointer; } .csw.on { border-color: #fff; }
 .ssw { width: 26px; height: 26px; background: #3a2e20; border: 1px solid #5c4a33; border-radius: 3px; cursor: pointer; font-size: 14px; } .ssw.on { border-color: var(--gold); background: #5a4520; }
 
-#toasts { position: fixed; bottom: 116px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 60; pointer-events: none; }
+#toasts { position: fixed; bottom: 150px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 60; pointer-events: none; }
 .toast { background: rgba(42,34,25,.96); border: 1px solid #5c4a33; border-left: 4px solid var(--gold); padding: 6px 14px; border-radius: 4px; transition: opacity .4s; font-size: 12px; }
 .toast.good { border-left-color: var(--pos); } .toast.bad { border-left-color: var(--neg); } .toast.out { opacity: 0; }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #4a3b28; border-radius: 4px; }
@@ -199,7 +199,7 @@ body.setup #status { visibility: hidden; }
 .bar.stab.good i { background: var(--pos); } .bar.stab.mid i { background: var(--warn); } .bar.stab.low i, .bar.low i { background: var(--neg); } .bar.sup i { background: #6aa8c4; }
 .good-text { color: var(--pos); } .mid-text { color: var(--warn); } .low-text { color: var(--neg); }
 .stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 8px; }
-.stg { font-size: 9px; text-align: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 1px; color: var(--muted); line-height: 1.2; }
+.stg { cursor: help; font-size: 9px; text-align: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 1px; color: var(--muted); line-height: 1.2; }
 .stg i { display: block; font-style: normal; font-size: 12px; font-weight: 700; }
 .stg.done { color: #b8a878; background: #2e2818; } .stg.cur { color: #1a1206; background: var(--gold); border-color: #e8c060; font-weight: 700; }
 table.stab td:last-child { text-align: right; width: 40px; }
@@ -374,7 +374,11 @@ i.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; marg
 /* ===== 그림 지도(픽셀): SVG 아래 캔버스. 확대·이동은 CSS 변환으로만 ===== */
 #pixmap { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; display: none; image-rendering: auto; }
 #pixmap.crisp { image-rendering: pixelated; image-rendering: crisp-edges; }
-body.pix #pixmap { display: block; }
+body.pix #pixmap { display: block;
+  /* 캔버스 가장자리를 바깥 바다로 흐리게 녹여 네모난 경계가 보이지 않게 한다 */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent), linear-gradient(to bottom, transparent, #000 3%, #000 97%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+body.pix #center { background: #23404e; }
 #map { position: relative; }
 #pixMsg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 8px 16px; background: rgba(24,18,10,.85); border: 1px solid #6b5a2e; border-radius: 4px; color: #f3e2b0; z-index: 6; }
 #pixSeason { padding: 2px 4px; }

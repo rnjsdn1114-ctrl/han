@@ -650,10 +650,13 @@ const UI = {
       const [cx, cy] = GEO.center[loc];
       byLoc[loc].forEach((a, i) => {
         const f = G.factions[a.fid]; if (!f) return;
-        const w = 15 * k, h = 8 * k, x = cx + 4 * k, y = cy - 13 * k - i * (h + 1.5 * k);
+        // 깃발은 취락 이름(중심 위 5단위, 글자 크기 7·MapView.k)의 오른쪽 끝 옆에 둔다. 이름을 가리지 않도록
+        const fs = 7 * MapView.k, nameShown = MapView.els[loc] && MapView.els[loc].name.style.display !== 'none';
+        const half = nameShown ? (G.regions[loc].name.length * fs) / 2 : 0;
+        const w = 15 * k, h = 8 * k, base = cy, x = cx + Math.max(4 * k, half + 2 * k), y = cy - 5 - fs * 0.4 - h / 2 - i * (h + 1.5 * k);
         const enemy = this.mode === 'play' && a.fid !== G.player && atWar(G.player, a.fid);
         const g = svgEl('g', { class: 'army' + (a.id === this.selArmy ? ' sel' : '') + (enemy ? ' enemy' : '') + (a.fid === G.player ? ' mine' : '') }, L);
-        svgEl('line', { x1: x, y1: y, x2: x, y2: y + h + 4 * k, class: 'pole' }, g);
+        svgEl('line', { x1: x, y1: y, x2: x, y2: base, class: 'pole' }, g);
         svgEl('rect', { x, y, width: w, height: h, rx: 1, fill: f.color, class: 'banner' }, g);
         const t = svgEl('text', { x: x + w / 2, y: y + h * 0.75, class: 'atext', 'font-size': 5.6 * k }, g); t.textContent = kfmt(armySize(a));
         if (a.supply < 30) svgEl('circle', { cx: x + w, cy: y, r: 1.8 * k, class: 'alert' }, g);
@@ -690,7 +693,7 @@ const UI = {
     const ch = stageChecks(f), next = STAGES[f.stage + 1];
     const goals = HISTORIC_STATES.map(H => { const s = historicStatus(f, H); return `<div class="goal"><b>${H.name}</b> <span>${s.coreOk ? '중심지 ✔' : '중심지 ✘'} · 지역 ${s.n}/${H.need}</span>${bar(s.n / H.need * (s.coreOk ? 1 : 0.6), 1)}</div>`; }).join('');
     return `<h3>내정</h3>${this.growthPanel(f)}
-      <div class="stages">${STAGES.map(S => `<div class="stg ${S.id < f.stage ? 'done' : S.id === f.stage ? 'cur' : ''}" title="직접 지배 한도 ${S.admin} · 동원 ${Math.round(S.levy * 100)}% · 외교 ${S.diplo} · 군사 ${S.mil}"><i>${S.id + 1}</i>${S.name}</div>`).join('')}</div>
+      <div class="stages">${STAGES.map(S => `<div class="stg ${S.id < f.stage ? 'done' : S.id === f.stage ? 'cur' : ''}" title="${S.id + 1}. ${S.name} — 직접 지배 한도 ${S.admin} · 동원 ${Math.round(S.levy * 100)}% · 외교 ${S.diplo} · 군사 ${S.mil}"><i>${S.id + 1}</i></div>`).join('')}</div>
       <div class="kv"><span>현재 단계</span><b>${STAGES[f.stage].name}</b></div>
       <div class="kv"><span>직접 지배 / 한도</span><b class="${f.regionsN > adminCap(f) ? 'neg' : ''}">${f.regionsN} / ${adminCap(f)}</b></div>
       <div class="kv"><span>복속 취락 · 속국</span><b>${f.subsN} · ${vassalsOf(f.id).length}</b></div>

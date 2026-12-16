@@ -216,7 +216,7 @@ const PIX = (() => {
     return clamp01(0.55 + ((l < -0.5 ? e[i] : l) - (rr < -0.5 ? e[i] : rr) + (u < -0.5 ? e[i] : u) - (d < -0.5 ? e[i] : d)) * 9);
   }
   const lvl = (v, x, y, n = 4) => Math.min(n - 1, Math.floor(v * n + (dith(x, y) - 0.5)));
-  function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.72 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
+  function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.84 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
 
   // 계절 바탕: 땅·바다·강·눈. 게임 상태와 무관하므로 계절마다 한 번만 칠해 둔다
   const groundCache = [];
