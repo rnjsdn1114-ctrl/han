@@ -511,10 +511,12 @@ function stabilityParts(f) {
   const cp = (f.civ && f.civ.parts) || {};
   p.society = cp.society || 0; p.legit = cp.legit || 0; p.culture = cp.culture || 0; p.faith = cp.faith || 0;
   p.gentry = -Math.min(GENTRY.stabMax, Math.round((f.gentry ? f.gentry.short : 0) * GENTRY.stabPer)); // 자리를 얻지 못한 호족 (dynasty.js)
+  p.age = typeof ageWorry === 'function' ? -ageWorry(f) : 0;     // 늙은 우두머리 (dynasty.js, 재미 조정)
+  p.slack = typeof slackOf === 'function' ? -slackOf(f) : 0;     // 오랜 태평의 해이 (dynasty.js, 재미 조정)
   p.mods = f.mods.reduce((s, m) => s + m.v, 0);
   return p;
 }
-const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', gentry: '호족의 자리 다툼', mods: '정책·사건 효과' };
+const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', gentry: '호족의 자리 다툼', age: '늙은 우두머리', slack: '오랜 태평의 해이', mods: '정책·사건 효과' };
 const STAB_BASE = 42; // [가설] 밸런스 v2: 50→42. 권위가 결속·우두머리·제도에서 나오므로 기본값을 낮춘다 (BAL.cohesion 을 끄면 50)
 function phaseStability(f) {
   const p = stabilityParts(f);

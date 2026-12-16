@@ -5,7 +5,7 @@ var SIM = (function () {
   const sec = { rebel_lowstab: 0, sub_lowstab: 0, sub_op: 0, vassal_indep: 0, event_rebel: 0 };
   const born = {}, died = {}, techYear = {}, streak = {}, stagnant = new Set(), everSeen = new Set();
   const lostSeen = new Set(), evc = {}, causes = {}, splitSizes = [], leaders = [], counts = [], series = [], errors = [], checks = new Set();
-  let y0 = 0, years = 0, peak = { share: 0, fid: null, t: 0 }, nTech = 0;
+  const reforms = []; let y0 = 0, years = 0, peak = { share: 0, fid: null, t: 0 }, nTech = 0;
 
   const wrap = (name, fn) => { const orig = globalThis[name]; globalThis[name] = function (...a) { fn(...a); return orig.apply(this, a); }; };
   function hooks() {
@@ -14,6 +14,7 @@ var SIM = (function () {
     Number.prototype.toLocaleString = function () { return String(Math.round(this)); };
     wrap('declareWar', a => { ev.declare++; const f = G.factions[a]; const k = (f && f.warCause) || (f && f.isPlayer ? 'player' : 'other'); causes[k] = (causes[k] || 0) + 1; if (f) f.warCause = null; });
     if (typeof splitOff === 'function') wrap('splitOff', (f, r) => { splitSizes.push(1 + GEO.adj[r.id].filter(n => G.regions[n].owner === f.id).length); });
+    if (typeof reformForm === 'function') wrap('reformForm', (fid, id, k) => { reforms.push(k); });
     wrap('makePeace', () => ev.peace++);
     wrap('recordBattle', () => ev.battle++);
     wrap('occupy', () => ev.occupy++);
@@ -80,7 +81,10 @@ var SIM = (function () {
         netWealthMean: +mean(fs.map(f => f.last.netWealth || 0)).toFixed(1), netFoodMean: +mean(fs.map(f => f.last.netFood || 0)).toFixed(1),
         regMean: +mean(fs.map(f => owned(f.id).length)).toFixed(1), regMax: Math.max(0, ...fs.map(f => owned(f.id).length)),
         wars, topShare: +share.toFixed(3), topId: top && top.id, hhi: +pops.reduce((s, p) => s + (p / tot) ** 2, 0).toFixed(4),
-        ev: Object.assign({}, ev), sec: Object.assign({}, sec),
+        orgForms: (() => { const o = {}; for (const f of liveF()) { const k = f.techForm && f.techForm.org; if (k) o[k] = (o[k] || 0) + 1; } return o; })(),
+      reforms: reforms.filter(k => true).length, reformTo: reforms.reduce((o, k) => (o[k] = (o[k] || 0) + 1, o), {}),
+      partsEnd: (() => { const o = {}, fs = liveF(); for (const f of fs) for (const k in f.parts || {}) o[k] = (o[k] || 0) + f.parts[k] / fs.length; for (const k in o) o[k] = +o[k].toFixed(1); return o; })(),
+      ev: Object.assign({}, ev), sec: Object.assign({}, sec),
       });
     }
   }

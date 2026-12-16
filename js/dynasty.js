@@ -46,8 +46,28 @@ function authorityParts(f) {
 function authorityScore(f, altar) {
   if (!BAL.cohesion) return Math.round(2 + f.stage * 2 + fx(f, 'stab') + (f.isState ? 4 : 0) + Math.min(10, f.prestige * 0.5) + altar); // 예전 공식
   const p = authorityParts(f);
-  return Math.round(1 + p.ruler + p.coh + p.inst + p.stage + fx(f, 'stab') + Math.min(6, f.prestige * 0.4) + altar);
+  return Math.round(1 + p.ruler + p.coh + p.inst + p.stage + softStab(fx(f, 'stab')) + Math.min(6, f.prestige * 0.4) + altar);
 }
+
+// ===== 재미 조정: 작은 나라도 잔잔하게 굳지 않게 (밸런스 v2 이후) =====
+// 문제: 기술·법·제도의 '안정도 +' 효과가 하나하나는 작지만 쌓이면 +10~16이 되어, 작은 나라는 80~90에 굳는다.
+// 해법은 수치를 깎는 대신 '이야기의 박자'를 넣는 것이다. 모두 [가설].
+//  ① 제도 효과의 체감: 안정도 효과는 처음 6까지는 그대로, 그 위는 절반만 든다 (제도는 겹칠수록 덜 새롭다)
+//  ② 늙은 우두머리: 60세가 넘으면 조정이 다음 사람을 보며 술렁인다. 후계자를 세우면 절반. (예고: 나이가 보인다 / 대응: 후계자 책봉 / 다음 장: 계승)
+//  ③ 오랜 태평의 해이: 전쟁 없이 40년이 넘으면 기강이 풀린다. 전쟁·큰 무덤·새 우두머리가 바로잡는다.
+const FUN = { softAt: 6, softK: 0.5, oldAt: 60, oldPer: 3, oldMax: 6, noHeir: 1.5, slackAt: 40, slackPer: 10, slackMax: 6 };
+function softStab(v) { return v > FUN.softAt ? FUN.softAt + (v - FUN.softAt) * FUN.softK : v; }
+function ageWorry(f) {
+  if (!BAL.cohesion || !f.ruler) return 0;
+  const R = f.ruler; if (R.age < FUN.oldAt) return 0;
+  const v = Math.min(FUN.oldMax, Math.ceil((R.age - FUN.oldAt + 1) / FUN.oldPer)) * (R.heir ? 1 : FUN.noHeir);
+  return Math.round(v);
+}
+function ageWhy(f) { const R = f.ruler; return !R ? '-' : R.age < FUN.oldAt ? `${R.name} ${R.age}세` : `${R.name} ${R.age}세 · ${R.heir ? '후계자 있음' : '후계자 없음 — 책봉하면 절반'}`; }
+// 해이가 쌓인 햇수: 전쟁이 끝난 뒤, 그리고 마지막으로 기강을 다잡은 뒤(큰 무덤·새 우두머리)부터 센다
+function slackYears(f) { return Math.max(0, Math.min(f.peaceYears || 0, G.year - (f.renewY == null ? -1e9 : f.renewY)) - FUN.slackAt); }
+function slackOf(f) { return BAL.cohesion ? Math.min(FUN.slackMax, Math.floor(slackYears(f) / FUN.slackPer)) : 0; }
+function slackWhy(f) { const n = Math.min(f.peaceYears || 0, G.year - (f.renewY == null ? -1e9 : f.renewY)); return n < FUN.slackAt ? `태평 ${n}년 (${FUN.slackAt}년부터 느슨해짐)` : `태평 ${n}년 — 전쟁·큰 무덤·새 우두머리가 다잡는다`; }
 
 // 해마다 (endTurn 5c): 결속 변화와 우두머리의 나이·죽음·계승
 function dynastyYear(f) {
@@ -72,6 +92,8 @@ function dynastyYear(f) {
   // 우두머리
   const R = rulerOf(f);
   R.age++;
+  if (f.isPlayer && R.age === FUN.oldAt) log(`👴 ${R.name}이(가) ${R.age}세가 되었다. 조정이 다음 사람을 보며 술렁이기 시작한다${R.heir ? '' : ' — 후계자를 세우면 덜하다'}.`, 'warn', null, 'civ');
+  if (f.isPlayer && (f.peaceYears || 0) === FUN.slackAt && slackYears(f) === 0 && G.year - (f.renewY == null ? -1e9 : f.renewY) >= FUN.slackAt) log(`🍶 ${FUN.slackAt}년 동안 전쟁이 없었다. 이대로면 기강이 풀리기 시작한다 (큰 무덤·제사로 다잡을 수 있다).`, 'warn', null, 'civ');
   const pDie = 0.015 + Math.max(0, R.age - 45) * 0.007 + (wars.length ? 0.01 : 0);
   if (rnd() < pDie) succession(f);
 }
@@ -80,7 +102,7 @@ function succession(f) {
   const old = rulerOf(f), hl = heirLegit(f), inst = institutions(f), c = f.civ || {}, att = c.att || {};
   const elite = ((att.noble || 0) + (att.local || 0)) / 2;
   const S = clamp((70 - hl) / 45 * (1 - inst * 0.06) + (elite < -10 ? 0.2 : 0), 0, 1);   // 계승 위기의 정도 0~1
-  f.ruler = newRuler(f, hl);
+  f.ruler = newRuler(f, hl); f.renewY = G.year;   // 새 우두머리는 기강을 새로 세운다
   f.coh = clamp(cohOf(f) - COH.succession, 0, 100);
   f.crisis = { y: G.year, s: +S.toFixed(2), old: old.name };
   if (S > 0.15) addMod(f, '계승 다툼', -Math.round(25 * S), 6);
@@ -152,6 +174,7 @@ function gentryYear(f) {
     if (r.pop < GENTRY.minPop) { r.hj = Math.max(0, (r.hj || 0) - 1); continue; }
     const dd = d[r.id] == null ? 8 : d[r.id];
     let g = GENTRY.grow + GENTRY.growFar * Math.max(0, dd - 2) + (r.integ < 60 ? GENTRY.growLowInteg : 0) + GENTRY.growPop * r.pop / 1000 - central / GENTRY.centralDiv - (direct ? GENTRY.directDamp : 0);
+    if (typeof formSum === 'function') g += formSum(f, 'hj');   // 군사 조직의 모습: 부족 징병은 호족을 키우고, 상비 직업군은 누른다 (techciv.js)
     if (g > 0) g *= 1 - (r.hj || 0) / 120;   // 힘이 클수록 더디게 큰다
     r.hj = clamp((r.hj || 0) + g, 0, 100);
   }
@@ -160,12 +183,17 @@ function gentryYear(f) {
   f.gentry = { seats: st.seats, hojok: st.hojok, short: st.short };
   if (st.short) f.elite = clamp(f.elite - Math.min(GENTRY.eliteMax, st.short * GENTRY.elitePer), 0, 100);
   // 분열: 힘센 호족 + (계승 위기 또는 낮은 안정도) + 자리 부족
-  const crisis = f.crisis && G.year - f.crisis.y < 3 && f.crisis.s > 0.4;
-  if ((crisis || f.stab < 40) && st.short > 0) {
+  // 재미 조정: 계승 다툼(위기 0.3↑) 때는 자리가 남아도 가장 힘센 호족(70↑)이 왕위 공백을 틈탈 수 있다. 호족 표에 '위험'으로 미리 보인다
+  const crisis = f.crisis && G.year - f.crisis.y < 3 && f.crisis.s > 0.3;
+  const big = gentryRegions(f).filter(r => r.hj >= GENTRY.splitAt && (d[r.id] || 9) >= 2).sort((a, b) => b.hj - a.hj)[0];
+  if (crisis && st.short === 0 && big) { if (rnd() < GENTRY.splitP) splitOff(f, big, '계승 다툼'); }
+  else if ((crisis || f.stab < 40) && st.short > 0) {
     const cand = gentryRegions(f).filter(r => r.hj >= GENTRY.splitAt - 5 && (d[r.id] || 9) >= 2).sort((a, b) => b.hj - a.hj)[0];
     if (cand && rnd() < GENTRY.splitP * (crisis ? 1.5 : 1) * (f.stab < 25 ? 1.5 : 1)) splitOff(f, cand, crisis ? '계승 다툼' : '혼란');
   }
 }
+// 떨어져 나간 나라는 옛 나라의 기술을 다 가져가지 못한다: 단계가 높은(정치 단계 +1을 넘는) 기술은 잊히고, 다시 배우면 싸다 [가설]
+function splitTechs(f) { const st = Math.max(0, f.stage - 2) + 1; return f.techs.filter(id => !TECH_BY[id] || TECH_BY[id].stage <= st); }
 // 호족이 자기 칸과 따르는 칸을 데리고 새 세력이 된다
 function splitOff(f, r, why) {
   const d = capDist(f);
@@ -175,7 +203,7 @@ function splitOff(f, r, why) {
   let id = 'f_' + r.id + '_' + (G.year < 0 ? 'm' + -G.year : G.year); while (G.factions[id]) id += 'x';
   const name = (r.polity && !/마을|신촌/.test(r.polity) ? r.polity : r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + '국');
   const nf = newFaction(id, name, factionColor(Object.keys(G.factions).length + 3), r.id, rnd() < 0.5 ? 'military' : 'econ');
-  Object.assign(nf, { origin: f.id, born: G.year, stage: Math.max(0, f.stage - 2), techs: f.techs.slice(), stab: 60, elite: 60, influence: 20, coh: GENTRY.splitCoh,
+  Object.assign(nf, { origin: f.id, born: G.year, stage: Math.max(0, f.stage - 2), techs: splitTechs(f), stab: 60, elite: 60, influence: 20, coh: GENTRY.splitCoh,
     stock: { food: 60, wood: 30, stone: 20, iron: 5, wealth: Math.round(Math.min(200, f.stock.wealth * 0.2)) } });
   G.factions[id] = nf; f.stock.wealth -= nf.stock.wealth;
   for (const x of regs) { x.owner = id; x.subOf = null; x.integ = Math.max(x.integ, 60); x.hj = 0; x.hjOwner = id; x.hjSplit = true; x.infl[id] = 100; x.queue = []; (f.claims = f.claims || {})[x.id] = G.year; }
@@ -183,6 +211,7 @@ function splitOff(f, r, why) {
   // 그 땅에 있던 옛 나라의 군대 일부가 새 나라를 따른다
   for (const a of armiesOf(f.id).filter(a => regs.some(x => x.id === a.loc))) { a.fid = id; a.order = null; a.path = []; a.dest = null; if (a.cmd && G.chars[a.cmd]) G.chars[a.cmd].fid = id; }
   if (!armiesOf(id).length) createArmy(id, r.id, { inf: Math.round(r.pop * 0.04) });
+  nf.techLost = {}; for (const t of f.techs) if (!nf.techs.includes(t)) nf.techLost[t] = G.year;   // 다시 배우기 할인 (techkeep.js)
   civOf(nf); nf.ruler = newRuler(nf, 70);
   const rl = rel(f.id, id); rl.op = -45;
   calcFaction(nf); calcFaction(f);

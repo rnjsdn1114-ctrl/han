@@ -12,7 +12,8 @@ function armyUpkeepMul(f) {
 function levyFoodMul(f) {
   if (!BAL.economy) return 1;
   const over = Math.max(0, (f.troops || 0) / Math.max(1, totalPop(f)) - ECO.levyFree);
-  return 1 - Math.min(ECO.levyFoodMax, ECO.levyFood * over);
+  const keep = typeof formSum === 'function' ? Math.min(1, formSum(f, 'levyFood')) : 0;   // 상비 직업군은 농사짓는 손을 덜 뺀다 (techciv.js)
+  return 1 - Math.min(ECO.levyFoodMax, ECO.levyFood * over) * (1 - keep);
 }
 // 점령하면 그 취락 몫의 재물을 빼앗는다 (많이 쌓은 나라일수록 노릴 만하다)
 function lootOnOccupy(r, fid, prev) {
@@ -29,14 +30,15 @@ function buildTomb(fid) {
   if (!canAfford(f, c)) return { ok: false, msg: `필요: ${costText(c)}` };
   pay(f, c); f.used.tomb = G.year;
   const cv = civOf(f); cv.legit = Math.min(100, cv.legit + 4); cv.cnt.tomb = (cv.cnt.tomb || 0) + 1;
-  f.coh = clamp(cohOf(f) + 3, 0, 100); f.prestige += 5;
-  if (f.isPlayer) log('⛰ 큰 무덤을 쌓고 제사를 올렸다. 정당성 +4, 결속 +3, 위신 +5', 'good', null, 'civ');
+  f.coh = clamp(cohOf(f) + 3, 0, 100); f.prestige += 5; f.renewY = G.year; // 큰 역사(役事)는 풀린 기강을 다잡는다
+  if (f.isPlayer) log('⛰ 큰 무덤을 쌓고 제사를 올렸다. 정당성 +4, 결속 +3, 위신 +5, 태평의 해이를 다잡음', 'good', null, 'civ');
   return { ok: true, msg: '큰 무덤을 쌓았다 (정당성 +4, 결속 +3, 위신 +5)' };
 }
 // AI: 재물이 넘치면 무덤·제례에 쓴다
 function economyAI(f) {
   if (!BAL.economy) return;
   if (f.stock.wealth > 600 && rnd() < 0.5) buildTomb(f.id);
+  else if (typeof slackOf === 'function' && slackOf(f) >= 3 && canAfford(f, tombCost(f)) && rnd() < 0.3) buildTomb(f.id); // 풀린 기강을 다잡는다 (플레이어와 같은 수단)
 }
 // 지배층의 소비: 단계가 오르고 호족·귀족이 늘수록 거둔 재화 가운데 더 많은 몫을 쓴다 (엘리트 과잉의 비용)
 function eliteShare(f) {
