@@ -164,7 +164,7 @@
 .vz-sc .sc-ic { font-size: 14px; text-anchor: middle; }
 .vz-sc .sc-t { fill: #2a1a0a; font-size: 12.5px; text-anchor: middle; font-weight: 700; }
 .vz-sc .sc-lg { font-size: 11px; text-anchor: middle; fill: #5a3f22; } .vz-sc .sc-lg.pos { fill: #2f6a2a; } .vz-sc .sc-lg.neg { fill: #a02a1a; }
-.vz-sc .sc-src { fill: #8c2f22; font-size: 9.5px; text-anchor: middle; }
+.vz-sc .sc-src { fill: #8c2f22; font-size: 10px; }
 .vz-sc .forming .sc-t { fill: #7a6448; font-weight: 400; } .vz-sc .sc-div { stroke: #7a6040; stroke-dasharray: 4 3; }
 .vz-sc .sc-m:hover .sc-t { fill: #8c2f22; }
 
