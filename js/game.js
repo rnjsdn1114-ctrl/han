@@ -234,7 +234,7 @@ function regionProd(r, f) {
   const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) * (isCut(r) ? 0.6 : 1) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0)) * m;
+  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0) + (T.forage ? w * T.forage * clamp(landOf(r).forest / LAND_T[r.terrain].forest, 0.3, 1.2) : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road') + 0.5 * bl(r, 'port');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) * Math.max(0.5, 1 + F('tax')) : 1;
   const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
@@ -731,6 +731,7 @@ function applyDiplo(a, b, act) {
     case 'annex': {
       const rs = controlled(b); rs.forEach(x => { if (x.owner === b) { x.owner = a; x.integ = 40; } else x.subOf = a; });
       armiesOf(b).forEach(x => { x.fid = a; x.name = fa.name + ' ' + x.name.split(' ').pop(); });
+      Object.values(G.chars || {}).forEach(c => { if (c.fid === b) c.fid = a; }); // 병합된 세력의 지휘관도 넘어온다 (안 하면 다음 해 사라진다)
       fb.alive = false; for (const k in G.rel) if (k.split('|').includes(b)) delete G.rel[k];
       msg = `${fa.name}이(가) ${fb.name}의 취락 ${rs.length}곳을 평화적으로 병합했다!`; break;
     }
@@ -874,6 +875,9 @@ function phaseProduction(f) {
     const recv = G.factions[k.split('|').find(x => x !== f.id)]; if (!recv || !recv.alive) continue;
     const w = Math.max(0, t.wealth * 0.15), fd = Math.max(0, t.food * 0.08);
     f.stock.wealth -= w; f.stock.food -= fd; recv.stock.wealth += w; recv.stock.food += fd;
+    // 받는 쪽이 이미 이번 해 생산을 마쳤을 수 있으니 상한을 다시 적용한다 (처리 순서에 따라 999·저장 한도를 넘던 문제)
+    if (recv.last && recv.stock.food > recv.last.storage) recv.stock.food = recv.last.storage;
+    recv.stock.wealth = Math.min(recv.stock.wealth, 999);
   }
   if (f.stock.food > t.storage) f.stock.food = t.storage;
   for (const k of ['wood', 'stone', 'iron', 'wealth']) f.stock[k] = Math.min(f.stock[k], 999);
