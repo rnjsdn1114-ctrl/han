@@ -322,3 +322,11 @@ table.stab td:last-child { text-align: right; width: 40px; }
 #mapLegend i.lg-dry { background: repeating-linear-gradient(45deg, rgba(205,165,95,.55) 0 3px, rgba(95,62,30,.8) 3px 4px); }
 #mapLegend i.lg-scar { background: radial-gradient(circle, #1e1a16 30%, rgba(55,50,45,.4) 35%); background-size: 5px 5px; }
 .chips.water .w-flood { color: #8cc4dc; } .chips.water .w-drought { color: #e0b060; }
+
+/* ---- 유력 취락과 경합 지대 ---- */
+.chief line { stroke: #f3e2b0; stroke-width: 0.8; paint-order: stroke; }
+.chief path { fill: #e04a2a; stroke: #2a1e10; stroke-width: 0.3; }
+.follow { fill: none; stroke: #e8a060; stroke-width: 0.8; stroke-dasharray: 2 1; opacity: .85; display: none; }
+.m-ov .follow, .m-life .follow, .z-near .follow { display: inline; }
+.leadbox { margin: 4px 0; padding: 5px 7px; border-left: 3px solid #e04a2a; background: rgba(224,74,42,.08); line-height: 1.5; }
+.leadbox a { color: #e8c86a; }

@@ -65,7 +65,7 @@ const AI = {
     if (f.commandery) { for (const r of regionList()) if (!r.wild && !ctlOf(r) && d[r.id] === 1 && !integBlock(f.id, r.id, 'trade') && acts < 1) { integrate(f.id, r.id, 'trade'); acts++; } return; }
     for (const r of subjects(f.id)) if (acts < 2 && f.regionsN < adminCap(f) && !integBlock(f.id, r.id, 'annex')) { integrate(f.id, r.id, 'annex'); acts++; }
     const cands = regionList().filter(r => !r.wild && !r.owner && (!r.subOf || r.subOf === f.id) && d[r.id] !== undefined && d[r.id] > 0)
-      .sort((a, b) => (b.infl[f.id] || 0) - (a.infl[f.id] || 0));
+      .sort((a, b) => (b.infl[f.id] || 0) + (isChief(b) ? 15 : 0) - (a.infl[f.id] || 0) - (isChief(a) ? 15 : 0)); // 유력 취락을 먼저 끌어들이면 주변이 따라온다
     const order = f.personality === 'military' ? ['coerce', 'subjugate', 'tribute', 'trade', 'envoy'] :
       f.personality === 'econ' ? ['subjugate', 'trade', 'tribute', 'marriage', 'envoy'] : ['subjugate', 'marriage', 'protect', 'trade', 'envoy'];
     const maxActs = Math.random() < (f.personality === 'diplo' ? 0.6 : 0.4) ? 1 : 0;

@@ -77,6 +77,7 @@ function newGame(startId) {
   for (const r of regionList()) if (!r.wild) { const n = clamp(Math.floor(r.pop / 1400) - 1, 0, villageCap(r)); for (let k = 0; k < n; k++) foundVillage(r, true); }
   calcAll();
   for (const f of Object.values(G.factions)) f.labor = f.last.labor || 0;
+  localLeaders(true);
   log(`${yearStr(G.year)}, ${r0.name}의 ${pf.name} 족장이 되었다. 주변에는 아직 어느 세력에도 속하지 않은 취락과 미개척지가 펼쳐져 있다.`, 'info');
 }
 
@@ -568,7 +569,7 @@ const INTEG_ACTS = {
   colonize: { name: '개척', cost: { food: 30, wood: 25, wealth: 10, labor: 20 }, stage: 0, desc: '인접한 미개척지에 2년 후 새 취락 건설 (인구 500)' },
 };
 function nearArmyPower(fid, rid) { return armiesOf(fid).filter(a => a.loc === rid || GEO.adj[rid].includes(a.loc)).reduce((s, a) => s + armyStrength(a), 0); }
-function settlementDefense(r) { return r.garrison * 0.9 * TERRAIN[r.terrain].def * (1 + 0.2 * bl(r, 'walls')); }
+function settlementDefense(r) { return (r.garrison + leadAid(r).reduce((s, o) => s + o.n, 0)) * 0.9 * TERRAIN[r.terrain].def * (1 + 0.2 * bl(r, 'walls')); }
 function integBlock(fid, rid, act) {
   const f = G.factions[fid], r = G.regions[rid], A = INTEG_ACTS[act];
   const ti = r.ties[fid] || {}, infl = r.infl[fid] || 0, op = r.op[fid] || 0;
@@ -621,8 +622,8 @@ function integrate(fid, rid, act) {
     case 'marriage': ti.marriage = true; addO(20); addI(12); msg = `${r.name}의 유력 가문과 혼인 동맹을 맺었다.`; break;
     case 'protect': ti.protect = true; addO(8); addI(6); msg = `${r.name}을(를) 보호하기로 했다.`; break;
     case 'tribute': ti.tribute = true; addO(-5); msg = `${r.name}이(가) 조공을 바치기로 했다.`; break;
-    case 'subjugate': makeSubject(r, fid); addO(-3); msg = `${r.name}이(가) ${f.name}에 복속했다.`; break;
-    case 'coerce': makeSubject(r, fid); addO(-20); msg = `무력 시위에 굴복한 ${r.name}이(가) 복속했다.`; break;
+    case 'subjugate': followerSway(r, fid, 10); makeSubject(r, fid); addO(-3); msg = `${r.name}이(가) ${f.name}에 복속했다.`; break;
+    case 'coerce': followerSway(r, fid, 5); makeSubject(r, fid); addO(-20); msg = `무력 시위에 굴복한 ${r.name}이(가) 복속했다.`; break;
     case 'annex': claim(fid, rid, 50); r.op[fid] = (r.op[fid] || 0); msg = `${r.name}을(를) 직접 지배 지역으로 편입했다.`; break;
     case 'colonize': r.colonize = { fid, left: 2 }; msg = `${r.name} 개척을 시작했다. (2년)`; break;
   }
@@ -965,7 +966,46 @@ function phasePolitics(fs) {
     if (r.war) { r.op = Math.min(r.op, -50); continue; }
     r.op = clamp(r.op + (0 - r.op) * 0.04 + (r.trade ? 1.5 : 0) + (r.marriage ? 2.5 : 0) + (r.alliance ? 1 : 0) - (r.tribute ? 0.5 : 0), -100, 100);
   }
+  localLeaders();
   fs.forEach(f => { calcFaction(f); phaseStability(f); });
+}
+// ---------- 유력 취락과 따르는 취락: 독립 세계의 자생 질서 [가설] ----------
+// 독립 취락 가운데 이웃 독립 취락들보다 끌림이 1.15배 이상 크고 인구 2,500명 이상인 곳이 '유력 취락'(읍락의 맹주)이 된다.
+// 이웃 독립 취락은 가장 끌리는 유력 취락을 따른다. 따르는 취락은 맹주가 공격받으면 수비대의 25%를 보내고,
+// 맹주가 복속하면 그 세력에 대한 호감이 오른다. 새로운 정치 체제는 아니며 기존 독립 취락·영향력 규칙 위에서만 움직인다.
+const LEAD_RATIO = 1.15, LEAD_MIN_POP = 2500, LEAD_AID = 0.25;
+function isFree(r) { return !r.wild && !r.owner && !r.subOf; }
+function isChief(r) { return isFree(r) && r.chief != null; }
+function followersOf(r) { return isChief(r) ? GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.lead === r.id && isFree(x)) : []; }
+function leadAid(r) { return followersOf(r).map(x => ({ r: x, n: Math.round(x.garrison * LEAD_AID) })).filter(o => o.n > 0); }
+function localLeaders(quiet) {
+  const free = regionList().filter(isFree), pull = {};
+  for (const r of free) pull[r.id] = settlementPull(r);
+  const cand = new Set(free.filter(r => r.pop >= LEAD_MIN_POP && GEO.adj[r.id].some(n => pull[n] != null) && GEO.adj[r.id].every(n => pull[n] == null || pull[r.id] >= LEAD_RATIO * pull[n])).map(r => r.id));
+  const was = new Set(regionList().filter(r => r.chief != null).map(r => r.id));
+  for (const r of regionList()) {
+    if (!isFree(r) || cand.has(r.id)) { r.lead = null; continue; }
+    const ls = GEO.adj[r.id].filter(n => cand.has(n)).sort((a, b) => pull[b] - pull[a]);
+    r.lead = ls.length ? ls[0] : null;
+  }
+  const near = r => !quiet && G.player && ((r.infl[G.player] || 0) > 10 || GEO.adj[r.id].some(n => ctlOf(G.regions[n]) === G.player));
+  for (const r of regionList()) {
+    const fol = cand.has(r.id) ? GEO.adj[r.id].filter(n => G.regions[n].lead === r.id).length : 0;
+    if (fol > 0) { if (r.chief == null) { r.chief = G.year; if (near(r)) log(`🚩 ${r.polity || r.name}이(가) 이웃 독립 취락 ${fol}곳을 이끄는 유력 취락이 되었다.`, 'info'); } }
+    else if (r.chief != null) { if (was.has(r.id) && isFree(r) && near(r)) log(`${r.polity || r.name}을(를) 따르던 취락들이 흩어졌다.`, 'info'); r.chief = null; }
+  }
+}
+// 맹주가 복속하면 따르던 취락이 그 세력 쪽으로 기운다
+function followerSway(r, fid, op) {
+  const fol = followersOf(r); if (!fol.length) return;
+  for (const x of fol) { x.op[fid] = clamp((x.op[fid] || 0) + op, -100, 100); x.infl[fid] = Math.min(100, (x.infl[fid] || 0) + op); }
+  if (fid === G.player) log(`🚩 ${r.name}을(를) 따르던 ${fol.map(x => x.name).join('·')}의 호감이 올랐다 (+${op}).`, 'good');
+}
+// 경합 지대: 두 세력의 영향력이 비슷하게 겨루는 독립 취락 (둘 다 20 이상, 차이 10 미만)
+function contestOf(r) {
+  if (!isFree(r)) return null;
+  const t = Object.entries(r.infl).filter(([k, v]) => G.factions[k] && G.factions[k].alive && v >= 20).sort((a, b) => b[1] - a[1]);
+  return t.length >= 2 && t[0][1] - t[1][1] < 10 ? [t[0][0], t[1][0], t[0][1], t[1][1]] : null;
 }
 function phaseDiplomacy() {
   for (const k in G.rel) {
@@ -1022,7 +1062,7 @@ function loadGame() {
     let s = localStorage.getItem(SAVE_KEY), g;
     if (s) { g = JSON.parse(s); if (g.v !== SAVE_VER) return false; }
     else { s = localStorage.getItem(V2_SAVE_KEY); if (!s) return false; g = JSON.parse(s); if (g.v !== 2) return false; g = migrateV2(g); }
-    G = g; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); return true;
+    G = g; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); if (!regionList().some(r => r.chief != null)) localLeaders(true); return true;
   } catch (e) { return false; }
 }
 // v2 → v3: 군대에 붙어 있던 지휘관(이름·지휘)을 독립 인물로 옮기고 전투 상태 필드를 추가

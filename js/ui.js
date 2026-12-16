@@ -342,6 +342,7 @@ const UI = {
     MapView.provAlways = this.mapMode === 'province';
     MapView.svg.classList.toggle('m-province', this.mapMode === 'province');
     MapView.svg.classList.toggle('m-life', this.mapMode === 'life');
+    MapView.svg.classList.toggle('m-ov', this.mapMode === 'political' || this.mapMode === 'relation');
     MapView.svg.classList.toggle('still', !this.motion());
     { const mb = $('#motion'); if (mb) mb.classList.toggle('on', this.motion()); }
     this.drawLife();
@@ -380,8 +381,10 @@ const UI = {
         // 인구 압력 고리: 둘레가 찬 만큼 수용력에 가까움, 색은 곧 일어날 변화
         const pr = pressureOf(r), R = s + (bl(r, 'walls') ? 3 : 2.4), C = 2 * Math.PI * R, fill = clamp(pr.crowd, 0.02, 1);
         svgEl('circle', { cx: x, cy: y, r: R, class: 'pring bg' }, e.icon);
+        if (isChief(r)) { const fg = svgEl('g', { class: 'chief' }, e.icon), px = R + 1, h = 6; svgEl('line', { x1: px, y1: 1.5, x2: px, y2: -h }, fg); svgEl('path', { d: `M${px},${-h}L${px + 4.4},${-h + 1.4}L${px},${-h + 2.8}Z` }, fg); const t = svgEl('title', {}, fg); t.textContent = `유력 취락 — 따르는 취락 ${followersOf(r).length}곳`; }
         svgEl('circle', { cx: x, cy: y, r: R, class: 'pring k-' + pr.k, 'stroke-dasharray': `${(C * fill).toFixed(2)} ${C.toFixed(2)}`, transform: `rotate(-90)` }, e.icon);
       } else if (r.colonize) svgEl('circle', { cx: x, cy: y, r: 2.4, class: 'colonize' }, e.icon);
+      if (showOv) this.drawContest(r, e);
       if (this.mapMode === 'strategy' && play) this.stratMark(r, e);
       e.pol.textContent = r.wild ? (r.colonize ? '개척 중' : '') : (st.k === 'direct' || st.k === 'subject' ? f.name : r.polity);
       e.name.setAttribute('class', (r.wild ? 'wname' : 'rname') + (isNewSettle(r) ? ' young' : r.wild || r.founded != null ? '' : ' old') + (play && ctlOf(r) === G.player ? ' mine' : ''));
@@ -429,6 +432,14 @@ const UI = {
       el.dataset.k = cls; el.style.opacity = op.toFixed(2);
     }
   },
+  // 경합 지대: 두 세력 색이 엇갈리는 빗금을 취락 둘레에 그린다
+  drawContest(r, e) {
+    const c = contestOf(r); if (!c) return;
+    const [cx, cy] = GEO.center[r.id], R = 16, g = svgEl('g', { class: 'contest', opacity: 0.55 }, e.terr);
+    const cols = [G.factions[c[0]].color, G.factions[c[1]].color];
+    for (let k = -R * 2, i = 0; k <= R * 2; k += 2.6, i++) svgEl('line', { x1: cx + k - R, y1: cy + R, x2: cx + k + R, y2: cy - R, stroke: cols[i % 2], 'stroke-width': 1.3 }, g);
+    const t = svgEl('title', {}, g); t.textContent = `경합 지대: ${G.factions[c[0]].name} ${Math.round(c[2])} · ${G.factions[c[1]].name} ${Math.round(c[3])}`;
+  },
   // 취락의 생애 레이어: 모촌→자촌 계보 실(오래될수록 옅게), 이주 예고 화살표
   drawLife() {
     const L = MapView.lifeLayer; if (!L) return;
@@ -446,6 +457,10 @@ const UI = {
         const age = settleAge(r) || 0, op = 0.18 + 0.6 * Math.exp(-age / 50);
         const p = svgEl('path', { d: curve(GEO.center[r.origin], GEO.center[id], 0.12, 5, 5), class: 'lineage', 'stroke-opacity': op.toFixed(2) }, L);
         const t = svgEl('title', {}, p); t.textContent = `${G.regions[r.origin].name} → ${r.name} (${yearStr(r.founded)}에 나뉨)`;
+      }
+      if (r.lead && isFree(r) && isChief(G.regions[r.lead])) {
+        const p = svgEl('path', { d: curve(GEO.center[id], GEO.center[r.lead], 0.06, 4, 6), class: 'follow' }, L);
+        const t = svgEl('title', {}, p); t.textContent = `${r.name}은(는) ${G.regions[r.lead].name}을(를) 따른다`;
       }
       const pr = pressureOf(r);
       if (pr.k === 'migrate') {
@@ -680,6 +695,11 @@ const UI = {
     const here = armiesAt(r.id);
     let html = `<div class="rhead"><h2>${r.name}</h2><span class="pol">${r.wild ? '' : esc(r.polity)}</span><span class="cls">${settlementClass(r)}</span></div>
       <div class="status s-${st.k}">${f ? flagHTML(f, 20) : ''} <b>${statusText(st)}</b>${f && st.k === 'direct' && f.capital === r.id ? ' · 중심 취락' : ''}${r.colonize ? ` · ${G.factions[r.colonize.fid].name} 개척 중(${r.colonize.left}년)` : ''}</div>
+      ${(() => { if (!isFree(r)) return ''; const fol = followersOf(r), ld = r.lead && isChief(G.regions[r.lead]) ? G.regions[r.lead] : null, ct = contestOf(r), parts = [];
+        if (fol.length) parts.push(`🚩 <b>유력 취락</b> (${r.chief != null ? yearStr(r.chief) + '부터' : ''}) — 따르는 취락 ${fol.map(x => `<a href="#" onclick="UI.click('${x.id}');return false">${esc(x.name)}</a>`).join(', ')}. 공격받으면 이들이 수비대의 ${Math.round(LEAD_AID * 100)}%를 보내고, 이 취락이 복속하면 이들의 호감이 오른다.`);
+        if (ld) parts.push(`<a href="#" onclick="UI.click('${ld.id}');return false">${esc(ld.name)}</a>을(를) 따르는 취락 — 맹주가 공격받으면 수비대 일부를 보낸다.`);
+        if (ct) parts.push(`⚔ <b>경합 지대</b> — ${esc(G.factions[ct[0]].name)} ${Math.round(ct[2])} · ${esc(G.factions[ct[1]].name)} ${Math.round(ct[3])}`);
+        return parts.length ? `<div class="leadbox small">${parts.join('<br>')}</div>` : ''; })()}
       <div class="terrain"><b>${T.name}</b>${r.iron ? ' · <b class="iron">철산지</b>' : ''} — ${T.desc}
         <div class="chips"><span>이동 ${T.move}</span><span class="${T.atk < 1 ? 'neg' : ''}">공격 ×${T.atk}</span><span class="${T.def > 1 ? 'pos' : 'neg'}">방어 ×${T.def}</span><span>식량 ×${T.food}</span>${T.cav !== 1 ? `<span class="${T.cav > 1 ? 'pos' : 'neg'}">기병 ×${T.cav}</span>` : ''}</div>
         ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}

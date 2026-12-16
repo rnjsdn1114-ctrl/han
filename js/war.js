@@ -124,7 +124,8 @@ function battle(rid, atk, def, opts = {}) {
   const withG = !!opts.garrison && !r.wild && !opts.edge;
   const crossing = opts.from && !opts.edge ? GEO.riverEdge[opts.from + '|' + rid] : null;
   const pass = opts.from && !opts.edge && NATURE.passEdge[opts.from + '|' + rid];
-  const aU0 = sumUnits(atk), dU0 = sumUnits(def), g0 = withG ? Math.round(r.garrison) : 0;
+  const aid = withG ? leadAid(r) : [], aidN = aid.reduce((s, o) => s + o.n, 0), gOwn = withG ? Math.round(r.garrison) : 0;
+  const aU0 = sumUnits(atk), dU0 = sumUnits(def), g0 = gOwn + aidN;
   const aC = sideCmd(atk), dC = sideCmd(def);
   // --- 보정 ---
   const aMods = [{ l: opts.edge ? `경계 조우전 (${T.name})` : `지형(${T.name}) 진입 공격`, v: opts.edge ? 1 : T.atk }];
@@ -138,6 +139,7 @@ function battle(rid, atk, def, opts = {}) {
   const aTech = 1 + fx(aF, 'atk'); if (aTech > 1) aMods.push({ l: '기술 (무기·철기)', v: aTech });
   const dMods = [{ l: opts.edge ? `경계 조우전 (${T.name})` : `지형(${T.name}) 방어`, v: opts.edge ? 1 : T.def }];
   if (!opts.edge && natureOf(r).basin) dMods.push({ l: '분지 (산으로 둘러싸임)', v: 1.1 });
+  if (aidN) dMods.push({ l: `따르는 취락의 지원 (${aid.map(o => o.r.name).join('·')}) +${aidN}명`, v: 1 });
   const walls = withG ? bl(r, 'walls') : 0;
   if (walls) dMods.push({ l: `방어 시설 ${walls}단계`, v: 1 + 0.2 * walls * (BUILDINGS.walls.eff[r.terrain] || 1) * (1 + fx(dF, 'wallMul')) });
   const dSupN = def.reduce((s, a) => s + armySize(a), 0) + g0;
@@ -223,7 +225,7 @@ function battle(rid, atk, def, opts = {}) {
     phases.push({ k: 'end', l: '승패 · 추격', note: `${attWin ? '공격군' : '방어군'} 승리${routed ? ` (${routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}. 추격으로 ${fmt(pursuit)}명 추가 손실, 포로 ${fmt(captured)}명` });
   }
   const apply = (arr, U0, U, M) => arr.forEach(a => { for (const u in UNITS) a.units[u] = U0[u] ? Math.round(a.units[u] * U[u] / U0[u]) : 0; a.morale = Math.round(M); a.exp = Math.min(100, (a.exp || 20) + 6); });
-  if (!opts.dry) { apply(atk, aU0, aU, aM); apply(def, dU0, dU, dM); if (withG) r.garrison = gar; }
+  if (!opts.dry) { apply(atk, aU0, aU, aM); apply(def, dU0, dU, dM); if (withG) { const k = g0 ? gar / g0 : 0; r.garrison = Math.round(gOwn * k); aid.forEach(o => { o.r.garrison = Math.max(0, o.r.garrison - Math.round(o.n * (1 - k))); }); } }
   const melee = phases.filter(p => p.A !== undefined);
   const cmdInfo = c => c ? { name: c.name, mu: c.mu, tac: c.tac, mob: c.mob, pers: CPERS[c.pers].name } : null;
   return {
