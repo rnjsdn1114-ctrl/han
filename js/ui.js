@@ -710,7 +710,7 @@ const UI = {
     const attText = o => Object.entries(o || {}).map(([g, v]) => `<span class="${v > 0 ? 'pos' : 'neg'}">${SOC[g].name} ${sg(v)}</span>`).join(' ');
     // 1. 국가의 성격
     const pmax = Math.max(...Object.values(c.path), 1);
-    let h = `<h3>국가 · ${esc(f.name)}</h3>
+    let h = `<h3>국가 · ${esc(f.name)} <button class="btn sm" onclick="VIZ.civTree()">문명 계통도</button></h3>
       <div class="civ-char">${c.char ? `<b>${PATHS[c.char].icon} ${PATHS[c.char].name}</b> <small>(뚜렷함 ${pct(c.charStr || 0)}%)</small><div class="small"><span class="pos">강점: ${PATHS[c.char].good}</span><br><span class="neg">한계: ${PATHS[c.char].bad}</span></div>` : '<b>뚜렷한 성격 없음</b><div class="small muted">여러 길이 비슷하게 섞여 있다. 한 길이 앞서면 성격이 생긴다.</div>'}</div>
       <div class="paths">${Object.entries(PATHS).map(([k, P]) => `<div class="kv"><span>${P.icon} ${P.name}</span><b>${Math.round(c.path[k])}</b></div>${bar(c.path[k], pmax, c.char === k ? 'gold' : '')}`).join('')}</div>
       <p class="small muted">성격은 고르는 것이 아니라 쌓인다: 농경지·농민(농경), 전쟁·승전·동원(군사), 교역·시장·포구·상인(교역), 제단·정당성·제례(제의). 해마다 5%씩 옅어지므로 방향을 바꾸면 성격도 바뀐다.</p>
@@ -880,7 +880,7 @@ const UI = {
   tab_tech(f) {
     const cur = f.research.cur && TECH_BY[f.research.cur];
     const why = t => ({ done: '습득', future: '향후 확장', stage: `${STAGES[t.stage].name} 필요`, req: '선행: ' + t.req.filter(x => !hasTech(f, x)).map(x => TECH_BY[x].name).join(', '), cond: '조건: ' + techCond(f, t), open: techCost(f, t) < t.cost ? `${techCost(f, t)} RP (교류로 할인, 원래 ${t.cost})` : `${t.cost} RP` }[techState(f, t)]);
-    return `<h3>기술 <button class="btn sm" onclick="UI.techMap()">기술체계 보기</button></h3><div class="kv"><span>보유 기술</span><b>${f.techs.length} / ${TECHS.filter(t => !t.future).length}</b></div><div class="kv"><span>연구 속도</span><b>${fmt(f.last.rp, 1)}/년</b></div>
+    return `<h3>기술 <button class="btn sm" onclick="VIZ.techTree()">기술 계통도</button></h3><div class="kv"><span>보유 기술</span><b>${f.techs.length} / ${TECHS.filter(t => !t.future).length}</b></div><div class="kv"><span>연구 속도</span><b>${fmt(f.last.rp, 1)}/년</b></div>
       ${cur ? `<div class="prog"><span>연구 중: <b>${cur.name}${this.techVarLabel(f, cur) ? ` — ${this.techVarLabel(f, cur)}` : ''}</b> (${fmt(f.research.prog)}/${techCost(f, cur)}, 약 ${Math.max(1, Math.ceil((techCost(f, cur) - f.research.prog) / Math.max(0.1, f.last.rp)))}년)</span>${bar(f.research.prog, techCost(f, cur))}</div>` : '<p class="warn-text small">연구 중인 기술이 없습니다. 연구 포인트가 낭비됩니다!</p>'}
       ${Object.entries(TECH_BRANCHES).map(([br, bn]) => `<h4>${bn}</h4>` + TECHS.filter(t => t.br === br).map(t => { const s = techState(f, t); return `<button class="tech ${s} ${f.research.cur === t.id ? 'on' : ''}" ${s === 'open' ? '' : 'disabled'} onclick="UI.techPick('${t.id}')"><b>${t.name}${TECH_VARIANTS[t.id] ? ' ◇' : ''}${this.techVarLabel(f, t) ? ` <small class="pos">· ${this.techVarLabel(f, t)}</small>` : ''}</b><small>${t.desc}</small><span>${why(t)}</span></button>`; }).join('')).join('')}`;
   },
