@@ -63,6 +63,7 @@ const UI = {
   start() {
     const id = this.sel;
     if (!id || G.regions[id].wild) return this.toast('취락을 선택하세요. (미개척지에서는 시작할 수 없습니다)', 'bad');
+    { const o = G.regions[id].owner && G.factions[G.regions[id].owner]; if (o && o.commandery) return this.toast('낙랑군은 고를 수 없습니다 (AI 전용 군현). 다른 취락을 선택하세요.', 'bad'); }
     newGame(id);
     this.enterPlay(`${G.factions[G.player].name}의 통치가 시작되었습니다.`);
   },
@@ -897,12 +898,13 @@ const UI = {
     if (t) {
       const r = rel(f.id, t.id), ratio = powerRatio(f.id, t.id);
       const status = [r.war ? '<span class="tag war">전쟁</span>' : '', r.trade ? '<span class="tag">교역</span>' : '', r.access ? '<span class="tag">통행</span>' : '', r.alliance ? '<span class="tag">동맹</span>' : '', r.marriage ? '<span class="tag">혼인</span>' : '',
-        r.tribute === t.id ? '<span class="tag gold">조공국</span>' : '', r.tribute === f.id ? '<span class="tag">우리가 조공</span>' : '', r.vassal === t.id ? '<span class="tag gold">속국</span>' : '', r.vassal === f.id ? '<span class="tag war">우리가 속국</span>' : '', r.truce > G.year ? `<span class="tag">휴전~${yearStr(r.truce)}</span>` : ''].join('');
+        r.tribute === t.id ? '<span class="tag gold">조공국</span>' : '', r.tribute === f.id ? '<span class="tag">우리가 조공</span>' : '', r.vassal === t.id ? '<span class="tag gold">속국</span>' : '', r.vassal === f.id ? '<span class="tag war">우리가 속국</span>' : '', r.truce > G.year ? `<span class="tag">휴전~${yearStr(r.truce)}</span>` : '', r.seal ? '<span class="tag gold">인수</span>' : ''].join('');
       const acts = ['envoy', 'trade', 'access', 'alliance', 'marriage', 'demandTribute', 'offerTribute', 'vassalize', 'annex', 'war', 'peace', 'surrender'];
       card = `<div class="dcard"><div class="dhead">${flagHTML(t, 30)}<div><b>${esc(t.name)}</b><small>${PERS[t.personality]} · ${STAGES[t.stage].name}</small></div></div>
         <div class="kv"><span>호감도</span><b class="${r.op < 0 ? 'neg' : 'pos'}">${fmt(r.op)}</b></div>
         <div class="kv"><span>직할 · 복속 · 인구</span><b>${t.regionsN} · ${t.subsN} · ${fmt(totalPop(t))}</b></div>
         <div class="kv"><span>군사력 (우리 대비)</span><b>${fmt(t.power)} (×${(1 / ratio).toFixed(2)})</b></div>
+        ${t.commandery ? `<div class="kv" title="본국(한)의 정세. 높으면 낙랑에 재화와 병력이 들어오고, 낮으면 먼 땅을 버리거나 군 안에서 반란이 난다"><span>중원의 정세</span><b>${fmt(G.han || 0)} · ${hanText()}</b></div>${t.hanSup ? `<div class="kv"><span>본국 지원 (지난해)</span><b>재화 ${fmt(t.hanSup.w, 1)} · 병력 ${fmt(t.hanSup.n)}</b></div>` : ''}` : ''}
         <div class="tags">${status || '<span class="muted small">관계 없음</span>'}</div>
         <div class="dacts">${acts.map(a => { const b = diploBlock(f.id, t.id, a); const inf = a === 'annex' ? annexCost(t.id) : DIPLO[a].inf; if (['peace', 'surrender'].includes(a) && !r.war) return ''; if (a === 'war' && r.war) return '';
           return `<button class="btn sm ${a === 'war' ? 'danger' : ''}" ${b ? 'disabled' : ''} title="${b || ''}" onclick="UI.diplo('${a}')">${DIPLO[a].name}<small>${b ? b : `영향력 ${inf}${DIPLO[a].cost ? ' · 재화 ' + DIPLO[a].cost.wealth : ''}`}</small></button>`; }).join('')}</div></div>`;
@@ -932,7 +934,7 @@ const UI = {
     const inflRows = Object.entries(r.infl).filter(([k, v]) => G.factions[k] && G.factions[k].alive && v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const here = armiesAt(r.id);
     let html = `<div class="rhead"><h2>${r.name}</h2><span class="pol">${r.wild ? '' : esc(r.polity)}</span><span class="cls">${settlementClass(r)}</span></div>
-      <div class="status s-${st.k}">${f ? flagHTML(f, 20) : ''} <b>${statusText(st)}</b>${f && st.k === 'direct' && f.capital === r.id ? ' · 중심 취락' : ''}${r.colonize ? ` · ${G.factions[r.colonize.fid].name} 개척 중(${r.colonize.left}년)` : ''}</div>
+      <div class="status s-${st.k}">${f ? flagHTML(f, 20) : ''} <b>${statusText(st)}</b>${f && st.k === 'direct' && f.capital === r.id ? ' · 중심 취락' : ''}${r.colonize ? ` · ${G.factions[r.colonize.fid].name} 개척 중(${r.colonize.left}년)` : ''}</div>${f && f.commandery ? `<div class="small" title="본국(한)의 정세. 높으면 낙랑에 재화와 병력이 들어오고, 낮으면 먼 땅을 버리거나 군 안에서 반란이 난다">중원의 정세 <b>${fmt(G.han || 0)}</b> · ${hanText()}${cmdFar(f, r) ? ' · <span class="neg">치소에서 먼 땅 (유지비↑·통합 느림)</span>' : ''}</div>` : ''}${r.id === 'liaoyang' && !r.owner ? `<div class="small">한(漢)의 요동군 · 중원의 정세 <b>${fmt(G.han || 0)}</b>${(G.han || 0) >= NORTH.liaoHan ? ' — 지금은 굽히지 않는다' : ' — 본국이 흔들려 틈이 생겼다'}</div>` : ''}
       ${(() => { if (!isFree(r)) return ''; const fol = followersOf(r), ld = r.lead && isChief(G.regions[r.lead]) ? G.regions[r.lead] : null, ct = contestOf(r), parts = [];
         if (fol.length) parts.push(`🚩 <b>유력 취락</b> (${r.chief != null ? yearStr(r.chief) + '부터' : ''}) — 따르는 취락 ${fol.map(x => `<a href="#" onclick="UI.click('${x.id}');return false">${esc(x.name)}</a>`).join(', ')}. 공격받으면 이들이 수비대의 ${Math.round(LEAD_AID * 100)}%를 보내고, 이 취락이 복속하면 이들의 호감이 오른다.`);
         if (ld) parts.push(`<a href="#" onclick="UI.click('${ld.id}');return false">${esc(ld.name)}</a>을(를) 따르는 취락 — 맹주가 공격받으면 수비대 일부를 보낸다.`);

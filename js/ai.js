@@ -286,7 +286,9 @@ function pendingText(p) {
     demandTribute: `${f.name}이(가) 조공을 요구합니다! 수락하면 매년 재화 15%와 식량 일부를 바칩니다. 거절하면 전쟁이 날 수 있습니다.`,
     vassalize: `${f.name}이(가) 우리를 속국으로 삼겠다고 합니다. 수락하면 독자적인 국가 선포가 어려워집니다.`,
     peace: `${f.name}이(가) 휴전을 제안해 왔습니다. (5년간 전쟁 불가)`,
+    seal: `${f.name}이(가) 우리 수장에게 한(漢)의 관직과 도장(인수)을 내리겠다고 합니다. 받으면 위신과 외래 문물이 오르고 낙랑과 교역이 열립니다. 다만 군현의 질서 아래 들어간다는 뜻이기도 합니다.`,
   }[p.act];
+  if (p.salt && p.act === 'demandTribute') return `${f.name}이(가) 물고기와 소금을 바치라고 요구합니다 (어염 공납). 수락하면 매년 재화 15%와 식량 일부를 바칩니다. 거절하면 전쟁이 날 수 있습니다.`;
   return t || `${f.name}의 제안: ${DIPLO[p.act].name}`;
 }
 
@@ -359,6 +361,7 @@ function aiEventChoice(f, E, r) {
     case 'festival': return Fd > 40 && P === 'diplo' ? 0 : 1;
     case 'popBoom': return f.stock.wood >= 10 ? 0 : 1;
   }
+  { const n = northEventChoice(f, E); if (n != null) return n; } // 북방 사건 (north.js)
   return Math.floor(rnd() * E.opts.length);
 }
 // 사건 정의: 장수의 요구는 그때그때 만든다 (command.js)

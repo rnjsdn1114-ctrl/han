@@ -49,7 +49,7 @@ function claim(fid, rid, integ) {
   r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
 }
 function newGame(startId, seed) {
-  G = { v: SAVE_VER, rng: (seed != null ? seed : Math.floor(Math.random() * 2 ** 31)) | 0, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
+  G = { v: SAVE_VER, rng: (seed != null ? seed : Math.floor(Math.random() * 2 ** 31)) | 0, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, han: NORTH.hanStart, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
   REGIONS.forEach(d => G.regions[d.id] = newRegion(d));
   let i = 0;
   for (const sf of START_FACTIONS) {
@@ -113,7 +113,7 @@ const controlled = fid => regionList().filter(r => r.owner === fid || r.subOf ==
 const ctlOf = r => r.owner || r.subOf || null;
 const hasTech = (f, t) => f.techs.includes(t);
 const bl = (r, k) => r.b[k] || 0;
-function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { const T = TECH_BY[t]; if (T && T.fx[key]) s += T.fx[key] * adoptFrac(f, t); } return s + civFx(f, key); } // 기술 효과는 정착도만큼 (techciv.js)
+function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { const T = TECH_BY[t]; if (T && T.fx[key]) s += T.fx[key] * adoptFrac(f, t); } return s + civFx(f, key) + (f.nfx && f.nfx[key] || 0); } // 기술 효과는 정착도만큼 (techciv.js)
 const TECH_BY = {}; TECHS.forEach(t => TECH_BY[t.id] = t);
 function adminCap(f) { return STAGES[f.stage].admin + fx(f, 'adminCap'); }
 function prodMul(f) { return 0.6 + 0.4 * Math.min(1, f.stab / 60); }
@@ -465,6 +465,7 @@ function calcFaction(f) {
     for (const u in UNITS) t.armyWealth += a.units[u] / 100 * UNITS[u].upkeep * (1 + fx(f, 'upkeep'));
     t.armyFood += armySize(a) / 100 * ARMY_FOOD;
   }
+  if (f.commandery) t.upkeep += cmdFarUpkeep(f); // 치소에서 먼 땅의 유지비 (north.js)
   t.armyWealth *= armyUpkeepMul(f); // 상비군이 크면 유지비가 가파르게 는다 (economy.js)
   t.food *= levyFoodMul(f);         // 많이 동원하면 농사짓는 손이 준다 (economy.js)
   const n = regs.length, cap = adminCap(f);
@@ -603,6 +604,7 @@ const INTEG_ACTS = {
 function nearArmyPower(fid, rid) { return armiesOf(fid).filter(a => a.loc === rid || GEO.adj[rid].includes(a.loc)).reduce((s, a) => s + armyStrength(a), 0); }
 function settlementDefense(r) { return (r.garrison + leadAid(r).reduce((s, o) => s + o.n, 0)) * 0.9 * TERRAIN[r.terrain].def * (1 + 0.2 * bl(r, 'walls')); }
 function integBlock(fid, rid, act) {
+  { const nb = northIntegBlock(fid, rid, act); if (nb) return nb; } // 한의 요동군 (north.js)
   const f = G.factions[fid], r = G.regions[rid], A = INTEG_ACTS[act];
   const ti = r.ties[fid] || {}, infl = r.infl[fid] || 0, op = r.op[fid] || 0;
   if (f.stage < A.stage) return `${STAGES[A.stage].name} 단계 필요`;
@@ -706,6 +708,7 @@ function diploBlock(a, b, act) {
     case 'war': if (war) return '이미 전쟁 중'; if (r.truce > G.year) return `휴전 중 (${yearStr(r.truce)}까지)`; if (r.vassal === a) return '종주국에 대항 불가 (속국)'; break;
     case 'peace': if (!war) return '전쟁 중이 아님'; break;
     case 'surrender': if (!war) return '전쟁 중이 아님'; break;
+    case 'seal': return sealBlock(a, b);
   }
   return null;
 }
@@ -722,6 +725,7 @@ function aiAccepts(a, b, act) {
     case 'annex': return r.op >= 50;
     case 'peace': { const ws = warScore(b, a); return ws < 0 || G.year - r.warStart >= 6 || ratio > 1.4 || fb.warWeary > 50 || fb.stab < 30 || rnd() < 0.15; }
     case 'surrender': return ratio >= 2.5 && warScore(b, a) < 0;
+    case 'seal': return aiAcceptSeal(a, b);
   }
   return true;
 }
@@ -760,6 +764,7 @@ function applyDiplo(a, b, act) {
     }
     case 'war': declareWar(a, b); msg = `${fa.name}이(가) ${fb.name}에 전쟁을 선포했다!`; break;
     case 'peace': makePeace(a, b); msg = `${fa.name}과(와) ${fb.name}이(가) 휴전하였다. (5년)`; break;
+    case 'seal': msg = applySeal(a, b); break;
     case 'surrender': makePeace(a, b); r.vassal = b; r.tribute = b; r.since = G.year; r.op = 10; msg = `${fb.name}이(가) 항복하여 ${fa.name}의 속국이 되었다.`; break;
   }
   if (G.rel[relKey(a, b)]) r.op = clamp(r.op, -100, 100);
@@ -877,6 +882,7 @@ function endTurn() {
   fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
   fs.forEach(techCivYear);                   // 5d2. 기술과 나라: 경험·정착·모습·공명 (techciv.js)
   fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
+  northYear(fs);                             // 5f. 본국의 정세·낙랑군·요동·북방 세력 (north.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   fs.filter(f => f.isPlayer && f.alive).forEach(autoTurn);           // 6b. 플레이어가 맡긴 일 (auto.js, AI와 같은 함수)
   phaseDiplomacy();                          // 7. 외교 처리
@@ -959,7 +965,7 @@ function phaseGrowth(f) {
   for (const r of owned(f.id)) {
     r.culture = Math.min(10, r.culture + 0.02 + 0.015 * bl(r, 'market') + 0.02 * bl(r, 'settlement') + 0.02 * bl(r, 'altar'));
     r.commerce = Math.min(3, r.commerce + 0.004);
-    r.integ = r.id === f.capital ? 100 : clamp(r.integ + (3 + 2 * bl(r, 'road') + (r.occ > 0 ? -1 : 0)) * (1 + fx(f, 'integ')) * (f.stab < 35 ? 0.4 : 1), 0, 100);
+    r.integ = r.id === f.capital ? 100 : clamp(r.integ + (3 + 2 * bl(r, 'road') + (r.occ > 0 ? -1 : 0)) * (1 + fx(f, 'integ')) * (f.stab < 35 ? 0.4 : 1) * (f.commandery ? cmdIntegMul(f, r) : 1), 0, 100);
   }
   // 연구 완료
   if (f.research.cur) {

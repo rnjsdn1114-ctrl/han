@@ -328,7 +328,7 @@ function civYear(f) {
   const commandery = Object.values(G.factions).find(o => o.alive && o.commandery && o.id !== f.id);
   const tradeN = contacts(f).filter(o => rel(f.id, o.id).trade).length + regionList().filter(r => r.ties[f.id] && r.ties[f.id].trade).length / 3;
   const nearCmd = commandery && (neighborsOf(f.id).includes(commandery.id) || rel(f.id, commandery.id).trade);
-  const fTarget = clamp(8 + 12 * tradeN + (nearCmd ? 25 : 0) + 30 * c.faith.foreign + (hasTech(f, 'writing') ? 10 : 0) + (c.pol.commerce ? POLICY2.commerce.foreign : 0) + (c.char === 'trd' ? 8 : 0) + (f.commandery ? 70 : 0) + varSum(f, 'foreign') + techCivSum(f, 'foreign'), 0, 100);
+  const fTarget = clamp(8 + 12 * tradeN + (nearCmd ? 25 : 0) + 30 * c.faith.foreign + (hasTech(f, 'writing') ? 10 : 0) + (c.pol.commerce ? POLICY2.commerce.foreign : 0) + (c.char === 'trd' ? 8 : 0) + (f.commandery ? 70 : 0) + varSum(f, 'foreign') + techCivSum(f, 'foreign') + northSum(f, 'foreign'), 0, 100);
   c.foreign += (fTarget - c.foreign) * 0.1;
   if (nearCmd) why.push(`낙랑과 맞닿거나 교역 → 외래 문물 +25`);
   // 3. 사회 구성 목표
@@ -344,7 +344,7 @@ function civYear(f) {
     local: 0.05 + 0.08 * regs.filter(r => r.integ < 60).length / n + 0.01 * Math.min(6, subs.length) + (c.pol.indirect ? 0.03 : 0) - c.central / 1000,
     official: (hasTech(f, 'authority') ? 0.006 : 0) + (hasTech(f, 'writing') ? 0.008 : 0) + (hasTech(f, 'records') ? 0.012 : 0) + (hasTech(f, 'admin') ? 0.01 : 0) + (c.laws.code !== 'custom' ? 0.01 : 0) + (c.pol.direct ? 0.01 : 0) + (f.commandery ? 0.04 : 0),
   };
-  varSoc(f, T); techCivSoc(f, T);
+  varSoc(f, T); techCivSoc(f, T); northSoc(f, T);
   let tot = 0; for (const k of SOC_KEYS) { T[k] = Math.max(0.002, T[k]); tot += T[k]; }
   for (const k of SOC_KEYS) c.soc[k] += (T[k] / tot - c.soc[k]) * 0.08;
   c.socTarget = Object.fromEntries(SOC_KEYS.map(k => [k, T[k] / tot]));
@@ -352,7 +352,7 @@ function civYear(f) {
   let cen = 5 + 3.5 * f.stage + 250 * c.soc.official + (hasTech(f, 'records') ? 8 : 0) + Math.min(10, cnt('road') * 2) - 60 * c.soc.local - 25 * c.soc.clan;
   for (const k in c.laws) cen += LAWS[k].opts[c.laws[k]].central || 0;
   for (const k in c.pol) cen += (POLICY2[k].central || 0) * c.eff;
-  cen += varSum(f, 'central') + techCivSum(f, 'central');
+  cen += varSum(f, 'central') + techCivSum(f, 'central') + northSum(f, 'central');
   c.central += (clamp(cen, 0, 95) - c.central) * 0.15;
   // 5. 집단 태도 (−50~+50): 법·정책·신앙·사정
   const att = Object.fromEntries(SOC_KEYS.map(k => [k, 0]));
@@ -394,7 +394,7 @@ function civYear(f) {
   for (const k in c.laws) lg += LAWS[k].opts[c.laws[k]].legit || 0;
   for (const k in c.pol) lg += (POLICY2[k].legit || 0) * c.eff;
   for (const k in c.trad) lg += TRADITIONS[k].legit || 0;
-  lg += varSum(f, 'legit') + techCivSum(f, 'legit');
+  lg += varSum(f, 'legit') + techCivSum(f, 'legit') + northSum(f, 'legit');
   for (const m of c.mem) { lg += m.legit * m.w; if (!m.keep) m.w *= 0.97; }
   if (c.char === 'rit') lg += 6;
   if (hasTech(f, 'calendar')) lg += 4;
