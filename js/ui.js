@@ -36,7 +36,7 @@ const UI = {
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return;
       if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) return; if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } this.selArmy = null; this.render(); }
-      if (e.key === 'Enter' && this.mode === 'play' && $('#modal').classList.contains('hidden')) this.endTurn();
+      if (e.key === 'Enter' && this.mode === 'play' && $('#modal').classList.contains('hidden') && !(e.target && e.target.tagName === 'BUTTON')) this.endTurn(); // 버튼에 초점이 있으면 버튼 클릭이 처리한다 (두 번 진행 방지)
     });
     const tabs = [['domestic', '내정'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술']];
     $('#tabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
@@ -148,11 +148,50 @@ const UI = {
 
   endTurn() {
     if (this.mode !== 'play' || G.over) return;
+    if (this.playing) { if (this.skipNow) this.skipNow(); return; }
     G.events = [];
     endTurn();
     if (this.selArmy && !G.armies[this.selArmy]) this.selArmy = null;
-    this.render();
-    this.queue();
+    const after = () => { this.render(); this.queue(); };
+    if (this.motion() && SEASON_PLAY.snaps.length === 4) this.playSeasons(after); else after();
+  },
+  // 계절 노동 달력: 지난 1년을 봄→여름→가을→겨울로 짧게 되돌려 보여 준다 (클릭·Enter로 건너뛰기, '움직임' 끄면 생략)
+  seasonLook(r, s, raided) {
+    if (r.wild) return s === 3 ? this.snowOf(r) : ['#000', 0];
+    const L = landOf(r);
+    if (s === 0) return ['#b8e86a', 0.18 + L.farm * 0.7];                                  // 봄: 갈이·파종
+    if (s === 1) return ['#2f8a4a', 0.16 + (L.farm + L.pasture + L.wet) * 0.5];             // 여름: 김매기·목축·고기잡이
+    if (s === 2) return raided ? ['#5a2418', 0.75] : ['#f0b030', 0.2 + L.farm * 0.8];      // 가을: 추수 (적군이 들면 불탄 들)
+    return this.snowOf(r);                                                                  // 겨울: 땔감·눈
+  },
+  snowOf(r) { const n = natureOf(r); return ['#f4f6f8', ({ cold: 0.62, cool: 0.42, temperate: 0.14, warm: 0.04 })[n.climate] + n.elev * 0.05]; },
+  playSeasons(done) {
+    const snaps = SEASON_PLAY.snaps, real = {}; for (const a of Object.values(G.armies)) real[a.id] = a.loc;
+    const NAMES = ['봄 — 갈이와 씨뿌리기', '여름 — 김매기·목축·고기잡이', '가을 — 추수', '겨울 — 땔감과 눈'];
+    let ban = $('#seasonBanner'); if (!ban) { ban = document.createElement('div'); ban.id = 'seasonBanner'; $('#map').parentNode.appendChild(ban); }
+    this.playing = true; $('#btnEnd').classList.add('playing');
+    let timer = null, ended = false;
+    const skip = () => { clearTimeout(timer); finish(); }; this.skipNow = skip; MapView.svg.addEventListener('click', skip, { once: true });
+    const year = G.year === 1 ? -1 : G.year - 1;
+    let i = 0;
+    const finish = () => {
+      if (ended) return; ended = true; this.skipNow = null;
+      for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
+      for (const id in G.regions) MapView.els[id].sea.setAttribute('fill-opacity', 0);
+      ban.classList.remove('on'); this.playing = false; $('#btnEnd').classList.remove('playing'); MapView.svg.removeEventListener('click', skip);
+      done();
+    };
+    const step = () => {
+      if (i >= snaps.length) return finish();
+      const sn = snaps[i], raided = new Set(sn.raids);
+      for (const id in G.regions) { const [c, o] = this.seasonLook(G.regions[id], sn.s, raided.has(id)), el = MapView.els[id].sea; el.setAttribute('fill', c); el.setAttribute('fill-opacity', clamp(o, 0, 0.8).toFixed(2)); }
+      for (const a of Object.values(G.armies)) if (sn.locs[a.id]) a.loc = sn.locs[a.id];
+      this.renderArmies();
+      for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
+      ban.innerHTML = `<small>${yearStr(year)}</small> ${NAMES[sn.s]}${sn.raids.length ? ` <span class="raid">🔥 가을걷이 피해 ${sn.raids.length}곳</span>` : ''}`; ban.classList.add('on');
+      i++; timer = setTimeout(step, sn.s === 2 && sn.raids.length ? 520 : 340);
+    };
+    step();
   },
   queue() {
     const ev = G.events.shift();
@@ -748,7 +787,7 @@ const UI = {
         <div class="chips land">${LAND_KEYS.map(k => `<span>${LAND_NAMES[k]} ${Math.round(L[k] * 100)}%</span>`).join('')}</div>
         <div class="chips nat"><span class="${L.soil < 55 ? 'neg' : ''}">지력 ${Math.round(L.soil)}${L.soil < L.base - 5 ? ` (본래 ${Math.round(L.base)}, 회복 중)` : ''}</span><span>농지 상한 ${Math.round(landMax(r) * 100)}%</span><span>교역 결절 ${Math.round(hubOf(r.id) * 100)}</span><span>현지 조달 ${fmt(forageCap(r.id, 1))}명(여름)·${fmt(forageCap(r.id, 3))}명(겨울)</span>
         ${play ? `<span class="${sl > 0 ? 'pos' : ''}">우리 보급선 ${sl > 0 ? Math.round(sl * 100) + '%' : '닿지 않음'}</span>` : ''}${r.owner && isCut(r) ? '<span class="neg">고립 (생산 ×0.6)</span>' : ''}</div>
-        ${(() => { const W = waterText(r), sc = soilScar(r); return `<div class="chips nat water"><span class="w-${W.k}">${W.k === 'flood' ? '🌊' : W.k === 'drought' ? '☀' : '💧'} 올해의 물: ${esc(W.text)}</span>${W.eff.map(e => `<span class="${/×0|조달|이주|\+0\.5|줄어/.test(e) ? 'neg' : 'pos'}">${e}</span>`).join('')}${sc >= 3 ? `<span class="neg">땅의 상처: 지력 −${Math.round(sc)} (약 ${scarYears(r)}년 뒤 회복)</span>` : ''}</div>`; })()}
+        ${(() => { const W = waterText(r), sc = soilScar(r); return `<div class="chips nat water"><span class="w-${W.k}">${W.k === 'flood' ? '🌊' : W.k === 'drought' ? '☀' : '💧'} 올해의 물: ${esc(W.text)}</span>${W.eff.map(e => `<span class="${/×0|조달|이주|\+0\.5|줄어/.test(e) ? 'neg' : 'pos'}">${e}</span>`).join('')}${r.harvestHit === G.turn - 1 ? `<span class="neg">🔥 지난 가을걷이를 적군이 망침 (식량 −${Math.round(HARVEST_HIT * 100)}%)</span>` : ''}${sc >= 3 ? `<span class="neg">땅의 상처: 지력 −${Math.round(sc)} (약 ${scarYears(r)}년 뒤 회복)</span>` : ''}</div>`; })()}
         ${mine ? `<div class="strat-box ${mine.must ? 'keep' : ''}">${mine.must ? '🛡 <b>필수 방어지</b>' : '우리에게 중요한 땅'} — ${esc(strategicText(mine.why))}</div>` : ''}
         ${foe ? `<div class="strat-box ${foe.must ? 'breach' : ''}">${foe.must ? '◎ <b>' + esc(G.factions[c].name) + '의 필수 방어지</b>' + (atWar(G.player, c) ? ' (돌파 요충지)' : '') : esc(G.factions[c].name) + '에게 중요한 땅'} — ${esc(strategicText(foe.why))}</div>` : ''}`; }
     if (!r.wild) html += `<div class="stats">

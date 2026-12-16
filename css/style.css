@@ -341,3 +341,11 @@ table.stab td:last-child { text-align: right; width: 40px; }
 .phist .hcols { display: flex; gap: 2px; height: 34px; align-items: stretch; margin: 3px 0 4px; }
 .phist .hcols span { flex: 1; max-width: 14px; display: flex; flex-direction: column-reverse; background: #2b261c; }
 .phist .hcols i { display: block; width: 100%; }
+
+/* ---- 계절 노동 달력 ---- */
+.sea { stroke: none; transition: fill-opacity .22s, fill .22s; }
+#seasonBanner { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); padding: 6px 16px; background: rgba(24,18,10,.82); border: 1px solid #6b5a2e; border-radius: 4px; color: #f3e2b0; font-size: 15px; letter-spacing: .08em; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 5; }
+#seasonBanner.on { opacity: 1; }
+#seasonBanner small { color: #b8a678; margin-right: 6px; }
+#seasonBanner .raid { color: #ff9a6a; margin-left: 8px; }
+#btnEnd.playing { filter: saturate(.5); }

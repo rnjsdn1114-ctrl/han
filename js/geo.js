@@ -317,6 +317,9 @@ const MapView = {
     wpat('pScar', 5, 5, '<rect width="5" height="5" fill="rgba(55,50,45,.22)"/><circle cx="1" cy="1" r=".6" fill="rgba(30,26,22,.6)"/><circle cx="3.5" cy="3.2" r=".45" fill="rgba(30,26,22,.5)"/>');
     const watL = svgEl('g', { class: 'nohit water' }, land);
     for (const d of REGIONS) this.els[d.id].wat = svgEl('path', { d: this.els[d.id].dpath, class: 'wat' }, watL);
+    // 계절 노동 달력: 1년을 되돌려 보여 줄 때만 쓰는 칸 색조
+    const seaL = svgEl('g', { class: 'nohit seasonal' }, land);
+    for (const d of REGIONS) this.els[d.id].sea = svgEl('path', { d: this.els[d.id].dpath, class: 'sea', 'fill-opacity': 0 }, seaL);
     const cellLines = svgEl('g', { class: 'nohit cell-lines' }, land);
     const bl = svgEl('g', { class: 'nohit' }, land);
     for (const e of GEO.edges) {

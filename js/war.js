@@ -581,8 +581,34 @@ function commandThink(a, force) {
 }
 
 // ---------- 계절 이동 ----------
+// 계절 노동 달력: 계절마다 군대 위치와 가을걷이 피해를 적어 두었다가 화면에서 1년을 짧게 되돌려 보여 준다 (저장하지 않음)
+const SEASON_PLAY = { snaps: [] };
+// 가을걷이 방해 [가설]: 가을에 전쟁 상대의 군대(100명 이상)가 지나가거나 머문 직할 칸은 그해 식량의 15%를 잃는다.
+// 손실은 군대가 들어온 때의 주인이 진다 (그 사이 점령되어도 마찬가지).
+const HARVEST_HIT = 0.15;
+const AUTUMN_TOUCH = {};
+function autumnTouch(a, rid) {
+  const r = G.regions[rid];
+  if (r.wild || !r.owner || r.owner === a.fid || !atWar(a.fid, r.owner) || armySize(a) < 100) return;
+  if (!AUTUMN_TOUCH[rid]) AUTUMN_TOUCH[rid] = { owner: r.owner, by: a.fid };
+}
+function harvestRaid() {
+  const hits = [];
+  for (const a of Object.values(G.armies)) autumnTouch(a, a.loc);
+  for (const rid in AUTUMN_TOUCH) {
+    const r = G.regions[rid], t = AUTUMN_TOUCH[rid]; delete AUTUMN_TOUCH[rid];
+    const f = G.factions[t.owner]; if (!f || !f.alive || r.wild) continue;
+    const foes = [{ fid: t.by }];
+    const loss = regionProd(r, f).food * HARVEST_HIT;
+    f.stock.food -= loss; r.harvestHit = G.turn; hits.push(r.id);
+    if (t.owner === G.player) log(`🔥 ${r.name}: 가을걷이 철에 ${G.factions[foes[0].fid].name} 군대가 들어와 수확을 망쳤다. (식량 −${fmt(loss)})`, 'bad', null, 'battle');
+    else if (foes.some(a => a.fid === G.player)) log(`🔥 우리 군대가 ${r.name}의 가을걷이를 방해했다. (${f.name} 식량 −${fmt(loss)})`, 'good', null, 'battle');
+  }
+  return hits;
+}
 function phaseMovement() {
   G.seasonKeys = {};
+  SEASON_PLAY.snaps = []; for (const k in AUTUMN_TOUCH) delete AUTUMN_TOUCH[k];
   for (let s = 0; s < 4; s++) {
     G.season = s;
     continueFights();
@@ -628,7 +654,7 @@ function phaseMovement() {
       const moved = [];
       for (const it of intents) {
         if (blocked.has(it.a.id) || !G.armies[it.a.id] || it.a.fight) continue;
-        const a = it.a; a.loc = it.to; a.path.shift(); a.mpc -= it.cost; a.fatigue = Math.min(100, (a.fatigue || 0) + it.cost * 6);
+        const a = it.a; if (s === 2) autumnTouch(a, it.to); a.loc = it.to; a.path.shift(); a.mpc -= it.cost; a.fatigue = Math.min(100, (a.fatigue || 0) + it.cost * 6);
         moved.push(it);
       }
       // 칸 진입 조우 → ZOC
@@ -642,6 +668,9 @@ function phaseMovement() {
     }
     // 계절 보급: 보급선 + 현지 조달
     for (const a of Object.values(G.armies)) supplyTick(a, s);
+    const raids = s === 2 ? harvestRaid() : [];
+    const locs = {}; for (const a of Object.values(G.armies)) locs[a.id] = a.loc;
+    SEASON_PLAY.snaps.push({ s, locs, raids });
   }
   G.season = 0;
 }
