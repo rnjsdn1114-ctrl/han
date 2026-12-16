@@ -4,7 +4,7 @@
 // 수치는 모두 [가설]이며 tools/sim.js 로 조정한다. 새 필드(f.coh, f.ruler)는 처음 필요할 때 만든다(옛 저장 호환).
 
 // 단계별 규칙 스위치: 시뮬레이션에서 하나씩 끄고 켜서 각 규칙의 효과를 따로 잰다 (node tools/sim.js --set cohesion=0)
-const BAL = { events: true, cohesion: true, gentry: true };
+const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true };
 const COH = {
   start: 72, commandery: 45,
   revert: 0.05,                // 해마다 50 쪽으로 돌아가는 비율

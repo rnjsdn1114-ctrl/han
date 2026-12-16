@@ -4,7 +4,7 @@ var SIM = (function () {
   const ev = { declare: 0, battle: 0, occupy: 0, eliminate: 0, peace: 0, stage: 0, state: 0 };
   const sec = { rebel_lowstab: 0, sub_lowstab: 0, sub_op: 0, vassal_indep: 0, event_rebel: 0 };
   const born = {}, died = {}, techYear = {}, streak = {}, stagnant = new Set(), everSeen = new Set();
-  const evc = {}, causes = {}, splitSizes = [], leaders = [], counts = [], series = [], errors = [], checks = new Set();
+  const lostSeen = new Set(), evc = {}, causes = {}, splitSizes = [], leaders = [], counts = [], series = [], errors = [], checks = new Set();
   let y0 = 0, years = 0, peak = { share: 0, fid: null, t: 0 }, nTech = 0;
 
   const wrap = (name, fn) => { const orig = globalThis[name]; globalThis[name] = function (...a) { fn(...a); return orig.apply(this, a); }; };
@@ -67,6 +67,7 @@ var SIM = (function () {
       streak[f.id] = f.stab >= 70 ? (streak[f.id] || 0) + 1 : 0;
       if (streak[f.id] > 50) stagnant.add(f.id);
       for (const t of f.techs) { const k = f.id + '|' + t; if (techYear[k] == null) techYear[k] = years; }
+      for (const t in (f.techLost || {})) { const k = f.id + '|' + t + '|' + f.techLost[t]; if (!lostSeen.has(k)) { lostSeen.add(k); ev.techLoss = (ev.techLoss || 0) + 1; } }
     }
     if (years % 10 === 0) {
       const stabs = fs.map(f => f.stab), techs = fs.map(f => f.techs.length);

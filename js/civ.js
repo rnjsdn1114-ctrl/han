@@ -239,7 +239,7 @@ function techCost(f, t) {
   let m = 1;
   if (contacts(f).some(o => hasTech(o, t.id))) m -= 0.25;
   if (f.civ && f.civ.trad.openness) m -= TRADITIONS.openness.techDisc;
-  return Math.round(t.cost * m);
+  return Math.round(t.cost * m * (typeof techDiffMul === 'function' ? techDiffMul(f, t) : 1)); // 확산·첫 개발·다시 배우기 (techkeep.js)
 }
 
 // ---------- 행정 효율 · 슬롯 ----------

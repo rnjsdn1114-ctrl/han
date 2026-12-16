@@ -26,6 +26,8 @@ const METRICS = [
   ['마지막 세력 수', r => r.summary.aliveEnd, m => m >= 2, '≥ 2'],
   ['가장 적었던 세력 수', r => r.summary.aliveMin],
   ['집중도 HHI (마지막)', r => r.summary.hhiEnd],
+  ['기술 퇴화 사건', r => r.summary.ev.techLoss || 0],
+  ['기술 수 격차 (마지막, 최대−최소)', r => { const x = r.series[r.series.length - 1]; return x.techMax - x.techMin; }],
   ['전쟁 선포', r => r.summary.ev.declare],
   ['전투', r => r.summary.ev.battle],
   ['취락·복속 이탈 합계', r => secTot(r.summary)],

@@ -462,7 +462,7 @@ function calcFaction(f) {
   const n = regs.length, cap = adminCap(f);
   t.admin = 0.4 * Math.max(0, n - 1) + 2 * Math.max(0, n - cap);
   t.inf = (t.inf + 3 + f.stage * 0.4 + vassalsOf(f.id).length * 1.5) * STAGES[f.stage].inflMul * (1 + fx(f, 'infl'));
-  t.rp += 0.5;
+  t.rp = rpScale(t.rp) + 0.5; // 규모에 대해 완만하게 (techkeep.js)
   t.netWealth = t.wealth + t.trade + t.tribIn - t.upkeep - t.armyWealth - t.admin;
   t.netFood = t.food - t.cons - t.armyFood;
   t.storage = (50 + regs.reduce((s, r) => s + r.pop / 100 * 2 + 120 * bl(r, 'granary'), 0)) * (1 + fx(f, 'storage'));
@@ -863,6 +863,7 @@ function endTurn() {
   fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
   fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
   fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
+  fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   phaseDiplomacy();                          // 7. 외교 처리
   phaseMilitary();                           // 8. 군사: 보급·이동·전투·점령
