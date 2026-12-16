@@ -232,3 +232,113 @@ function levyTick() {
     else if (!warsOf(a.fid).length) levyHome(a, '전쟁이 끝나 고향으로 돌아갔다.');
   }
 }
+
+// ---------- 장수와 병사 (자율성 2단계) [가설] ----------
+// 야망(지휘관 1~10): 높을수록 공을 탐하고 보상을 요구하며, 해마다 충성이 조금씩 깎인다.
+// 유대(군대 0~100): 병사가 장수를 따르는 정도. 같은 장수 아래 해가 쌓이고 이기고 빼앗을수록 오른다.
+//   장수가 바뀌거나 지거나 굶거나 급료가 밀리면 내린다. 높으면 사기 상한이 오르고 잘 무너지지 않는다.
+//   대신 병사는 나라보다 장수를 따른다: 장수가 이탈하면 유대만큼 병사가 함께 떠난다.
+// 공적(지휘관): 승리·점령으로 쌓인다. 야망 높은 장수는 공이 쌓이면 보상(재화·봉토·원정 재량)을 요구한다.
+const AMB_BASE = { reck: 6, aggr: 6, mob: 5, def: 3, caut: 3 };
+const BOND_LOYAL = 60;                       // 이 이상이면 병사가 나라보다 장수를 따른다
+const DEMAND_AMB = 6, DEMAND_MERIT = 6, DEMAND_GAP = 5;
+function ambOf(c) { if (c.amb === undefined) c.amb = clamp(Math.round((AMB_BASE[c.pers] || 4) + rand(-1, 2)), 1, 10); return c.amb; }
+function bondOf(a) { if (a.bond === undefined) { a.bond = a.cmd ? 30 : 0; a.bondCmd = a.cmd || null; } return a.bond; }
+function addBond(a, d) { bondOf(a); a.bond = clamp(Math.round(a.bond + d), 0, 100); }
+function addMerit(c, d) { c.merit = Math.max(0, Math.round((c.merit || 0) + d)); }
+function armyMoraleCap(a) { return Math.min(100, moraleCap(G.factions[a.fid]) + Math.round(bondOf(a) / 10)); }
+// 여러 군대의 병력 가중 평균 유대 (전투 측)
+function sideBond(arr) { const n = arr.reduce((s, a) => s + armySize(a), 0); return n ? arr.reduce((s, a) => s + bondOf(a) * armySize(a), 0) / n : 0; }
+// 지휘관이 바뀌면 병사와의 유대는 30%만 남는다
+function bondOnCmd(a, c) {
+  bondOf(a);
+  const id = c ? c.id : null;
+  if (id && a.bondCmd !== id) { a.bond = Math.round(a.bond * 0.3); a.bondCmd = id; }
+}
+// 해마다: 같은 장수 아래 +2~4, 장수 없음 −8, 급료 체불 −12, 굶주림 −5. 동원군은 고향을 따르므로 오르지 않는다
+function bondYear() {
+  for (const a of Object.values(G.armies)) {
+    const f = G.factions[a.fid]; if (!f) continue;
+    const c = cmdOf(a);
+    let d = c ? 2 + Math.floor(ambOf(c) / 4) : -8;
+    if (f.stock.wealth < 0) d -= 12;
+    if (a.supply < 30) d -= 5;
+    if (a.levyOf) d = Math.min(d, 0);
+    addBond(a, d);
+  }
+}
+function bondText(a) {
+  const b = bondOf(a);
+  return b >= BOND_LOYAL ? '병사들이 나라보다 장수를 따른다' : b >= 30 ? '병사들이 장수를 믿는다' : '병사들이 장수를 잘 모른다';
+}
+// 봉토: 지휘관에게 내린 직할 칸. 장수가 죽거나 떠나거나 땅 주인이 바뀌면 풀린다
+function fiefHolder(r) { const c = r.fief && G.chars && G.chars[r.fief]; return c && c.fid === r.owner ? c : null; }
+function fiefTick() {
+  for (const r of regionList()) if (r.fief && !fiefHolder(r)) { const c = G.chars && G.chars[r.fief]; if (c && c.fief === r.id) c.fief = null; r.fief = null; }
+  for (const c of Object.values(G.chars || {})) if (c.fief && (!G.regions[c.fief] || G.regions[c.fief].fief !== c.id)) c.fief = null;
+}
+
+// ---------- 요구 ----------
+// 무엇을 요구할지: 전쟁 중이고 재량이 위임이 아니면 원정 재량, 공이 아주 크고 줄 땅이 있으면 봉토, 아니면 재화
+function demandFor(c, a, f) {
+  const amt = 20 + 2 * Math.min(20, c.merit || 0);
+  if (warsOf(f.id).length && latOf(a) !== 'free') return { kind: 'campaign', amt: 0 };
+  if ((c.merit || 0) >= 14 && !c.fief) {
+    const land = owned(f.id).filter(r => r.id !== f.capital && !r.fief).sort((x, y) => hops(a.loc, x.id) - hops(a.loc, y.id));
+    if (owned(f.id).length >= 3 && land.length) return { kind: 'fief', amt: 0, rid: land[0].id };
+  }
+  return { kind: 'wealth', amt };
+}
+const DEMAND_KIND = {
+  wealth: { name: '재화', ask: d => `재화 ${d.amt}을(를) 상으로 달라고 한다`, grant: d => `재화 −${d.amt}, 충성 +12` },
+  fief: { name: '봉토', ask: d => `${G.regions[d.rid].name}을(를) 봉토로 달라고 한다`, grant: d => `${G.regions[d.rid].name} 통합 −15, 충성 +20 (봉토를 가진 동안 해마다 충성 +1)` },
+  campaign: { name: '원정 재량', ask: () => '전장의 일은 자기에게 맡겨 달라고 한다', grant: () => '재량이 위임으로 바뀐다, 충성 +8' },
+};
+function refuseText(c) { return `충성 −${6 + ambOf(c)}`; }
+function demandOk(f, c, a, d) {
+  if (!c || !a || c.fid !== f.id || a.fid !== f.id || a.cmd !== c.id) return false;
+  if (d.kind === 'wealth') return f.stock.wealth >= d.amt;
+  if (d.kind === 'fief') { const r = G.regions[d.rid]; return !!r && r.owner === f.id && r.id !== f.capital && !r.fief && !c.fief; }
+  return true;
+}
+function grantDemand(f, c, a, d) {
+  if (d.kind === 'wealth') { f.stock.wealth -= d.amt; c.loyalty += 12; c.merit = 0; }
+  else if (d.kind === 'fief') { const r = G.regions[d.rid]; r.fief = c.id; c.fief = r.id; r.integ = Math.max(0, r.integ - 15); c.loyalty += 20; c.merit = 0; }
+  else { a.lat = 'free'; c.loyalty += 8; c.merit = Math.round((c.merit || 0) / 2); }
+  c.loyalty = clamp(c.loyalty, 0, 100);
+}
+function refuseDemand(f, c, a, d) { c.loyalty = clamp(c.loyalty - 6 - ambOf(c), 0, 100); c.merit = Math.round((c.merit || 0) / 2); }
+// AI는 형편을 보고 정한다: 재화가 넉넉하면, 땅이 넓으면, 무모한 장수가 아니면 들어준다. 충성이 낮으면 더 쉽게 들어준다
+function aiGrants(f, c, d) {
+  const low = c.loyalty < 45;
+  if (d.kind === 'wealth') return f.stock.wealth >= d.amt * (low ? 1 : 2);
+  if (d.kind === 'fief') return owned(f.id).length >= (low ? 3 : 6);
+  return c.pers !== 'reck' || low;
+}
+function maybeDemand(c, a, f) {
+  if (!a || a.levyOf || ambOf(c) < DEMAND_AMB || (c.merit || 0) < DEMAND_MERIT) return;
+  if (c.demandY !== undefined && G.year - c.demandY < DEMAND_GAP) return;
+  if (rnd() > 0.08 * (ambOf(c) - 4)) return;
+  const d = demandFor(c, a, f);
+  if (!demandOk(f, c, a, d) && d.kind !== 'wealth') return;   // 재화가 모자라도 요구는 한다 (못 들어주면 거절과 같다)
+  c.demandY = G.year;
+  if (f.id === G.player) {
+    if (G.events.some(e => e.id === 'demand')) return;
+    G.events.push({ id: 'demand', rid: a.loc, cid: c.id, aid: a.id, kind: d.kind, amt: d.amt, target: d.rid || null });
+    return;
+  }
+  if (demandOk(f, c, a, d) && aiGrants(f, c, d)) grantDemand(f, c, a, d); else refuseDemand(f, c, a, d);
+}
+// 플레이어에게 보이는 사건 카드 (EVENT_DEFS와 같은 모양)
+function demandEvent(ev) {
+  const c = G.chars && G.chars[ev.cid], a = G.armies[ev.aid], d = { kind: ev.kind, amt: ev.amt, rid: ev.target };
+  const K = DEMAND_KIND[ev.kind];
+  return {
+    id: 'demand', title: `장수의 요구 — ${K.name}`,
+    text: () => c && a ? `${a.name}의 지휘관 ${c.name}(야망 ${ambOf(c)}, 공적 ${c.merit || 0}, 충성 ${Math.round(c.loyalty)})이(가) 세운 공을 내세우며 ${K.ask(d)}. 병사와의 유대는 ${bondOf(a)}이다 — ${bondText(a)}.` : '요구한 장수가 이제 없다.',
+    opts: [
+      { l: '들어준다', d: K.grant(d), fx: f => { if (demandOk(f, c, a, d)) { grantDemand(f, c, a, d); log(`🎖 ${c.name}의 요구를 들어주었다. (충성 ${Math.round(c.loyalty)})`, 'info', null, 'battle'); } else log('요구를 들어줄 형편이 못 되어 흐지부지되었다.', 'warn', null, 'battle'); } },
+      { l: '거절한다', d: c ? `${refuseText(c)}, 공적 절반` : '', fx: f => { if (c && a) { refuseDemand(f, c, a, d); log(`😠 ${c.name}의 요구를 거절했다. (충성 ${Math.round(c.loyalty)})`, c.loyalty < 40 ? 'warn' : 'info', null, 'battle'); } } },
+    ],
+  };
+}

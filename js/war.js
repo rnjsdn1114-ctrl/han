@@ -28,13 +28,15 @@ function newChar(fid, lv = 1) {
   G.chars = G.chars || {}; G.nextChar = (G.nextChar || 1);
   const st = () => clamp(Math.round(rand(1, 3.5) + lv * 1.4 + rand(0, 2)), 1, 10);
   const id = 'c' + (G.nextChar++);
-  G.chars[id] = { id, fid, name: pick(NAME_A) + pick(NAME_B) + (rnd() < 0.4 ? pick(NAME_B) : ''), mu: st(), tac: st(), mob: st(), loyalty: Math.round(rand(55, 85)), pers: pick(Object.keys(CPERS)), age: Math.round(rand(22, 40)), army: null, wins: 0, losses: 0 };
+  G.chars[id] = { id, fid, name: pick(NAME_A) + pick(NAME_B) + (rnd() < 0.4 ? pick(NAME_B) : ''), mu: st(), tac: st(), mob: st(), loyalty: Math.round(rand(55, 85)), pers: pick(Object.keys(CPERS)), age: Math.round(rand(22, 40)), army: null, wins: 0, losses: 0, merit: 0 };
+  ambOf(G.chars[id]);
   return G.chars[id];
 }
 const cmdOf = a => (a && a.cmd && G.chars && G.chars[a.cmd]) || null;
 const cmdScore = c => c.mu + c.tac + c.mob;
-function cmdText(c) { return c ? `${c.name} (무용 ${c.mu}·전술 ${c.tac}·기동 ${c.mob}, ${CPERS[c.pers].name}, 충성 ${Math.round(c.loyalty)})` : '없음'; }
+function cmdText(c) { return c ? `${c.name} (무용 ${c.mu}·전술 ${c.tac}·기동 ${c.mob}, ${CPERS[c.pers].name}, 야망 ${ambOf(c)}, 충성 ${Math.round(c.loyalty)})` : '없음'; }
 function assignCmd(a, c) {
+  bondOnCmd(a, c);
   const old = cmdOf(a); if (old) old.army = null;
   a.cmd = c ? c.id : null;
   if (c) { const prev = c.army && G.armies[c.army]; if (prev && prev !== a) prev.cmd = null; c.army = a.id; c.fid = a.fid; }
@@ -70,19 +72,38 @@ function phaseCommanders() {
       if (f.isPlayer) log(`⚱ 지휘관 ${c.name}이(가) ${c.age}세로 세상을 떠났다.`, 'warn', null, 'battle');
       continue;
     }
-    c.loyalty = clamp(c.loyalty + (f.stock.wealth > 0 ? 1 : -5) + (f.stab < 35 ? -3 : f.stab > 65 ? 1 : 0) + (c.pers === 'reck' ? -1 : 0) + (warsOf(f.id).length && !a ? -1 : 0), 0, 100);
-    if (c.loyalty < 20 && a && rnd() < 0.15) defect(c, a, f);
+    // 야망이 높을수록, 병사가 자기를 따를수록 마음이 나라에서 멀어진다. 봉토를 가진 장수는 조금씩 다가온다
+    const ambPull = Math.max(0, ambOf(c) - 5) * 0.4 + (a && bondOf(a) >= BOND_LOYAL && ambOf(c) >= DEMAND_AMB ? 1 : 0) - (c.fief ? 1 : 0);
+    c.loyalty = clamp(c.loyalty + (f.stock.wealth > 0 ? 1 : -5) + (f.stab < 35 ? -3 : f.stab > 65 ? 1 : 0) + (c.pers === 'reck' ? -1 : 0) + (warsOf(f.id).length && !a ? -1 : 0) - ambPull, 0, 100);
+    if (c.loyalty < 20 && a && rnd() < 0.15) { defect(c, a, f); continue; }
+    maybeDemand(c, a, f);
   }
+  bondYear();
+  fiefTick();
 }
+// 이탈: 병사 가운데 유대만큼(30%~100%)이 장수를 따라간다. 나머지는 지휘관 없이 나라에 남는다
 function defect(c, a, f) {
-  const foes = warsOf(f.id);
+  const foes = warsOf(f.id), bond = bondOf(a), share = clamp(0.3 + bond / 100, 0.3, 1);
+  const go = {}; for (const u in UNITS) go[u] = Math.round(a.units[u] * share);
+  const goN = go.inf + go.arc + go.cav, stayN = armySize(a) - goN;
+  const split = stayN >= 50;
+  const stayTxt = split ? ` 병사 ${fmt(stayN)}명은 따르지 않고 남았다.` : '';
+  if (c.fief && G.regions[c.fief]) { G.regions[c.fief].fief = null; c.fief = null; }
+  let b = a;
+  if (split) {
+    for (const u in UNITS) a.units[u] -= go[u];
+    assignCmd(a, null); a.bond = 0; a.bondCmd = null; a.order = null; a.thought = null;
+    b = createArmy(a.fid, a.loc, go); b.morale = a.morale; b.supply = a.supply; b.exp = a.exp;
+    assignCmd(b, c); b.bond = bond; b.bondCmd = c.id;
+  }
   if (foes.length) {
     const to = G.factions[foes[0]];
-    a.fid = to.id; c.fid = to.id; a.path = []; a.dest = null; a.fight = null; a.name = `${to.name} ${c.name}군`; c.loyalty = 60;
-    log(`🗡 ${f.name}의 지휘관 ${c.name}이(가) 군대(${fmt(armySize(a))}명)를 이끌고 ${to.name}에 투항했다!`, f.isPlayer ? 'bad' : 'warn', null, 'battle');
+    b.fid = to.id; c.fid = to.id; b.path = []; b.dest = null; b.fight = null; b.order = null; b.lat = undefined; b.name = `${to.name} ${c.name}군`; c.loyalty = 60; c.merit = 0;
+    log(`🗡 ${f.name}의 지휘관 ${c.name}이(가) 군대(${fmt(goN)}명)를 이끌고 ${to.name}에 투항했다!${stayTxt}`, f.isPlayer ? 'bad' : 'warn', null, 'battle');
   } else {
-    delete G.armies[a.id]; delete G.chars[c.id];
-    log(`🗡 ${f.name}의 지휘관 ${c.name}이(가) 군대를 이끌고 이탈해 흩어졌다.`, f.isPlayer ? 'bad' : 'info', null, 'battle');
+    if (b.cmd === c.id) b.cmd = null;
+    delete G.armies[b.id]; delete G.chars[c.id];
+    log(`🗡 ${f.name}의 지휘관 ${c.name}이(가) 군대(${fmt(goN)}명)를 이끌고 이탈해 흩어졌다.${stayTxt}`, f.isPlayer ? 'bad' : 'info', null, 'battle');
   }
 }
 
@@ -187,7 +208,8 @@ function battle(rid, atk, def, opts = {}) {
   { const nA = uTot(aU), nD = uTot(dU) + gar;
     if (nA > capA || nD > capD) phases.push({ k: 'front', l: '전열 폭', note: `${T.name}${crossing ? '·강' : ''}${pass ? '·고개' : ''}의 전열은 약 ${fmt(capA)}${capA !== capD ? '/' + fmt(capD) : ''}명 — 공격군 ${fmt(Math.min(nA, capA))}명${nA > capA ? `(예비 ${fmt(nA - capA)})` : ''}, 방어군 ${fmt(Math.min(nD, capD))}명${nD > capD ? `(예비 ${fmt(nD - capD)})` : ''}이 맞붙는다` }); }
   const muA = aC ? aC.mu : 2, muD = dC ? dC.mu : 2;
-  const routA = aC ? CPERS[aC.pers].rout : 20, routD = dC ? CPERS[dC.pers].rout : 20;
+  // 장수를 따르는 병사(유대)는 잘 무너지지 않는다: 유대 100이면 패주 기준 −5
+  const routA = (aC ? CPERS[aC.pers].rout : 20) - sideBond(atk) / 20, routD = (dC ? CPERS[dC.pers].rout : 20) - (def.length ? sideBond(def) / 20 : 0);
   const power = (U, side, kind, g) => {
     // 병종 값: 공격측은 공격력, 방어측은 공격·방어의 평균. 방어 이점은 주로 지형·시설 보정에서 나온다.
     const tac = side === 'a' ? tA : tD, opp = side === 'a' ? tD : tA, uv = u => side === 'a' ? UNITS[u].atk : (UNITS[u].atk + UNITS[u].def) / 2;
@@ -321,9 +343,12 @@ function finishFight(fgt, atk, def, rep) {
   const aF = G.factions[fgt.aFid];
   atk.concat(def).forEach(a => { if (G.armies[a.id]) a.fight = null; });
   const winners = rep.attWin ? atk : def, losers = rep.attWin ? def : atk;
-  for (const c of winners.map(cmdOf).filter(Boolean)) { c.wins++; c.loyalty = clamp(c.loyalty + 4, 0, 100); }
+  const seized = rep.attWin && fgt.hostileSettle && !fgt.edge;
+  for (const x of winners) addBond(x, 6 + (seized ? 4 : 0));
+  for (const x of losers) addBond(x, -8);
+  for (const c of winners.map(cmdOf).filter(Boolean)) { c.wins++; c.loyalty = clamp(c.loyalty + 4, 0, 100); addMerit(c, 3 + (seized ? 2 : 0)); }
   for (const c of losers.map(cmdOf).filter(Boolean)) {
-    c.losses++; c.loyalty = clamp(c.loyalty - 3, 0, 100);
+    c.losses++; c.loyalty = clamp(c.loyalty - 3, 0, 100); addMerit(c, -2);
     if (rnd() < 0.06) { merged.cmdKilled = c.name; const a = G.armies[c.army]; if (a) a.cmd = null; delete G.chars[c.id]; }
   }
   if (rep.attWin) {

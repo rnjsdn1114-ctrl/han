@@ -211,7 +211,8 @@ const UI = {
   queue() {
     const ev = G.events.shift();
     if (ev) {
-      const E = EVENT_DEFS.find(e => e.id === ev.id), r = G.regions[ev.rid];
+      const E = eventDef(ev), r = G.regions[ev.rid];
+      if (!E) return this.queue();
       this.modal(`<div class="ev"><div class="ev-tag">${yearStr(G.year)} · 사건</div><h2>${E.title}</h2><p>${E.text(r)}</p>
         ${E.opts.map((o, i) => `<button class="opt" data-i="${i}"><b>${o.l}</b><small>${o.d}</small></button>`).join('')}</div>`);
       document.querySelectorAll('#modal .opt').forEach(b => b.onclick = () => { EVENTS.resolve(ev, +b.dataset.i); this.close(); this.render(); this.queue(); });
@@ -840,8 +841,9 @@ const UI = {
     return `<div class="acard ${sel ? 'on' : ''}" onclick="UI.selectArmy('${a.id}')">
       <div class="ahead"><b>${esc(a.name)}</b><span>${r.name}${a.dest ? ` → <b>${G.regions[a.dest].name}</b> (${etaText(a, a.path)})` : ''}</span></div>
       <div class="small">${unitsText(a.units)} <b>(${fmt(armySize(a))})</b></div>
-      <div class="ameters"><span>사기 ${Math.round(a.morale)}</span>${bar(a.morale, 100, a.morale < 30 ? 'low' : '')}<span>보급 ${Math.round(a.supply)}</span>${bar(a.supply, 100, a.supply < 30 ? 'low' : 'sup')}</div>
-      ${(() => { const c = cmdOf(a); return c ? `<div class="small cmdline">🎖 <b>${esc(c.name)}</b> 무용 ${c.mu} · 전술 ${c.tac} · 기동 ${c.mob} · ${CPERS[c.pers].name} · <span class="${c.loyalty < 40 ? 'neg' : ''}">충성 ${Math.round(c.loyalty)}</span> <small class="muted">(${c.age}세, ${c.wins}승 ${c.losses}패)</small></div>` : '<div class="small neg">지휘관 없음 — 전투력 ×0.85, 전술 무작위</div>'; })()}
+      <div class="ameters"><span>사기 ${Math.round(a.morale)}</span>${bar(a.morale, 100, a.morale < 30 ? 'low' : '')}<span>보급 ${Math.round(a.supply)}</span>${bar(a.supply, 100, a.supply < 30 ? 'low' : 'sup')}<span title="병사가 장수를 따르는 정도. 높으면 사기 상한 +${Math.round(bondOf(a) / 10)}, 패주가 줄지만 장수가 이탈하면 그만큼 함께 떠난다">유대 ${bondOf(a)}</span>${bar(bondOf(a), 100, bondOf(a) >= BOND_LOYAL ? 'low' : '')}</div>
+      ${(() => { const c = cmdOf(a); if (!c || a.fid !== G.player) return ''; const risk = c.loyalty < 40 && bondOf(a) >= BOND_LOYAL; return bondOf(a) >= BOND_LOYAL || c.loyalty < 30 ? `<div class="small ${risk || c.loyalty < 20 ? 'neg' : 'muted'}">${risk ? '⚠ ' : ''}${bondText(a)}${c.loyalty < 20 ? ` — 충성 ${Math.round(c.loyalty)}: 해마다 15% 확률로 이탈, 병사 ${Math.round(clamp(0.3 + bondOf(a) / 100, 0.3, 1) * 100)}%가 따라간다` : ''}</div>` : ''; })()}
+      ${(() => { const c = cmdOf(a); return c ? `<div class="small cmdline">🎖 <b>${esc(c.name)}</b> 무용 ${c.mu} · 전술 ${c.tac} · 기동 ${c.mob} · ${CPERS[c.pers].name} · 야망 ${ambOf(c)} · <span class="${c.loyalty < 40 ? 'neg' : ''}">충성 ${Math.round(c.loyalty)}</span> <small class="muted">(${c.age}세, ${c.wins}승 ${c.losses}패, 공적 ${c.merit || 0}${c.fief && G.regions[c.fief] ? `, 봉토 ${G.regions[c.fief].name}` : ''})</small></div>` : '<div class="small neg">지휘관 없음 — 전투력 ×0.85, 전술 무작위</div>'; })()}
       ${a.sup ? `<div class="small muted">보급선 ${a.sup.line}% · 현지 조달 ${a.sup.forage}% · 계절 변화 <span class="${a.sup.d < 0 ? 'neg' : 'pos'}">${a.sup.d > 0 ? '+' : ''}${a.sup.d}</span></div>` : ''}
       <div class="small muted">이동력 ${maxMp(a)}/년 · 숙련 ${Math.round(a.exp || 0)} · 피로 ${Math.round(a.fatigue || 0)}${a.fight ? ' · <b class="warn-text">⚔ 전투 중 (이동 불가)</b>' : ''}${a.zoc && a.path.length ? ` · <span class="warn-text">적 통제 지역(${esc(a.zoc)} 인접)에서 정지</span>` : ''}</div>
       ${a.order ? `<div class="small orderline"><b>${orderText(a.order)}</b>${a.thought ? ` <span class="muted">— ${esc(a.thought)}</span>` : ''}</div>` : ''}
@@ -867,7 +869,7 @@ const UI = {
       <div class="kv"><span>총 병력 (군대)</span><b>${fmt(f.troops)}명 · ${mine.length}개 군</b></div>
       <div class="kv"><span>수비대 (취락 주둔 민병)</span><b>${fmt(f.garrisonN)}명</b></div>
       <div class="kv"><span>공격 / 방어 기술 보정</span><b>${pct(1 + fx(f, 'atk'))} / ${pct(1 + fx(f, 'def'))}</b></div>
-      <div class="kv"><span>사기 상한</span><b>${fmt(moraleCap(f))}</b></div>
+      <div class="kv"><span>사기 상한 (군대마다 유대에 따라 +0~10)</span><b>${fmt(moraleCap(f))}</b></div>
       <h4>군대 <small class="muted">— 선택한 뒤 지도를 클릭하면 직접 이동, 명령 버튼을 누르면 지휘관에게 위임</small> ${mine.length ? `<button class="btn xs danger" onclick="UI.haltAll()">전군 정지</button>` : ''}</h4>
       ${mine.length ? mine.map(a => this.armyCard(a, true)).join('') : '<p class="muted small">군대가 없습니다. 직할 취락에서 병력을 모집하세요.</p>'}
       ${(() => { const sk = strategicKeys(f.id), keep = Object.keys(sk).filter(k => sk[k].must).sort((a, b) => sk[b].score - sk[a].score);
@@ -976,7 +978,7 @@ const UI = {
         ${stat('방어 시설', `${bl(r, 'walls')}단계`)}
         ${stat('문화', r.culture.toFixed(1))}
         ${stat('농업 생산력', r.agri.toFixed(2))}
-        ${r.owner ? stat('통합도', `<span class="${r.integ < 50 ? 'neg' : ''}">${fmt(r.integ)}%</span>${r.occ > 0 ? ` <small class="neg">점령 ${r.occ}년</small>` : ''}`) : ''}
+        ${r.owner ? stat('통합도', `<span class="${r.integ < 50 ? 'neg' : ''}">${fmt(r.integ)}%</span>${r.occ > 0 ? ` <small class="neg">점령 ${r.occ}년</small>` : ''}${fiefHolder(r) ? ` <small class="muted">봉토: ${esc(fiefHolder(r).name)}</small>` : ''}`) : ''}
         ${play && r.owner !== G.player ? stat('우리에 대한 호감', `<span class="${(r.op[G.player] || 0) < 0 ? 'neg' : 'pos'}">${fmt(r.op[G.player] || 0)}</span>`) : ''}
       </div>`;
     if (!r.wild) html += `<h4>생활권 취락 (${1 + r.vil.length}곳 · 마을 한도 ${villageCap(r)})</h4><div class="setl"><span>◉ ${esc(r.polity || r.name)} (중심)</span><span>${fmt(mainPop(r))}명</span>${r.vil.map(v => `<span>· ${esc(v.name)}</span><span>${fmt(villagePop(r, v))}명</span>`).join('')}</div><p class="small muted">인구가 수용력의 80%를 넘으면 새 마을(농경지)이 생겨 수용력 +10%, 식량 +4%. 인구가 줄거나 전쟁에 휘말리면 마을이 사라집니다.</p>`;

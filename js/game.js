@@ -358,12 +358,13 @@ function recruit(fid, rid, u, n, aid) {
   const old = armySize(a);
   a.units[u] += n;
   a.morale = Math.round((a.morale * old + 60 * n) / Math.max(1, old + n));
+  a.bond = Math.round(bondOf(a) * old / Math.max(1, old + n));   // 새로 온 병사는 장수를 아직 모른다
   return { ok: true, msg: `${r.name}: ${U.name} ${fmt(n)}명 → ${a.name}`, army: a.id };
 }
 function splitArmy(aid) {
   const a = G.armies[aid]; if (!a || armySize(a) < 40) return { ok: false, msg: '병력이 너무 적습니다.' };
   const half = {}; for (const u in UNITS) { half[u] = Math.floor(a.units[u] / 2); a.units[u] -= half[u]; }
-  const b = createArmy(a.fid, a.loc, half, null); b.morale = a.morale; b.supply = a.supply;
+  const b = createArmy(a.fid, a.loc, half, null); b.morale = a.morale; b.supply = a.supply; b.bond = 0; b.bondCmd = null;
   return { ok: true, msg: `${a.name}을(를) 나누어 ${b.name}을(를) 편성했다.`, army: b.id };
 }
 function mergeArmies(aid) {
@@ -375,7 +376,10 @@ function mergeArmies(aid) {
     for (const u in UNITS) a.units[u] += o.units[u];
     a.morale = Math.round((a.morale * s1 + o.morale * s2) / Math.max(1, s1 + s2)); a.supply = Math.round((a.supply * s1 + o.supply * s2) / Math.max(1, s1 + s2));
     const ca = cmdOf(a), co = cmdOf(o);
-    if (co && (!ca || cmdScore(co) > cmdScore(ca))) assignCmd(a, co); else if (co) co.army = null;
+    // 합친 군대의 유대: 남는 장수를 따르던 쪽은 그대로, 다른 쪽 병사는 30%만
+    const keepO = co && (!ca || cmdScore(co) > cmdScore(ca)), bA = bondOf(a) * (keepO ? 0.3 : 1), bO = bondOf(o) * (keepO ? 1 : 0.3);
+    if (keepO) assignCmd(a, co); else if (co) co.army = null;
+    a.bond = Math.round((bA * s1 + bO * s2) / Math.max(1, s1 + s2)); a.bondCmd = a.cmd || null;
     delete G.armies[o.id];
   }
   return { ok: true, msg: `${a.name}: 군대 ${others.length}개를 합쳤다.` };
@@ -1070,7 +1074,7 @@ function phaseMilitary() {
     const friendly = c === a.fid || (c && rel(a.fid, c).alliance);
     // 보급 자체는 계절마다 supplyTick(supply.js)에서 보급선·현지 조달로 정해진다
     // 보급 부족 손실은 계절마다 supplyTick(supply.js)에서 처리한다
-    a.morale = clamp(a.morale + (friendly ? 15 : 3) + fx(f, 'morale') * 0.3, 5, moraleCap(f));
+    a.morale = clamp(a.morale + (friendly ? 15 : 3) + fx(f, 'morale') * 0.3, 5, armyMoraleCap(a));
     if (armySize(a) < 10) delete G.armies[a.id];
   }
   // 2) 수비대 회복
