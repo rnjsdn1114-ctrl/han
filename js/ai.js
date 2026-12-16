@@ -1,8 +1,8 @@
 // ===== AI 세력 · 이벤트 =====
 const AI_PREF = {
-  military: ['bronze', 'weapons', 'fort', 'org', 'iron', 'drill', 'agri1', 'smelt', 'authority'],
-  econ: ['agri1', 'route', 'storage', 'irrig', 'market', 'craft', 'tools', 'tradeTech', 'village'],
-  diplo: ['village', 'route', 'rite', 'authority', 'market', 'admin', 'tradeTech', 'agri1'],
+  military: ['bronze', 'weapons', 'fort', 'org', 'iron', 'drill', 'agri1', 'smelt', 'authority', 'masonry', 'cart'],
+  econ: ['agri1', 'route', 'storage', 'irrig', 'market', 'craft', 'tools', 'tradeTech', 'village', 'ship', 'kiln', 'ferment'],
+  diplo: ['village', 'route', 'rite', 'authority', 'market', 'admin', 'tradeTech', 'agri1', 'writing', 'calendar', 'records'],
 };
 const AI = {
   turn(f) {
@@ -10,6 +10,7 @@ const AI = {
     if (!owned(f.id).length) { this.moveArmies(f, true); return; }
     this.research(f);
     this.develop(f);
+    civAI(f);
     this.integrate(f);
     this.army(f);
     this.diplomacy(f);
@@ -40,15 +41,15 @@ const AI = {
     }
     if (f.stab < 40) { for (const k of ['relief', 'rite', 'elites']) if (!policy(f.id, k).ok) continue; }
     const weights = {
-      econ: { farm: 4, market: 3, workshop: 2, irrigation: 3, settlement: 2, granary: 1, road: 1, smelter: 1, walls: 0.5, altar: 1 },
-      military: { farm: 3, walls: 3, smelter: 3, workshop: 1, settlement: 1.5, market: 1, granary: 1, irrigation: 1.5, road: 1, altar: 0.5 },
-      diplo: { farm: 3, market: 3, road: 2, settlement: 2.5, workshop: 1.5, irrigation: 2, granary: 1, walls: 1, smelter: 0.5, altar: 2 },
+      econ: { port: 2, farm: 4, market: 3, workshop: 2, irrigation: 3, settlement: 2, granary: 1, road: 1, smelter: 1, walls: 0.5, altar: 1 },
+      military: { port: 0.5, farm: 3, walls: 3, smelter: 3, workshop: 1, settlement: 1.5, market: 1, granary: 1, irrigation: 1.5, road: 1, altar: 0.5 },
+      diplo: { port: 1, farm: 3, market: 3, road: 2, settlement: 2.5, workshop: 1.5, irrigation: 2, granary: 1, walls: 1, smelter: 0.5, altar: 2 },
     }[f.personality];
     const regs = owned(f.id);
     for (let n = 0; n < 2; n++) {
       const r = pick(regs);
       if (r.queue.length >= 2) continue;
-      const opts = Object.keys(weights).filter(k => buildingAvailable(f, k) && bl(r, k) + r.queue.filter(q => q.k === k).length < maxLevel(f, k) && canAfford(f, BUILDINGS[k].cost, buildCostMult(r, k)));
+      const opts = Object.keys(weights).filter(k => buildingAvailable(f, k) && (!BUILDINGS[k].coastal || r.coastal) && bl(r, k) + r.queue.filter(q => q.k === k).length < maxLevel(f, k) && canAfford(f, BUILDINGS[k].cost, buildCostMult(r, k)));
       if (!opts.length) continue;
       if (f.last.netFood < f.last.cons * 0.05 && opts.includes('farm')) { build(f.id, r.id, 'farm'); continue; }
       let tot = opts.reduce((s, k) => s + weights[k], 0), x = Math.random() * tot;

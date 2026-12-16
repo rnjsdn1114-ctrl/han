@@ -75,6 +75,7 @@ function newGame(startId) {
     r.infl[f.id] = Math.round(rand(8, 18)); r.op[f.id] = Math.round(rand(-5, 15));
   }
   for (const r of regionList()) if (!r.wild) { const n = clamp(Math.floor(r.pop / 1400) - 1, 0, villageCap(r)); for (let k = 0; k < n; k++) foundVillage(r, true); }
+  for (const f of Object.values(G.factions)) civOf(f);
   calcAll();
   for (const f of Object.values(G.factions)) f.labor = f.last.labor || 0;
   localLeaders(true);
@@ -103,7 +104,7 @@ const controlled = fid => regionList().filter(r => r.owner === fid || r.subOf ==
 const ctlOf = r => r.owner || r.subOf || null;
 const hasTech = (f, t) => f.techs.includes(t);
 const bl = (r, k) => r.b[k] || 0;
-function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { const T = TECH_BY[t]; if (T && T.fx[key]) s += T.fx[key]; } return s; }
+function fx(f, key) { let s = 0; if (!f) return 0; for (const t of f.techs) { const T = TECH_BY[t]; if (T && T.fx[key]) s += T.fx[key]; } return s + civFx(f, key); }
 const TECH_BY = {}; TECHS.forEach(t => TECH_BY[t.id] = t);
 function adminCap(f) { return STAGES[f.stage].admin + fx(f, 'adminCap'); }
 function prodMul(f) { return 0.6 + 0.4 * Math.min(1, f.stab / 60); }
@@ -233,9 +234,9 @@ function regionProd(r, f) {
   const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) * (isCut(r) ? 0.6 : 1) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish : 0)) * m;
-  const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road');
-  const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) : 1;
+  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0)) * m;
+  const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road') + 0.5 * bl(r, 'port');
+  const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) * Math.max(0.5, 1 + F('tax')) : 1;
   const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
   const wood = r.pop / 1000 * 2 * landWoodMul(r) * (1 + F('prod')) * m;
   const stone = r.pop / 1000 * T.stone * (1 + F('prod')) * m;
@@ -379,6 +380,7 @@ function disband(aid) {
 }
 function recordBattle(rep) {
   G.battles.unshift(rep); if (G.battles.length > 40) G.battles.length = 40;
+  civBattle(rep);
   const mine = rep.att.fid === G.player || rep.def.fid === G.player;
   const t = `⚔ ${rep.region} 전투: ${rep.att.name} ${fmt(uTot(rep.att.start))}명 vs ${rep.def.name} ${fmt(uTot(rep.def.start) + rep.def.garrison[0])}명 → ${rep.attWin ? '공격측 승리' : '방어측 승리'}${rep.occupied ? ' · 점령' : ''} (손실 ${fmt(rep.lossA)} / ${fmt(rep.lossD)})`;
   if (mine) { log(t, (rep.attWin === (rep.att.fid === G.player)) ? 'good' : 'bad', null, 'battle', rep.id); G.reportQueue.push(rep.id); }
@@ -394,6 +396,7 @@ function occupy(r, fid, quiet) {
   r.garrison = Math.round(r.pop * 0.01); r.ties = {}; r.infl[fid] = Math.max(r.infl[fid] || 0, 50); r.colonize = null;
   const f = G.factions[fid];
   if (pf) { const rw = rel(fid, prev); rw.gain = rw.gain || {}; rw.gain[fid] = (rw.gain[fid] || 0) + 1; }
+  if (f) civConquest(r, fid, prev);
   if (!quiet) {
     if (fid === G.player) log(`🏴 ${r.name}을(를) 점령했다. (${wasIndep ? '독립 취락' : pf.name + '의 땅'})`, 'good');
     else if (prev === G.player) log(`🔥 ${f.name}이(가) 우리의 ${r.name}을(를) 점령했다!`, 'bad');
@@ -484,10 +487,12 @@ function stabilityParts(f) {
   p.integ = Math.round((f.integAvg - 65) / 4);
   const over = Math.max(0, regs.length - adminCap(f));
   p.conflict = -Math.round(over * 6 + subjects(f.id).filter(r => (r.op[f.id] || 0) < 0).length * 2 + (f.stock.wealth < 0 ? 8 : 0));
+  const cp = (f.civ && f.civ.parts) || {};
+  p.society = cp.society || 0; p.legit = cp.legit || 0; p.culture = cp.culture || 0; p.faith = cp.faith || 0;
   p.mods = f.mods.reduce((s, m) => s + m.v, 0);
   return p;
 }
-const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', mods: '정책·사건 효과' };
+const STAB_LABELS = { food: '식량 상황', authority: '지도자의 권위', elite: '지역 유력자의 충성도', war: '전쟁 피로', integ: '지배 지역의 통합 수준', conflict: '정치적 갈등', society: '사회 집단의 태도', legit: '통치의 정당성', culture: '문화적 차이', faith: '신앙 갈등', mods: '정책·사건 효과' };
 function phaseStability(f) {
   const p = stabilityParts(f);
   const target = clamp(50 + Object.values(p).reduce((a, b) => a + b, 0), 0, 100);
@@ -537,11 +542,12 @@ function buildingAvailable(f, key) {
 }
 function canAfford(f, cost, mult = 1) { for (const k in cost) { const have = k === 'labor' ? f.labor : k === 'inf' ? f.influence : f.stock[k]; if (have < cost[k] * mult) return false; } return true; }
 function pay(f, cost, mult = 1) { for (const k in cost) { if (k === 'labor') f.labor -= cost[k] * mult; else if (k === 'inf') f.influence -= cost[k] * mult; else f.stock[k] -= cost[k] * mult; } }
-function buildCostMult(r, key) { return 1 + 0.35 * (bl(r, key) + r.queue.filter(q => q.k === key).length); }
+function buildCostMult(r, key) { const f = r.owner && G.factions[r.owner]; return (1 + 0.35 * (bl(r, key) + r.queue.filter(q => q.k === key).length)) * (f ? Math.max(0.5, 1 - fx(f, 'buildCost')) : 1); }
 function build(fid, rid, key) {
   const f = G.factions[fid], r = G.regions[rid], B = BUILDINGS[key];
   if (r.owner !== fid) return { ok: false, msg: '직접 지배하는 취락에만 건설할 수 있습니다.' };
   if (!buildingAvailable(f, key)) return { ok: false, msg: '아직 해금되지 않은 시설입니다.' };
+  if (B.coastal && !r.coastal) return { ok: false, msg: '바닷가 취락에만 지을 수 있습니다.' };
   if (bl(r, key) + r.queue.filter(q => q.k === key).length >= maxLevel(f, key)) return { ok: false, msg: '최대 단계입니다.' };
   if (r.queue.length >= 2) return { ok: false, msg: '이 지역은 이미 2개 공사가 진행 중입니다.' };
   const m = buildCostMult(r, key);
@@ -805,7 +811,7 @@ function declareState(fid, name, flag) {
   if (Object.values(G.factions).some(x => x.alive && x.id !== fid && x.name === name)) return { ok: false, msg: '이미 존재하는 이름입니다.' };
   const H = HISTORIC_STATES.find(h => h.name === name);
   if (H && !historicStatus(f, H).ok) return { ok: false, msg: `'${name}' 건국 조건: ${H.desc}` };
-  f.influence -= 50; f.isState = true; f.stateYear = G.year; f.stage = 5; f.oldName = f.name; f.name = name; f.flag = flag;
+  f.influence -= 50; f.isState = true; f.stateYear = G.year; f.stage = 5; f.oldName = f.name; f.name = name; f.flag = flag; civStateFounded(f, name);
   f.color = f.isPlayer ? (flag.bg === '#f2efe6' ? '#d9a531' : flag.bg) : (flag.bg === '#f2efe6' ? f.color : flag.bg);
   if (H) G.takenNames.push(name);
   addMod(f, '건국', 10, 5);
@@ -818,6 +824,7 @@ function techState(f, t) {
   if (t.future) return 'future';
   if (t.stage > f.stage) return 'stage';
   if (t.req.some(x => !hasTech(f, x))) return 'req';
+  if (techCond(f, t)) return 'cond';
   return 'open';
 }
 function techAvailable(f, t) { return techState(f, t) === 'open'; }
@@ -838,6 +845,7 @@ function endTurn() {
   fs.forEach(phaseGrowth);                   // 3. 경제 성장 (문화·통합·연구·수비대)
   fs.forEach(phaseConstruction);             // 4. 건설 진행
   phasePolitics(fs);                         // 5. 정치: 영향력·세력권·안정도
+  fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   phaseDiplomacy();                          // 7. 외교 처리
   phaseMilitary();                           // 8. 군사: 보급·이동·전투·점령
@@ -898,15 +906,15 @@ function phasePopulation(fs) {
 function settleDrift() {
   for (const r of shuffle(regionList())) {
     if (r.wild || r.pop < MIGRATE_MIN_POP) continue;
-    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035 * waterMigrateMul(r)) continue;
+    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035 * waterMigrateMul(r) * (r.owner && G.factions[r.owner].civ && G.factions[r.owner].civ.pol.frontier ? 2 : 1)) continue;
     const t = migrationTarget(r);
     if (!t) continue;
     const mig = Math.min(500, r.pop * 0.12);
-    r.pop -= mig; t.wild = false; t.pop = mig; t.vil = []; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04;
+    r.pop -= mig; t.wild = false; t.pop = mig; t.vil = []; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04; t.cg = Object.assign({}, cgOf(r));
     t.founded = G.year; t.origin = r.id;
     t.polity = t.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 마을';
     const fid = ctlOf(r);
-    if (fid) { t.infl[fid] = 45; t.op[fid] = 30; }
+    if (fid) { const fr = G.factions[fid].civ && G.factions[fid].civ.pol.frontier; t.infl[fid] = fr ? 70 : 45; t.op[fid] = fr ? 50 : 30; }
     if (fid === G.player || (r.infl[G.player] || 0) > 20) log(`🌾 ${r.name}에서 이주한 사람들이 ${t.name}에 새 마을을 일궜다.${fid === G.player ? ' (우리 영향권의 독립 취락)' : ''}`, 'info');
     return;
   }
@@ -920,8 +928,8 @@ function phaseGrowth(f) {
   // 연구 완료
   if (f.research.cur) {
     const T = TECH_BY[f.research.cur];
-    if (f.research.prog >= T.cost) {
-      f.research.prog -= T.cost; f.techs.push(T.id); f.research.cur = null;
+    if (f.research.prog >= techCost(f, T)) {
+      f.research.prog -= techCost(f, T); f.techs.push(T.id); f.research.cur = null;
       if (f.isPlayer) log(`🔬 '${T.name}' 기술을 습득했다. (${T.desc})`, 'good');
     }
   }
@@ -945,7 +953,7 @@ function phasePolitics(fs) {
     nearArmy[f.id] = new Set(); armiesOf(f.id).filter(a => armySize(a) >= 200).forEach(a => { nearArmy[f.id].add(a.loc); GEO.adj[a.loc].forEach(n => nearArmy[f.id].add(n)); });
   }
   for (const r of regionList()) {
-    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.founded = G.year; r.origin = colonySource(r, c.fid); r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
+    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.founded = G.year; r.origin = colonySource(r, c.fid); if (r.origin) r.cg = Object.assign({}, cgOf(G.regions[r.origin])); r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
     if (r.owner) continue;
     for (const f of fs) {
       const d = dists[f.id][r.id]; const ti = r.ties[f.id] || {};

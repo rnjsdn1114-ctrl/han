@@ -24,7 +24,7 @@
       <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="map-tools">
         <select id="mapMode" title="지도 보기">
-          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">지형</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option>
+          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">지형</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="culture">문화 분포</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option>
           <option value="influence">우리 영향력</option><option value="integ">통합도</option><option value="pop">인구</option>
         </select>
         <button class="btn xs" id="zoomIn">＋</button><button class="btn xs" id="zoomOut">－</button>
@@ -35,7 +35,7 @@
     <aside id="right"></aside>
   </main>
   <footer id="bottom">
-    <div id="logWrap"><div id="logTabs"><button data-f="all">전체</button><button data-f="battle">전투</button><button data-f="event">사건</button></div><div id="log"></div></div>
+    <div id="logWrap"><div id="logTabs"><button data-f="all">전체</button><button data-f="battle">전투</button><button data-f="event">사건</button><button data-f="civ">국가</button></div><div id="log"></div></div>
     <div id="status"></div>
     <button id="btnEnd">턴 종료<small>1년 진행 · Enter</small></button>
   </footer>
@@ -49,6 +49,7 @@
   <script src="js/nature.js"></script>
   <script src="js/province.js"></script>
   <script src="js/command.js"></script>
+  <script src="js/civ.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/ui.js"></script>
 </body>

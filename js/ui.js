@@ -38,7 +38,7 @@ const UI = {
       if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) return; if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } this.selArmy = null; this.render(); }
       if (e.key === 'Enter' && this.mode === 'play' && $('#modal').classList.contains('hidden') && !(e.target && e.target.tagName === 'BUTTON')) this.endTurn(); // 버튼에 초점이 있으면 버튼 클릭이 처리한다 (두 번 진행 방지)
     });
-    const tabs = [['domestic', '내정'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술']];
+    const tabs = [['domestic', '내정'], ['civ', '국가'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술']];
     $('#tabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
     $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.render(); });
     document.querySelectorAll('#logTabs button').forEach(b => b.onclick = () => { this.logFilter = b.dataset.f; this.renderBottom(); });
@@ -146,6 +146,9 @@ const UI = {
   research(id) { this.act(setResearch(G.player, id)); },
   stage() { this.act(advanceStage(G.player)); },
   policy(k) { this.act(policy(G.player, k)); },
+  law(k, o) { this.act(proposeLaw(G.player, k, o)); },
+  pol(k) { this.act(togglePolicy(G.player, k)); },
+  cult(k) { this.act(setCult(G.player, k)); },
   goTab(t) { this.tab = t; this.render(); },
 
   endTurn() {
@@ -354,6 +357,7 @@ const UI = {
         const c = crowding(r), base = c < VIL_ABANDON_AT ? mix('#4a5a6a', '#6f8a72', c / VIL_ABANDON_AT) : c < VIL_FOUND_AT ? mix('#6f8a72', '#c8b45a', (c - VIL_ABANDON_AT) / (VIL_FOUND_AT - VIL_ABANDON_AT)) : mix('#c8b45a', '#d0743a', clamp((c - VIL_FOUND_AT) / 0.25, 0, 1));
         return mix(base, '#2a2418', 0.15);
       }
+      case 'culture': { if (r.wild) return mix('#2a2e26', T.color, 0.35); const cg = cgOf(r), d = domCulture(r); return mix(mix('#3a3a34', CULTURES[d].color, 0.35 + 0.65 * cg[d]), T.color, 0.18); }
       case 'pop': return r.wild ? '#2e3328' : scale(r.pop / 9000, '#3a3f30', '#e8d36a');
       case 'integ': return r.owner ? scale(r.integ / 100, '#7a2a20', '#59b36a') : '#3a3a34';
       case 'influence': return this.mode === 'play' && !r.wild ? scale((r.owner === G.player ? 100 : (r.infl[G.player] || 0)) / 100, '#2a2c34', '#e0b04a') : '#2e3328';
@@ -376,7 +380,8 @@ const UI = {
     else if (this.mapMode === 'province') el.innerHTML = `<b>지역 (자연 경계)</b><span>산줄기·수계·바다로 나뉜 생활 공간 ${PROVINCES.length}곳</span><span>소유 단위가 아니며 여러 세력이 나눠 가질 수 있음</span><small>경계선 대신 색조로 구분 · 고개(⌃)와 강이 실제 경계 · 지역을 고르면 밝아짐</small>`;
     else if (this.mapMode === 'strategy') el.innerHTML = `<b>보급·전략</b><span><i style="background:#7fb069"></i>보급선 닿는 곳 (진할수록 강함)</span><span><i style="background:#8a3a2c"></i>고립된 우리 땅</span><span>🛡 필수 방어지</span><span>◎ 돌파 요충지 (전쟁 상대)</span><span>🌾 곡창</span>`;
     else if (this.mapMode === 'life') el.innerHTML = `<b>취락의 생애</b><span><i style="background:#4a5a6a"></i>사람이 적음</span><span><i style="background:#6f8a72"></i>여유</span><span><i style="background:#c8b45a"></i>새 마을이 생길 만큼 참</span><span><i style="background:#d0743a"></i>가득 참</span><span>⇢ 이주 예고</span><span>— 모촌·자촌 계보</span><small>취락 둘레 고리 = 수용력 대비 인구 · 기울임 이름 = 생긴 지 ${NEW_SETTLE_YEARS}년 안 된 신촌</small>`;
-    el.style.display = ['land', 'strategy', 'province', 'life'].includes(this.mapMode) ? '' : 'none';
+    else if (this.mapMode === 'culture') el.innerHTML = `<b>문화 분포</b>${Object.values(CULTURES).map(C => `<span><i style="background:${C.color}"></i>${C.name}</span>`).join('')}<small>가장 큰 문화 집단의 색 · 옅을수록 여러 문화가 섞인 곳 · 경계와 구분은 [가설]</small>`;
+    el.style.display = ['land', 'strategy', 'province', 'life', 'culture'].includes(this.mapMode) ? '' : 'none';
   },
   renderMap() {
     this.mapLegend();
@@ -620,6 +625,59 @@ const UI = {
       <div class="grid2b">${Object.entries(POLICIES).map(([k, P]) => { const c = P.cost(f); return `<button class="btn sm" ${f.used[k] === G.year ? 'disabled' : ''} onclick="UI.policy('${k}')" title="${P.desc}">${P.name}<small>${Object.keys(c).length ? costText(c) : P.desc.split('.')[0]}</small></button>`; }).join('')}</div>
       <h4>역사적 국가 형성 목표</h4>${goals}`;
   },
+  tab_civ(f) {
+    const c = civOf(f), pct = x => Math.round(x * 100), sg = v => (v > 0 ? '+' : '') + v;
+    const fxText = o => Object.entries(o || {}).filter(([k, v]) => v).map(([k, v]) => `${FX_NAMES[k] || k} ${v > 0 ? '+' : ''}${Math.abs(v) < 1 ? Math.round(v * 100) + '%' : v}`).join(', ');
+    const attText = o => Object.entries(o || {}).map(([g, v]) => `<span class="${v > 0 ? 'pos' : 'neg'}">${SOC[g].name} ${sg(v)}</span>`).join(' ');
+    // 1. 국가의 성격
+    const pmax = Math.max(...Object.values(c.path), 1);
+    let h = `<h3>국가 · ${esc(f.name)}</h3>
+      <div class="civ-char">${c.char ? `<b>${PATHS[c.char].icon} ${PATHS[c.char].name}</b> <small>(뚜렷함 ${pct(c.charStr || 0)}%)</small><div class="small"><span class="pos">강점: ${PATHS[c.char].good}</span><br><span class="neg">한계: ${PATHS[c.char].bad}</span></div>` : '<b>뚜렷한 성격 없음</b><div class="small muted">여러 길이 비슷하게 섞여 있다. 한 길이 앞서면 성격이 생긴다.</div>'}</div>
+      <div class="paths">${Object.entries(PATHS).map(([k, P]) => `<div class="kv"><span>${P.icon} ${P.name}</span><b>${Math.round(c.path[k])}</b></div>${bar(c.path[k], pmax, c.char === k ? 'gold' : '')}`).join('')}</div>
+      <p class="small muted">성격은 고르는 것이 아니라 쌓인다: 농경지·농민(농경), 전쟁·승전·동원(군사), 교역·시장·포구·상인(교역), 제단·정당성·제례(제의). 해마다 5%씩 옅어지므로 방향을 바꾸면 성격도 바뀐다.</p>
+      <div class="kv"><span>정당성</span><b>${Math.round(c.legit)}</b></div>${bar(c.legit)}
+      <div class="kv"><span>중앙 통제력</span><b>${Math.round(c.central)}</b></div>${bar(c.central)}
+      <div class="kv"><span>외래 문물</span><b>${Math.round(c.foreign)}</b></div>${bar(c.foreign)}
+      <div class="kv"><span>행정 효율 (정책 효과 배율)</span><b>${pct(c.eff)}%</b></div>`;
+    // 2. 변화의 원인
+    h += `<details class="civ" open><summary>왜 이렇게 되었나 — 상호작용</summary>${c.why && c.why.length ? `<ul class="why">${c.why.map(w => `<li>${w}</li>`).join('')}</ul>` : '<p class="small muted">아직 뚜렷한 흐름이 없다. 한 해가 지나면 원인이 보인다.</p>'}
+      <div class="small">안정도 영향: 사회 ${sg(c.parts.society || 0)} · 정당성 ${sg(c.parts.legit || 0)} · 문화 ${sg(c.parts.culture || 0)} · 신앙 ${sg(c.parts.faith || 0)}</div></details>`;
+    // 3. 사회
+    h += `<details class="civ" open><summary>사회 구성</summary><table class="soc"><tr><th>집단</th><th>비중</th><th>목표</th><th>태도</th></tr>${SOC_KEYS.map(k => { const a = c.att[k] || 0, t = c.socTarget ? c.socTarget[k] : c.soc[k];
+      return `<tr title="${SOC[k].desc} · 정치적 무게 ×${SOC[k].w}"><td>${SOC[k].name}</td><td>${pct(c.soc[k])}%</td><td class="${t > c.soc[k] + 0.005 ? 'pos' : t < c.soc[k] - 0.005 ? 'neg' : 'muted'}">${t > c.soc[k] + 0.005 ? '▲' : t < c.soc[k] - 0.005 ? '▼' : '–'}${pct(t)}%</td><td class="${a > 5 ? 'pos' : a < -5 ? 'neg' : ''}">${sg(a)}</td></tr>`; }).join('')}</table>
+      <p class="small muted">비중은 해마다 목표 쪽으로 8%씩 움직인다. 목표는 농경지·공방·시장·기술·법·정책·전쟁 포로에서 나온다. 무게 있는 집단(귀족 ×4, 지방 유력자 ×3)의 태도가 −20 아래면 반발이 일어날 수 있다.</p></details>`;
+    // 4. 법
+    h += `<details class="civ"><summary>법과 제도 <small>(개정 영향력 ${lawCost(f)} · 진행 속도 ${lawSpeed(f)}/년)</small></summary>
+      ${c.pending ? `<div class="prog"><span>개정 중: <b>${LAWS[c.pending.k].name} → ${LAWS[c.pending.k].opts[c.pending.o].name}</b> ${Math.round(c.pending.prog)}/100</span>${bar(c.pending.prog, 100)}<small class="muted">반대하는 집단의 무게만큼 느려진다</small></div>` : ''}
+      ${Object.entries(LAWS).map(([k, L]) => `<div class="law"><b>${L.name}</b>${Object.entries(L.opts).map(([o, O]) => { const cur = c.laws[k] === o, b = cur ? null : lawBlock(f, k, o);
+        return `<button class="lawopt ${cur ? 'on' : ''}" ${cur || b ? 'disabled' : ''} onclick="UI.law('${k}','${o}')" title="${esc(O.desc)}${O.hist ? ' · ' + esc(O.hist) : ''}"><b>${O.name}${cur ? ' ✔' : ''}</b><small>${O.desc}</small><small>${fxText(O.fx)}${O.central ? ` · 중앙 ${sg(O.central)}` : ''}${O.legit ? ` · 정당성 ${sg(O.legit)}` : ''}</small><small>${attText(O.att)}</small>${!cur && b ? `<small class="why">${b}</small>` : ''}</button>`; }).join('')}</div>`).join('')}</details>`;
+    // 5. 정책
+    const nPol = Object.keys(c.pol).length;
+    h += `<details class="civ" open><summary>정책 <small>(${nPol}/${policySlots(f)} 슬롯 · 최소 ${POLICY_MIN_YEARS}년 유지)</small></summary>
+      <p class="small muted">시행 중인 정책은 해마다 비용을 낸다. 효과는 행정 효율 ${pct(c.eff)}%만큼 나타난다. 슬롯 = 1 + 정치 단계/2 + 기록과 호적.</p>
+      <div class="pols">${Object.entries(POLICY2).map(([k, P]) => { const on = !!c.pol[k], b = policyBlock(f, k);
+        return `<button class="polopt ${on ? 'on' : ''}" ${b && !on ? 'disabled' : ''} ${on && b ? 'disabled' : ''} onclick="UI.pol('${k}')" title="${esc(P.desc)}"><b>${P.name}${on ? ` ✔ <small>${G.year - c.pol[k]}년째</small>` : ''}</b><small class="muted">${P.area} · 연 ${Object.keys(P.cost).length ? costText(P.cost) : '비용 없음'}</small><small>${P.desc}</small><small class="pos">${fxText(P.fx)}${P.central ? ` · 중앙 +${P.central}` : ''}${P.legit ? ` · 정당성 +${P.legit}` : ''}</small><small class="neg">부작용: ${P.side}</small><small>${attText(P.att)}</small>${b ? `<small class="why">${b}</small>` : on ? '<small class="why">눌러서 거두기</small>' : ''}</button>`; }).join('')}</div></details>`;
+    // 6. 종교
+    h += `<details class="civ"><summary>신앙과 국가 제례</summary>
+      <div class="faithbar">${Object.keys(FAITHS).map(k => c.faith[k] > 0.005 ? `<i style="width:${c.faith[k] * 100}%;background:${FAITHS[k].color}" title="${faithName(k)} ${pct(c.faith[k])}%"></i>` : '').join('')}</div>
+      ${Object.keys(FAITHS).map(k => { const b = cultBlock(f, k); return `<div class="kv"><span><i class="dot" style="background:${FAITHS[k].color}"></i>${faithName(k)} ${c.cult === k ? '<b class="gold-text">· 국가 제례</b>' : ''}</span><b>${pct(c.faith[k])}% ${c.cult !== k ? `<button class="btn xs" ${b ? `disabled title="${b}"` : ''} onclick="UI.cult('${k}')">제례로</button>` : ''}</b></div>`; }).join('')}
+      <p class="small muted">국가 제례를 믿는 사람이 많을수록 정당성이 오른다. 믿는 이가 25%도 안 되는 신앙을 제례로 세우면 반발(안정도 −6, 5년)이 생긴다. 바꾸는 데 영향력 30, 10년에 한 번.</p></details>`;
+    // 7. 문화
+    const C = CULTURES[c.court];
+    h += `<details class="civ"><summary>문화 — 지배 문화: ${C.name}</summary>
+      ${Object.entries(CULT_EL).map(([k, n]) => `<div class="kv small"><span>${n}</span><b class="wrap">${C.el[k]}</b></div>`).join('')}
+      <div class="kv"><span>다른 문화 인구</span><b>${pct(c.div || 0)}%</b></div><div class="kv"><span>문화 관용</span><b>${pct(c.tol || 0)}%</b></div>
+      <p class="small muted">지배 문화는 통합도와 도로를 따라 천천히 번진다(동화 정책 ×2, 포용 정책 ×0.5). 옛 문화는 사라지지 않고 비중이 줄 뿐이다. 이주한 사람은 자기 문화를 가져간다. 지도 보기 '문화'에서 분포를 볼 수 있다.</p></details>`;
+    // 8. 전통
+    const tr = Object.keys(c.trad);
+    h += `<details class="civ" ${tr.length ? 'open' : ''}><summary>전통 (${tr.length})</summary>
+      ${tr.map(k => `<div class="trad on"><b>${TRADITIONS[k].name}</b> <small>${yearStr(c.trad[k])} 형성</small><small>${TRADITIONS[k].desc}</small><small class="pos">${fxText(TRADITIONS[k].fx)}${TRADITIONS[k].legit ? ` · 정당성 +${TRADITIONS[k].legit}` : ''}</small></div>`).join('')}
+      <h5>형성될 수 있는 전통</h5>${Object.entries(TRADITIONS).filter(([k]) => !c.trad[k]).map(([k, T]) => `<div class="trad"><b>${T.name}</b>${c.cnt[k] ? ` <small class="pos">${c.cnt[k]}/${T.years || 1}년</small>` : ''}<small class="muted">조건: ${T.why}</small></div>`).join('')}</details>`;
+    // 9. 역사적 기억
+    h += `<details class="civ" open><summary>역사적 기억 (${c.mem.length})</summary><div class="mem">${c.mem.slice().reverse().map(m => `<div class="m ${m.keep ? 'keep' : ''}"><small>${yearStr(m.y)}</small> <b>${m.title}</b>${m.legit ? ` <small class="${m.legit > 0 ? 'pos' : 'neg'}">정당성 ${sg(Math.round(m.legit * m.w * 10) / 10)}</small>` : ''}<div class="small">${m.text}</div></div>`).join('')}</div>
+      <p class="small muted">기억은 정당성에 남는다. 전통·건국 신화는 오래 가고, 나머지는 해마다 조금씩 옅어진다.</p></details>`;
+    return h;
+  },
   tab_build(f) {
     const r = G.regions[this.sel];
     if (!r || r.owner !== f.id) return `<h3>건설</h3><p class="muted">지도에서 직접 지배하는 취락을 선택하세요.</p>${owned(f.id).map(x => `<button class="chip-btn" onclick="UI.click('${x.id}')">${x.name}</button>`).join('')}`;
@@ -629,6 +687,7 @@ const UI = {
       if (B.future) why = `향후 확장 (${STAGES[B.stage].name})`;
       else if (B.stage > f.stage) why = `${STAGES[B.stage].name} 단계 필요`;
       else if (B.tech && !hasTech(f, B.tech)) why = `기술: ${TECH_BY[B.tech].name}`;
+      else if (B.coastal && !r.coastal) why = '바닷가 취락에서만';
       else if (lv + q >= mx) why = '최대 단계';
       else if (r.queue.length >= 2) why = '공사 슬롯 부족';
       else if (!canAfford(f, B.cost, m)) why = '자원 부족';
@@ -741,9 +800,9 @@ const UI = {
   },
   tab_tech(f) {
     const cur = f.research.cur && TECH_BY[f.research.cur];
-    const why = t => ({ done: '습득', future: '향후 확장', stage: `${STAGES[t.stage].name} 필요`, req: '선행: ' + t.req.filter(x => !hasTech(f, x)).map(x => TECH_BY[x].name).join(', '), open: `${t.cost} RP` }[techState(f, t)]);
+    const why = t => ({ done: '습득', future: '향후 확장', stage: `${STAGES[t.stage].name} 필요`, req: '선행: ' + t.req.filter(x => !hasTech(f, x)).map(x => TECH_BY[x].name).join(', '), cond: '조건: ' + techCond(f, t), open: techCost(f, t) < t.cost ? `${techCost(f, t)} RP (교류로 할인, 원래 ${t.cost})` : `${t.cost} RP` }[techState(f, t)]);
     return `<h3>기술</h3><div class="kv"><span>보유 기술</span><b>${f.techs.length} / ${TECHS.filter(t => !t.future).length}</b></div><div class="kv"><span>연구 속도</span><b>${fmt(f.last.rp, 1)}/년</b></div>
-      ${cur ? `<div class="prog"><span>연구 중: <b>${cur.name}</b> (${fmt(f.research.prog)}/${cur.cost}, 약 ${Math.max(1, Math.ceil((cur.cost - f.research.prog) / Math.max(0.1, f.last.rp)))}년)</span>${bar(f.research.prog, cur.cost)}</div>` : '<p class="warn-text small">연구 중인 기술이 없습니다. 연구 포인트가 낭비됩니다!</p>'}
+      ${cur ? `<div class="prog"><span>연구 중: <b>${cur.name}</b> (${fmt(f.research.prog)}/${techCost(f, cur)}, 약 ${Math.max(1, Math.ceil((techCost(f, cur) - f.research.prog) / Math.max(0.1, f.last.rp)))}년)</span>${bar(f.research.prog, techCost(f, cur))}</div>` : '<p class="warn-text small">연구 중인 기술이 없습니다. 연구 포인트가 낭비됩니다!</p>'}
       ${Object.entries(TECH_BRANCHES).map(([br, bn]) => `<h4>${bn}</h4>` + TECHS.filter(t => t.br === br).map(t => { const s = techState(f, t); return `<button class="tech ${s} ${f.research.cur === t.id ? 'on' : ''}" ${s === 'open' ? '' : 'disabled'} onclick="UI.research('${t.id}')"><b>${t.name}</b><small>${t.desc}</small><span>${why(t)}</span></button>`; }).join('')).join('')}`;
   },
   renderRight() {
@@ -767,6 +826,7 @@ const UI = {
         <div class="chips"><span>이동 ${T.move}</span><span class="${T.atk < 1 ? 'neg' : ''}">공격 ×${T.atk}</span><span class="${T.def > 1 ? 'pos' : 'neg'}">방어 ×${T.def}</span><span>식량 ×${T.food}</span>${T.cav !== 1 ? `<span class="${T.cav > 1 ? 'pos' : 'neg'}">기병 ×${T.cav}</span>` : ''}</div>
         ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}
         ${passes.length ? `<div class="small rv">⛰ 고개 (이동 +1, 넘어 공격 ×${PASS_ATK}): ${passes.join(', ')}</div>` : ''}
+        ${r.wild ? '' : `<div class="small rv">🏺 문화: ${cultureMixText(r)}</div>`}
         <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div></div>`;
     { const pv = provinceOf(r.id), ps = provinceStats(pv.id), links = provinceLinks(pv.id).slice(0, 4);
       const hcol = k => k === 'indep' ? '#8a7c66' : G.factions[k] ? G.factions[k].color : '#555', hname = k => k === 'indep' ? '독립 취락' : G.factions[k] ? G.factions[k].name : '?';

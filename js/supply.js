@@ -108,7 +108,7 @@ function scache(kind, perSeason) {
 }
 function supplyCacheReset() { SCACHE.g = null; }
 // 거점: 고립되지 않은 아군 직할 취락. 거점에서 보급 가능 칸을 따라 이동 비용으로 거리를 잰다.
-function supplyRange(f) { return 3.5 * (1 - (fx(f, 'supplyDrain') || 0)) + (hasTech(f, 'org') ? 0.5 : 0); }
+function supplyRange(f) { return 3.5 * (1 - (fx(f, 'supplyDrain') || 0)) + (hasTech(f, 'org') ? 0.5 : 0) + fx(f, 'range'); }
 function enemyArmyAt(fid, rid) { return armiesAt(rid).some(b => b.fid !== fid && atWar(fid, b.fid) && armySize(b) >= 50); }
 // 보급 수레가 지날 수 있는 칸: 위 땅 가운데 적군이 없는 칸 (적 땅이라도 우리가 점령한 칸은 우리 땅)
 // 보급 수레가 지날 수 있는 땅 (적군 유무와 무관): 우리·동맹·통행 허가 세력의 땅, 미개척지
