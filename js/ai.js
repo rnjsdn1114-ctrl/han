@@ -325,7 +325,7 @@ const EVENT_DEFS = [
     opts: [{ l: '무력으로 진압한다', d: '인구 -5%, 통합 +20, 충성도 -5', fx: (f, r) => { r.pop *= 0.95; r.integ = Math.min(100, r.integ + 20); f.elite -= 5; } },
       { l: '토착 세력과 협상한다', d: '재화 -20, 통합 +10, 안정도 +3 (2년)', fx: (f, r) => { f.stock.wealth -= 20; r.integ += 10; allMod(f, '반란 협상', 3, 2); } },
       { l: '방치한다', d: '이 취락이 독립할 수 있다', fx: (f, r) => { if (rnd() < 0.6) { r.owner = null; r.integ = 0; r.garrison = r.pop * 0.07; r.op[f.id] = -40; r.infl[f.id] = 20; log(`🔥 ${r.name}이(가) 떨어져 나가 독립 취락이 되었다!`, 'bad'); } else allMod(f, '반란 방치', -5, 2); } }] },
-  { id: 'raid', title: '외적의 침입', w: f => owned(f.id).some(r => r.coastal || GEO.center[r.id][1] < 300) ? 0.7 : 0, region: f => pick(owned(f.id).filter(r => r.coastal || GEO.center[r.id][1] < 300)),
+  { id: 'raid', title: '외적의 침입', w: f => owned(f.id).some(r => r.coastal || REG[r.id].lat > 40.3) ? 0.7 : 0, region: f => pick(owned(f.id).filter(r => r.coastal || REG[r.id].lat > 40.3)),
     text: r => r.coastal ? `왜(倭)의 해적선이 ${r.name} 앞바다에 나타났다!` : `말갈 기병이 ${r.name}을(를) 노리고 남하한다!`,
     opts: [{ l: '맞서 싸운다', d: '수비대·주둔군으로 막는다 (약하면 피해)', fx: (f, r) => { const raid = 150 + G.turn * 4; const def = settlementDefense(r) + armiesAt(r.id, f.id).reduce((s, a) => s + armyStrength(a), 0); if (def > raid) { r.garrison *= 0.8; f.influence += 8; f.prestige += 3; log('외적을 물리쳤다! 영향력 +8', 'good'); } else { r.pop *= 0.93; f.stock.food -= 15; allMod(f, '약탈 피해', -6, 2); log('외적에게 약탈당했다.', 'bad'); } } },
       { l: '재물을 주어 돌려보낸다', d: '재화 -20', fx: f => { f.stock.wealth -= 20; } }] },

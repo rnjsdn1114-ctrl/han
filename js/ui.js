@@ -25,7 +25,7 @@ const UI = {
     $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } if (this.selArmy) { this.selArmy = null; this.render(); } });
     $('#btnEnd').onclick = () => this.endTurn();
     $('#btnSave').onclick = () => this.toast(this.mode === 'play' && saveGame() ? '저장했습니다.' : '저장할 게임이 없습니다.', 'good');
-    $('#btnLoad').onclick = () => { if (loadGame()) this.enterPlay('불러왔습니다.'); else this.toast(hasOldSave() ? '이전 버전(v1) 저장은 새 체계와 호환되지 않습니다. 새 게임을 시작하세요.' : '저장된 게임이 없습니다.', 'bad'); };
+    $('#btnLoad').onclick = () => { if (loadGame()) this.enterPlay('불러왔습니다.'); else this.toast(hasOldSave() ? '지도가 넓어져(만주 6칸) 이전 버전 저장은 불러올 수 없습니다. 새 게임을 시작하세요.' : '저장된 게임이 없습니다.', 'bad'); };
     $('#btnNew').onclick = () => this.setup();
     $('#mapMode').onchange = e => { this.mapMode = e.target.value; this.renderMap(); };
     $('#zoomIn').onclick = () => { const [x, y, w, h] = MapView.vb; MapView.vb = [x + w * 0.15, y + h * 0.15, w * 0.7, h * 0.7]; MapView.apply(); };
@@ -46,6 +46,7 @@ const UI = {
     $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.render(); });
     document.querySelectorAll('#logTabs button').forEach(b => b.onclick = () => { this.logFilter = b.dataset.f; this.renderBottom(); });
     this.setup();
+    if (hasOldSave() && !hasSave()) setTimeout(() => this.toast('지도가 넓어져(만주 6칸) 이전 버전 저장은 불러올 수 없습니다. 새 게임을 시작하세요.', 'bad'), 300);
   },
 
   // ---------- 시작 ----------
@@ -57,7 +58,7 @@ const UI = {
     this.sel = 'miryang';
     document.body.classList.add('setup');
     this.close();
-    MapView.reset();
+    MapView.home();
     this.render();
   },
   start() {

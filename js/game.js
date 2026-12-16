@@ -1,9 +1,10 @@
 // ===== HAN 게임 상태 · 시스템 (v2: 취락 · 세력권 · 독립 군대) =====
 let G = null;
-const SAVE_KEY = 'han_save_v3';
+const SAVE_KEY = 'han_save_v4';   // v4: 만주 6칸이 더해져 지도가 바뀌었다 (예전 저장은 새 게임 안내)
 const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
-const SAVE_VER = 3;
+const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3'];
+const SAVE_VER = 4;
 // ---------- 규칙 난수 ----------
 // 게임 규칙의 무작위는 모두 G.rng(mulberry32 상태, 저장 데이터에 들어간다)에서 나온다. 같은 저장에서 불러오면 같은 미래가 나온다.
 // 화면 표현(애니메이션 등)은 이 난수를 쓰지 않는다. 그림이 결과를 바꾸면 안 된다.
@@ -173,7 +174,7 @@ function placeVillage(r) {
   let best = null, bs = -1e9;
   for (let k = 0; k < 40; k++) {
     const x = cx + (rng() - 0.5) * 2 * R, y = cy + (rng() - 0.5) * 2 * R;
-    if (!pointInPoly([x, y], c) || !GEO.onLand([x, y])) continue;
+    if (!pointInPoly([x, y], c) || !GEO.onLandOf(r.id, [x, y])) continue;
     const dC = Math.hypot(x - cx, y - cy); if (dC < 7) continue;
     if (r.vil.some(v => Math.hypot(v.x - x, v.y - y) < 6)) continue;
     const sc = -NATURE.riverDist([x, y]) * 0.25 - Math.abs(dC - 11) * 0.3 + rng() * 2; // 물가, 중심에서 적당한 거리
@@ -1121,9 +1122,8 @@ function checkGameOver() {
 function saveGame() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); return true; } catch (e) { return false; } }
 function loadGame() {
   try {
-    let s = localStorage.getItem(SAVE_KEY), g;
-    if (s) { g = JSON.parse(s); if (g.v !== SAVE_VER) return false; }
-    else { s = localStorage.getItem(V2_SAVE_KEY); if (!s) return false; g = JSON.parse(s); if (g.v !== 2) return false; g = migrateV2(g); }
+    const s = localStorage.getItem(SAVE_KEY); if (!s) return false;
+    const g = JSON.parse(s); if (g.v !== SAVE_VER || REGIONS.some(d => !g.regions[d.id])) return false; // 지도가 다르면 불러오지 않는다
     G = g; if (G.rng == null) G.rng = Math.floor(Math.random() * 2 ** 31) | 0; for (const r of regionList()) if (!r.vil) r.vil = []; calcAll(); if (!regionList().some(r => r.chief != null)) localLeaders(true); return true;
   } catch (e) { return false; }
 }
@@ -1138,5 +1138,5 @@ function migrateV2(g) {
   }
   G = prev; return g;
 }
-function hasSave() { try { return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(V2_SAVE_KEY)); } catch (e) { return false; } }
-function hasOldSave() { try { return !!localStorage.getItem(OLD_SAVE_KEY); } catch (e) { return false; } }
+function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+function hasOldSave() { try { return OLD_SAVE_KEYS.some(k => !!localStorage.getItem(k)); } catch (e) { return false; } }

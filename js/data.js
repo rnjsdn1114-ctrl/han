@@ -73,6 +73,14 @@ const REGIONS = [
   { id: 'bukcheong', name: '북청', polity: '남옥저', lon: 128.30, lat: 40.25, terrain: 'coast', pop: 2200 },
   { id: 'chongjin', name: '청진', polity: '북옥저', lon: 129.60, lat: 41.75, terrain: 'coast', pop: 2400 },
   { id: 'hyesan', name: '혜산', polity: '개마', lon: 128.20, lat: 41.35, terrain: 'forest', pop: 1600 },
+  // ── 만주 (압록강 중류 ~ 송화강 상류). north: 한반도 칸과 따로 보로노이를 나눠 한반도 칸의 모양·이웃이 바뀌지 않게 한다 (geo.js) ──
+  // climate: 평야인 요동·부여·송화강은 냉량으로 둔다 (위도만으로는 '고원 한랭') — docs/DECISIONS_north.md
+  { id: 'huanren', name: '환인', polity: '졸본', lon: 125.35, lat: 41.27, terrain: 'river', basin: true, pop: 2600, north: true },
+  { id: 'jian', name: '집안', polity: '국내', lon: 126.15, lat: 41.22, terrain: 'river', basin: true, pop: 2400, north: true },
+  { id: 'xinbin', name: '신빈', polity: '현도군', lon: 124.95, lat: 41.73, terrain: 'hill', pop: 2200, north: true },
+  { id: 'jilin', name: '길림', polity: '부여', lon: 126.55, lat: 43.85, terrain: 'river', pop: 4200, north: true, climate: 'cool' },
+  { id: 'shulan', name: '서란', polity: '송화강 읍락', lon: 126.9, lat: 44.4, terrain: 'plain', pop: 2600, north: true, climate: 'cool' },
+  { id: 'liaoyang', name: '요양', polity: '요동군', lon: 123.17, lat: 41.27, terrain: 'plain', basin: false, pop: 5500, north: true, climate: 'cool' },
 
   // ── 미개척지 (취락 없음: 산악·삼림·습지) ──
   { id: 'w_gaji', name: '가지산 일대', wild: true, lon: 129.02, lat: 35.64, terrain: 'mountain' },
@@ -120,8 +128,10 @@ const START_FACTIONS = [
   { capital: 'gangneung', personality: 'military' },
   { capital: 'hamhung', personality: 'econ' },
   { capital: 'kanggye', personality: 'military' },
+  { capital: 'huanren', personality: 'military' },
+  { capital: 'jilin', personality: 'econ' },
   { capital: 'jeju', personality: 'econ' },
-  { name: '낙랑군', capital: 'pyongyang', extra: ['sariwon', 'haeju'], personality: 'military', commandery: true, stage: 4, color: '#8a6d3b',
+  { name: '낙랑군', capital: 'pyongyang', extra: ['sariwon', 'haeju', 'xinbin'], personality: 'military', commandery: true, stage: 4, color: '#8a6d3b',
     techs: ['agri1', 'bronze', 'weapons', 'village', 'route', 'storage', 'fort', 'craft', 'iron', 'authority', 'org', 'writing', 'kiln', 'cart'] },
 ];
 // 시작 추천
@@ -131,6 +141,8 @@ const RECOMMENDED = [
   { id: 'gimhae', note: '철의 공동체 구야국, 가야 연맹을 이끈다' },
   { id: 'hanam', note: '한강 유역의 십제, 백제의 길' },
   { id: 'kanggye', note: '북방 산악의 구려, 고구려의 길' },
+  { id: 'huanren', note: '혼강 골짜기의 졸본, 현도를 몰아내고 나라를 세운다' },
+  { id: 'jilin', note: '송화강 평야의 부여, 넉넉하지만 가(加)들의 힘이 세다' },
 ];
 
 // 지형: 이동 비용, 공격(진입) 보정, 방어 보정, 보급 소모, 기병 효율, 생산 배율, 성장, 인구 한도, 색
@@ -234,7 +246,7 @@ const HISTORIC_STATES = [
   { name: '신라', core: ['gyeongju'], area: ['gyeongju', 'yeongcheon', 'pohang', 'ulsan', 'daegu', 'cheongdo', 'miryang', 'yangsan', 'yeongdeok', 'uiseong'], need: 5, color: '#2f6f4f', sym: '新', desc: '경주(사로국)를 직접 지배하고 진한 지역 5곳 이상 통합' },
   { name: '가야', coreAny: ['gimhae', 'goryeong'], area: ['gimhae', 'haman', 'goryeong', 'changwon', 'hapcheon', 'goseong', 'jinju', 'geochang', 'changnyeong', 'busan'], need: 5, color: '#3a5a8c', sym: '加', desc: '김해 또는 고령을 직접 지배하고 변한·가야 지역 5곳 이상 통합' },
   { name: '백제', core: ['hanam'], area: ['hanam', 'incheon', 'suwon', 'paju', 'yangpyeong', 'cheonan', 'cheongju', 'gongju', 'buyeo', 'daejeon', 'iksan', 'seosan'], need: 5, color: '#8c3a3a', sym: '百', desc: '하남(위례)을 직접 지배하고 한강·마한 지역 5곳 이상 통합' },
-  { name: '고구려', coreAny: ['kanggye', 'pyongyang'], area: ['kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '강계 또는 평양을 직접 지배하고 북방 지역 5곳 이상 통합' },
+  { name: '고구려', coreAny: ['kanggye', 'pyongyang', 'huanren', 'jian'], area: ['huanren', 'jian', 'xinbin', 'kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '졸본·국내·강계·평양 가운데 한 곳을 직접 지배하고 북방 지역 5곳 이상 통합' },
 ];
 
 const FLAG_COLORS = ['#b8322a', '#2f6f4f', '#3a5a8c', '#5a3a7a', '#c08a1e', '#222222', '#f2efe6', '#2a7f8f'];
@@ -272,5 +284,8 @@ const PROVINCES = [
   { id: 'p_hamhung', name: '함흥 평야', kind: 'plain', cells: ['hamhung', 'bukcheong'] },
   { id: 'p_gaema', name: '개마고원', kind: 'upland', cells: ['hyesan', 'w_gaema', 'w_baekdu'] },
   { id: 'p_gwanbuk', name: '관북 해안·두만강', kind: 'coast', cells: ['chongjin', 'w_chilbo', 'w_musan', 'w_hoeryong'] },
+  { id: 'p_hun_amnok', name: '혼강·압록 중류', kind: 'upland', cells: ['huanren', 'jian', 'xinbin'] },
+  { id: 'p_songhua', name: '송화강 상류', kind: 'plain', cells: ['jilin', 'shulan'] },
+  { id: 'p_liaodong', name: '요동', kind: 'plain', cells: ['liaoyang'] },
 ];
 const PROVINCE_KINDS = { plain: '평야', basin: '분지', coast: '해안', upland: '산간', island: '섬' };

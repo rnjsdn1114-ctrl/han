@@ -1,9 +1,11 @@
 // ===== 한반도 지도: 지리 데이터 · 보로노이 지역 분할 · SVG 렌더링 =====
 // 지역 데이터(REGIONS)는 data.js에 있고, 이 파일은 좌표로부터 경계와 인접 관계를 계산해 그린다.
-const MAP = { LON0: 123.6, LAT0: 43.3, K: 100, COS: Math.cos(38 * Math.PI / 180) };
+// 지도 범위: 북쪽 만주(압록강 중류~송화강 상류)까지. 처음 화면(HOME)은 예전과 같은 한반도 범위다 (DECISIONS_north)
+const MAP = { LON0: 122.6, LAT0: 45.0, K: 100, COS: Math.cos(38 * Math.PI / 180) };
 MAP.W = (132.0 - MAP.LON0) * MAP.K * MAP.COS;
 MAP.H = (MAP.LAT0 - 33.0) * MAP.K;
 function proj(lon, lat) { return [(lon - MAP.LON0) * MAP.K * MAP.COS, (MAP.LAT0 - lat) * MAP.K]; }
+MAP.HOME = [...proj(123.6, 43.3), (132.0 - 123.6) * MAP.K * MAP.COS, (43.3 - 33.0) * MAP.K];
 
 // 한반도 본토 해안선 + 국경 (경도, 위도) 시계방향
 const MAINLAND_LL = [
@@ -30,11 +32,17 @@ function ellipseLL(cx, cy, rx, ry, n) {
   return pts;
 }
 const JEJU_LL = ellipseLL(126.55, 33.38, 0.42, 0.17, 24);
+// 만주 (압록강 하구 → 압록강을 따라 백두산 → 북쪽 → 지도 밖 → 요동 반도 동쪽 해안). 남쪽 경계는 한반도 해안선의 압록강 구간(0~10번 점)과 같은 선이다
+const YALU_N = 11; // MAINLAND_LL 의 0~10번 점
+const NORTH_LL = [
+  [128.85, 42.45], [129.05, 42.95], [128.7, 43.45], [128.95, 43.95], [128.5, 44.45], [128.75, 45.4], [122.2, 45.4], [122.2, 39.42], // 동쪽: 백두산에서 노야령 쪽으로 [위치 추정]
+  [122.9, 39.55], [123.6, 39.78], [124.0, 39.88],
+];
 
 // 주변국 (장식)
 const FOREIGN_LL = {
-  china: [[123.6, 39.55], [124.1, 39.8], [124.3, 39.95], ...MAINLAND_LL.slice(1, 19), [130.75, 42.42], [130.6, 42.7], [130.5, 43.3], [123.6, 43.3]],
-  russia: [[130.7, 42.3], [130.75, 42.42], [130.6, 42.7], [130.5, 43.3], [132.0, 43.3], [132.0, 43.1], [131.5, 42.9], [131.2, 42.6], [130.9, 42.55]],
+  china: [[121.0, 39.2], [123.6, 39.55], [124.1, 39.8], [124.3, 39.95], ...MAINLAND_LL.slice(1, 19), [130.75, 42.42], [130.6, 42.7], [130.5, 45.6], [121.0, 45.6]],
+  russia: [[130.7, 42.3], [130.75, 42.42], [130.6, 42.7], [130.5, 45.6], [132.0, 45.6], [132.0, 43.1], [131.5, 42.9], [131.2, 42.6], [130.9, 42.55]],
   kyushu: [[129.55, 33.0], [129.7, 33.3], [129.85, 33.55], [130.2, 33.65], [130.5, 33.9], [130.9, 33.95], [131.0, 34.0], [131.5, 34.45], [132.0, 34.6], [132.0, 33.0]],
   tsushima: ellipseLL(129.33, 34.45, 0.1, 0.28, 16),
   ulleung: ellipseLL(130.87, 37.5, 0.07, 0.05, 10),
@@ -44,6 +52,10 @@ const FOREIGN_LL = {
 const RIVERS_LL = [
   { name: '압록강', pts: MAINLAND_LL.slice(0, 11), border: true },
   { name: '두만강', pts: MAINLAND_LL.slice(11, 19), border: true },
+  // 만주 [위치 추정: 큰 줄기만]
+  { name: '혼강', pts: [[125.95, 42.1], [125.6, 41.7], [125.38, 41.32], [125.3, 40.95], [125.4, 40.66]] },
+  { name: '송화강', pts: [[127.95, 42.25], [127.4, 42.75], [126.9, 43.35], [126.6, 43.78], [126.4, 44.35], [125.9, 45.3]] },
+  { name: '태자하', pts: [[124.9, 41.45], [124.0, 41.32], [123.3, 41.22], [122.5, 41.05]] },
   { name: '대동강', pts: [[126.9, 39.75], [126.4, 39.35], [125.75, 39.03], [125.4, 38.8], [125.25, 38.72]] },
   { name: '청천강', pts: [[126.8, 40.35], [126.3, 40.0], [125.9, 39.75], [125.55, 39.6], [125.3, 39.55]] },
   { name: '성천강', pts: [[127.4, 40.3], [127.5, 40.05], [127.58, 39.82]] },
@@ -68,6 +80,8 @@ const RANGES_LL = [
   [[126.9, 38.6], [126.3, 38.68], [125.7, 38.6]],
   [[129.0, 35.8], [129.02, 35.55]],
   [[129.2, 37.0], [129.15, 36.5], [129.1, 36.15]],
+  [[124.3, 42.2], [125.3, 42.35], [126.2, 42.55], [127.0, 42.75], [127.7, 42.6]], // 용강산맥 (혼강·압록과 송화강을 가른다)
+  [[123.9, 40.3], [123.6, 40.8], [123.9, 41.6]],                                 // 천산 산줄기
 ];
 const PEAKS = [
   ['백두산', 128.08, 42.0], ['금강산', 128.1, 38.6], ['설악산', 128.46, 38.12], ['태백산', 128.92, 37.1], ['지리산', 127.73, 35.33], ['한라산', 126.53, 33.36], ['낭림산', 126.9, 40.4], ['묘향산', 126.3, 40.0], ['가야산', 128.1, 35.82],
@@ -128,15 +142,29 @@ function noisyLine(a, b, amp, depth, rng) {
 
 // ---------- 지역 기하 생성 ----------
 const GEO = (() => {
-  const mainlandRaw = MAINLAND_LL.map(p => proj(p[0], p[1]));
-  const jeju = JEJU_LL.map(p => proj(p[0], p[1]));
-  const onLand = p => pointInPoly(p, mainlandRaw) || pointInPoly(p, jeju);
-  // 해안선도 약간 불규칙하게
-  const roughen = (poly, key) => { const out = []; for (let i = 0; i < poly.length; i++) { const seg = noisyLine(poly[i], poly[(i + 1) % poly.length], 0.12, 2, seededRng(key + i)); out.push(...seg.slice(0, -1)); } return out; };
-  const mainland = roughen(mainlandRaw, 'coast');
+  // 계산은 예전 지도 좌표(경도 123.6·위도 43.3 기준)에서 하고 끝에 옮긴다: 한반도 칸의 꼭짓점·잡음 곡선이 예전과 똑같이 나온다
+  const P0 = (lon, lat) => [(lon - 123.6) * MAP.K * MAP.COS, (43.3 - lat) * MAP.K], OFF = proj(123.6, 43.3);
+  const mv = p => [p[0] + OFF[0], p[1] + OFF[1]], mvA = a => a.map(mv);
+  const W0 = MAP.HOME[2], H0 = MAP.HOME[3];
+  const mainlandRaw = MAINLAND_LL.map(p => P0(p[0], p[1]));
+  const jeju = JEJU_LL.map(p => P0(p[0], p[1]));
+  // 만주: 남쪽 경계는 압록강 구간(한반도 해안선 0~10번 점)을 거꾸로 따라간다
+  const northRaw = [...MAINLAND_LL.slice(0, YALU_N).reverse(), ...NORTH_LL.slice().reverse()].map(p => P0(p[0], p[1]));
+  const onLandK = p => pointInPoly(p, mainlandRaw) || pointInPoly(p, jeju);
+  const onLandN = p => pointInPoly(p, northRaw);
+  const onLand = p => onLandK(p) || onLandN(p);
+  // 해안선도 약간 불규칙하게 (starts: 각 원래 꼭짓점이 결과에서 시작하는 자리)
+  const roughen = (poly, key, starts) => { const out = []; for (let i = 0; i < poly.length; i++) { if (starts) starts.push(out.length); const seg = noisyLine(poly[i], poly[(i + 1) % poly.length], 0.12, 2, seededRng(key + i)); out.push(...seg.slice(0, -1)); } return out; };
+  const st = [], mainland = roughen(mainlandRaw, 'coast', st);
+  // 만주 땅: 거칠게 만든 압록강 구간을 그대로 공유해 두 땅이 빈틈 없이 맞닿는다
+  const yaluR = mainland.slice(0, st[YALU_N - 1] + 1);
+  const tail = [MAINLAND_LL[0], ...NORTH_LL.slice().reverse(), MAINLAND_LL[YALU_N - 1]].map(p => P0(p[0], p[1])), tailR = [];
+  for (let i = 0; i < tail.length - 1; i++) tailR.push(...noisyLine(tail[i], tail[i + 1], 0.12, 2, seededRng('ncoast' + i)).slice(0, -1));
+  const north = [...yaluR.slice().reverse(), ...tailR.slice(1)];
   const ids = REGIONS.map(d => d.id);
-  const seeds = REGIONS.map(d => proj(d.lon, d.lat));
-  const box = [[-60, -60], [MAP.W + 60, -60], [MAP.W + 60, MAP.H + 60], [-60, MAP.H + 60]];
+  const seeds = REGIONS.map(d => P0(d.lon, d.lat));
+  const grpOf = REGIONS.map(d => d.north ? 1 : 0);
+  const boxes = [[[-60, -60], [W0 + 60, -60], [W0 + 60, H0 + 60], [-60, H0 + 60]], [[-OFF[0] - 60, -OFF[1] - 60], [W0 + 60, -OFF[1] - 60], [W0 + 60, H0 + 60], [-OFF[0] - 60, H0 + 60]]];
   // 꼭짓점 스냅 (이웃 셀이 같은 꼭짓점을 공유하도록)
   const grid = new Map(), canon = [];
   const snap = p => {
@@ -148,7 +176,9 @@ const GEO = (() => {
     const k = gx + ',' + gy; if (!grid.has(k)) grid.set(k, []);
     const q = [p[0], p[1]]; q.id = canon.length; canon.push(q); grid.get(k).push(q); return q;
   };
-  const cells = seeds.map((s, i) => { let poly = box; seeds.forEach((o, j) => { if (i !== j) poly = clipHalf(poly, s, o); }); return poly.map(snap).filter((p, k, a) => p !== a[(k + 1) % a.length]); });
+  // 보로노이는 땅(한반도·만주)마다 따로 나눈다: 만주 칸이 생겨도 한반도 칸의 모양과 이웃은 그대로다. 한반도 칸을 먼저 계산해 꼭짓점 번호도 예전과 같다
+  const cells = new Array(ids.length);
+  for (const g of [0, 1]) seeds.forEach((s, i) => { if (grpOf[i] !== g) return; let poly = boxes[g]; seeds.forEach((o, j) => { if (i !== j && grpOf[j] === g) poly = clipHalf(poly, s, o); }); cells[i] = poly.map(snap).filter((p, k, a) => p !== a[(k + 1) % a.length]); });
   const edgeCache = {};
   const noisyEdge = (p, q) => {
     const fwd = p.id < q.id, a = fwd ? p : q, b = fwd ? q : p, key = a.id + '_' + b.id;
@@ -163,16 +193,17 @@ const GEO = (() => {
   const adj = {}; ids.forEach(id => adj[id] = new Set());
   const edges = [];
   for (let i = 0; i < ids.length; i++) {
-    const c = cells[i];
+    const c = cells[i], landOf = grpOf[i] ? onLandN : onLandK;
     for (let k = 0; k < c.length; k++) {
       const p = c[k], q = c[(k + 1) % c.length];
-      // 이 변을 공유하는 다른 셀 찾기
+      // 이 변을 공유하는 다른 셀 찾기 (같은 땅 안에서만)
       for (let j = i + 1; j < ids.length; j++) {
+        if (grpOf[j] !== grpOf[i]) continue;
         const cj = cells[j]; const ip = cj.indexOf(p), iq = cj.indexOf(q);
         if (ip < 0 || iq < 0) continue;
         const n = cj.length; if (!((ip + 1) % n === iq || (iq + 1) % n === ip)) continue;
         let land = false;
-        for (let s = 0; s <= 16 && !land; s++) { const t = s / 16; if (onLand([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])) land = true; }
+        for (let s = 0; s <= 16 && !land; s++) { const t = s / 16; if (landOf([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])) land = true; }
         if (!land) continue;
         adj[ids[i]].add(ids[j]); adj[ids[j]].add(ids[i]);
         edges.push({ a: ids[i], b: ids[j], pts: noisyEdge(p, q) });
@@ -180,11 +211,32 @@ const GEO = (() => {
     }
   }
   EXTRA_ADJ.forEach(([a, b]) => { adj[a].add(b); adj[b].add(a); });
+  // 압록강을 사이에 둔 한반도 칸 ↔ 만주 칸: 강줄기를 따라 점을 찍어 양쪽에서 가장 가까운 칸이 같은 구간을 이웃으로 본다
+  const riverEdge = {}, crossEdges = [];
+  {
+    const near = (p, g) => { let b = -1, bd = 1e18; for (let i = 0; i < seeds.length; i++) { if (grpOf[i] !== g) continue; const d = (seeds[i][0] - p[0]) ** 2 + (seeds[i][1] - p[1]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+    const runs = []; let cur = null;
+    for (let s = 0; s < YALU_N - 1; s++) {
+      const A = mainlandRaw[s], B = mainlandRaw[s + 1], n = Math.max(2, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 2));
+      for (let t = 0; t < n; t++) {
+        const p = [A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n], k = near(p, 0), m = near(p, 1);
+        if (cur && cur.k === k && cur.m === m) { cur.pts.push(p); cur.seg = Math.min(cur.seg, s); }
+        else { cur = { k, m, pts: [p], seg: s }; runs.push(cur); }
+      }
+    }
+    for (const r of runs) {
+      if (r.pts.length < 3) continue;
+      const a = ids[r.k], b = ids[r.m];
+      if (!adj[a].has(b)) { adj[a].add(b); adj[b].add(a); crossEdges.push({ a, b, pts: [], cross: true }); }
+      crossEdges.find(e => e.a === a && e.b === b).pts.push(...r.pts);
+      if (r.seg <= 7) riverEdge[a + '|' + b] = riverEdge[b + '|' + a] = '압록강';
+    }
+    edges.push(...crossEdges);
+  }
   // 강을 사이에 둔 인접 관계 (도하 판정)
-  const riverEdge = {};
-  const riversXY = RIVERS_LL.map(r => ({ name: r.name, pts: r.pts.map(p => proj(p[0], p[1])) }));
+  const riversXY = RIVERS_LL.map(r => ({ name: r.name, pts: r.pts.map(p => P0(p[0], p[1])) }));
   for (const id of ids) for (const nb of adj[id]) {
-    if (id > nb) continue;
+    if (id > nb || riverEdge[id + '|' + nb]) continue;
     const a = seeds[ids.indexOf(id)], b = seeds[ids.indexOf(nb)];
     for (const rv of riversXY) {
       let hit = false;
@@ -194,20 +246,24 @@ const GEO = (() => {
   }
   const area = {};
   ids.forEach((id, i) => {
-    const c = cells[i]; let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+    const c = cells[i], landOf = grpOf[i] ? onLandN : onLandK; let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     c.forEach(p => { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); });
     let inside = 0;
-    for (let x = minx; x <= maxx; x += 3) for (let y = miny; y <= maxy; y += 3) if (pointInPoly([x, y], c) && onLand([x, y])) inside++;
+    for (let x = minx; x <= maxx; x += 3) for (let y = miny; y <= maxy; y += 3) if (pointInPoly([x, y], c) && landOf([x, y])) inside++;
     area[id] = inside * 9;
   });
-  const center = {}, cell = {}, adjArr = {};
-  ids.forEach((id, i) => { center[id] = seeds[i]; cell[id] = cells[i]; adjArr[id] = [...adj[id]]; });
-  return { mainland, jeju, center, cell, poly, adj: adjArr, edges, area, riverEdge, onLand };
+  const center = {}, cell = {}, polyT = {}, adjArr = {}, group = {};
+  ids.forEach((id, i) => { center[id] = mv(seeds[i]); cell[id] = mvA(cells[i]); polyT[id] = mvA(poly[id]); adjArr[id] = [...adj[id]]; group[id] = grpOf[i]; });
+  // 땅 판정은 지금 지도 좌표로 받는다. 칸이 속한 땅 위의 점인가 (한반도 칸은 압록강 건너 만주 땅을 제 땅으로 보지 않는다)
+  const back = p => [p[0] - OFF[0], p[1] - OFF[1]];
+  const onK = p => onLandK(back(p)), onN = p => onLandN(back(p));
+  const onLandOf = (id, p) => group[id] ? onN(p) : onK(p);
+  return { mainland: mvA(mainland), jeju: mvA(jeju), north: mvA(north), center, cell, poly: polyT, adj: adjArr, edges: edges.map(e => Object.assign({}, e, { pts: mvA(e.pts) })), area, riverEdge, onLand: p => onK(p) || onN(p), onLandOf, onLandK: onK, onLandN: onN, group };
 })();
 
 // ---------- 자연환경 레이어 ----------
 // 소유권과 무관한 지리 정보. 게임 상태(G)와 분리되어 지도 데이터에서만 계산된다.
-const WATERSHED_OF = { '낙동강': '낙동강', '남강': '낙동강', '금호강': '낙동강', '한강': '한강', '북한강': '한강', '임진강': '한강', '예성강': '예성강', '금강': '금강', '만경강': '만경강', '영산강': '영산강', '섬진강': '섬진강', '대동강': '대동강', '청천강': '청천강', '성천강': '성천강', '압록강': '압록강', '두만강': '두만강' };
+const WATERSHED_OF = { '낙동강': '낙동강', '남강': '낙동강', '금호강': '낙동강', '한강': '한강', '북한강': '한강', '임진강': '한강', '예성강': '예성강', '금강': '금강', '만경강': '만경강', '영산강': '영산강', '섬진강': '섬진강', '대동강': '대동강', '청천강': '청천강', '성천강': '성천강', '압록강': '압록강', '두만강': '두만강', '혼강': '압록강', '송화강': '송화강', '태자하': '요하' };
 const CLIMATES = {
   warm: { name: '남부 온난', food: 1.06, growth: 1.04 },
   temperate: { name: '중부 온대', food: 1.0, growth: 1.0 },
@@ -226,11 +282,11 @@ const NATURE = (() => {
     // 수계: 강 경계로 맞닿거나 강줄기 가까이에 있으면 그 수계에 속한다
     let ws = null, best = near;
     for (const rv of rivers) for (let k = 0; k < rv.pts.length - 1; k++) { const dd = distSeg(c, rv.pts[k], rv.pts[k + 1]); if (dd < best) { best = dd; ws = WATERSHED_OF[rv.name]; } }
-    if (!ws) for (const n of GEO.adj[d.id]) { const rn = GEO.riverEdge[d.id + '|' + n]; if (rn) { ws = WATERSHED_OF[rn]; break; } }
+    if (!ws) for (const n of GEO.adj[d.id]) { if (GEO.group[n] !== GEO.group[d.id]) continue; const rn = GEO.riverEdge[d.id + '|' + n]; if (rn) { ws = WATERSHED_OF[rn]; break; } }
     // 분지: 평지성 지형이면서 주변 대부분이 산지·구릉·숲
-    const nbT = GEO.adj[d.id].map(n => REGIONS.find(x => x.id === n).terrain);
+    const nbT = GEO.adj[d.id].filter(n => GEO.group[n] === GEO.group[d.id]).map(n => REGIONS.find(x => x.id === n).terrain); // 같은 땅의 이웃만 (만주 칸이 한반도 칸의 성격을 바꾸지 않게)
     const basin = d.basin !== undefined ? d.basin : !rough(d.terrain) && d.terrain !== 'coast' && nbT.length >= 3 && nbT.filter(rough).length / nbT.length >= 0.6;
-    const climate = d.lat > 40.3 ? 'cold' : d.lat > 38.6 ? 'cool' : d.lat < 35.9 ? 'warm' : 'temperate';
+    const climate = d.climate || (d.lat > 40.3 ? 'cold' : d.lat > 38.6 ? 'cool' : d.lat < 35.9 ? 'warm' : 'temperate');
     const elev = { plain: 1, river: 0, coast: 0, marsh: 0, hill: 2, forest: 2, mountain: 3 }[d.terrain] + (d.lat > 40.3 ? 1 : 0);
     out[d.id] = { watershed: ws, basin, climate, elev };
   }
@@ -260,7 +316,7 @@ function terrainDecor(id, terrain, g) {
   const R = Math.sqrt(GEO.area[id] || 100) * 0.45;
   for (let i = 0, tries = 0; i < n && tries < 60; tries++) {
     const x = cx + (rng() - 0.5) * 2 * R, y = cy + (rng() - 0.5) * 2 * R;
-    if (!pointInPoly([x, y], c) || !GEO.onLand([x, y]) || Math.hypot(x - cx, y - cy) < 5) continue;
+    if (!pointInPoly([x, y], c) || !GEO.onLandOf(id, [x, y]) || Math.hypot(x - cx, y - cy) < 5) continue;
     i++;
     const s = 2.2 + rng() * 1.6;
     if (terrain === 'mountain') svgEl('path', { d: `M${x - s},${y + s * 0.6}L${x},${y - s * 0.8}L${x + s},${y + s * 0.6}`, class: 'dc-mt' }, g);
@@ -274,11 +330,12 @@ const MapView = {
   svg: null, els: {}, borderEls: [], vb: null, dragged: false, k: 1, onZoom: null, focusId: null,
   init(svg, onClick) {
     this.svg = svg;
-    this.vb = [0, 0, MAP.W, MAP.H];
+    this.vb = [...MAP.HOME];
     const defs = svgEl('defs', {}, svg);
     const clip = svgEl('clipPath', { id: 'landClip' }, defs);
     svgEl('path', { d: toPath(GEO.mainland) }, clip);
     svgEl('path', { d: toPath(GEO.jeju) }, clip);
+    svgEl('path', { d: toPath(GEO.north) }, svgEl('clipPath', { id: 'landClipN' }, defs));
     const pat = svgEl('pattern', { id: 'hatch', width: 4, height: 4, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
     svgEl('rect', { width: 1.2, height: 4, fill: 'rgba(20,10,0,0.45)' }, pat);
     const grad = svgEl('radialGradient', { id: 'sea', cx: '50%', cy: '50%', r: '75%' }, defs);
@@ -292,44 +349,44 @@ const MapView = {
     const fg = svgEl('g', { class: 'foreign' }, svg);
     for (const k in FOREIGN_LL) svgEl('path', { d: toPath(FOREIGN_LL[k].map(p => proj(p[0], p[1]))) }, fg);
     const lbl = (t, lon, lat, cls) => { const p = proj(lon, lat); svgEl('text', { x: p[0], y: p[1], class: cls }, svg).textContent = t; };
-    lbl('요 동', 125.4, 42.5, 'geo-label big'); lbl('동 해', 130.6, 39.5, 'sea-label'); lbl('서 해', 124.4, 36.8, 'sea-label');
+    lbl('읍 루', 129.9, 43.8, 'geo-label big'); lbl('선 비', 121.6, 44.2, 'geo-label'); lbl('동 해', 130.6, 39.5, 'sea-label'); lbl('서 해', 124.4, 36.8, 'sea-label');
     lbl('왜', 131.0, 33.5, 'geo-label'); lbl('우산국', 130.87, 37.38, 'geo-label tiny');
 
-    const land = svgEl('g', { 'clip-path': 'url(#landClip)' }, svg);
-    // 자연환경(산·숲·습지 문양)은 소유권 색 위에 그려 항상 보이게 한다
-    const base = svgEl('g', {}, land), over = svgEl('g', { class: 'nohit' }, land), terrL = svgEl('g', { class: 'nohit terr' }, land), dec = svgEl('g', { class: 'nohit decor' }, land);
-    for (const d of REGIONS) {
-      const dpath = toPath(GEO.poly[d.id]);
-      const el = svgEl('path', { d: dpath, class: 'region' }, base);
-      el.addEventListener('click', ev => { ev.stopPropagation(); if (!this.dragged) onClick(d.id); });
-      terrainDecor(d.id, d.terrain, dec);
-      const ov = svgEl('path', { d: dpath, class: 'ov' }, over);
-      const hatch = svgEl('path', { d: dpath, fill: 'url(#hatch)', class: 'ov' }, over);
-      // 세력 범위는 칸 전체가 아니라 취락 주변에만 그린다 (생활권 칸으로 잘라냄)
-      const cp = svgEl('clipPath', { id: 'cc_' + d.id }, defs); svgEl('path', { d: dpath }, cp);
-      const terr = svgEl('g', { 'clip-path': `url(#cc_${d.id})` }, terrL);
-      this.els[d.id] = { path: el, ov, hatch, dpath, terr };
-    }
-    // 물과 땅의 해: 큰물·가뭄·땅의 상처를 칸 위에 무늬로 덮는다 (자연 문양 위, 칸 선 아래)
+    // 땅마다(한반도·만주) 따로 잘라 그린다: 한반도 칸은 압록강 건너로 넘어가지 않는다. 강을 사이에 둔 경계선은 잘리지 않는 층에 그린다
     const wpat = (id, w, h, inner) => { const p = svgEl('pattern', { id, width: w, height: h, patternUnits: 'userSpaceOnUse' }, defs); p.innerHTML = inner; };
     wpat('pFlood', 6, 4, '<rect width="6" height="4" fill="rgba(70,140,190,.38)"/><path d="M0,2Q1.5,0.7 3,2T6,2" fill="none" stroke="#a8d8f0" stroke-width=".5"/>');
     wpat('pDry', 7, 7, '<rect width="7" height="7" fill="rgba(205,165,95,.3)"/><path d="M1,1L3,3L2,5.5M3,3L6,2.2M4.5,5L6.5,6.5" fill="none" stroke="rgba(95,62,30,.65)" stroke-width=".35"/>');
     wpat('pScar', 5, 5, '<rect width="5" height="5" fill="rgba(55,50,45,.22)"/><circle cx="1" cy="1" r=".6" fill="rgba(30,26,22,.6)"/><circle cx="3.5" cy="3.2" r=".45" fill="rgba(30,26,22,.5)"/>');
-    const watL = svgEl('g', { class: 'nohit water' }, land);
-    for (const d of REGIONS) this.els[d.id].wat = svgEl('path', { d: this.els[d.id].dpath, class: 'wat' }, watL);
-    // 계절 노동 달력: 1년을 되돌려 보여 줄 때만 쓰는 칸 색조
-    const seaL = svgEl('g', { class: 'nohit seasonal' }, land);
-    for (const d of REGIONS) this.els[d.id].sea = svgEl('path', { d: this.els[d.id].dpath, class: 'sea', 'fill-opacity': 0 }, seaL);
-    const cellLines = svgEl('g', { class: 'nohit cell-lines' }, land);
-    const bl = svgEl('g', { class: 'nohit' }, land);
+    const lands = [['landClip', 0], ['landClipN', 1], [null, 2]].map(([cid, g]) => {
+      const land = svgEl('g', cid ? { 'clip-path': `url(#${cid})` } : {}, svg);
+      // 자연환경(산·숲·습지 문양)은 소유권 색 위에 그려 항상 보이게 한다. 물과 땅의 해는 자연 문양 위, 칸 선 아래
+      return { g, base: svgEl('g', {}, land), over: svgEl('g', { class: 'nohit' }, land), terrL: svgEl('g', { class: 'nohit terr' }, land), dec: svgEl('g', { class: 'nohit decor' }, land),
+        watL: svgEl('g', { class: 'nohit water' }, land), seaL: svgEl('g', { class: 'nohit seasonal' }, land), cellLines: svgEl('g', { class: 'nohit cell-lines' }, land), bl: svgEl('g', { class: 'nohit' }, land) };
+    });
+    for (const d of REGIONS) {
+      const L = lands[GEO.group[d.id]], dpath = toPath(GEO.poly[d.id]);
+      const el = svgEl('path', { d: dpath, class: 'region' }, L.base);
+      el.addEventListener('click', ev => { ev.stopPropagation(); if (!this.dragged) onClick(d.id); });
+      terrainDecor(d.id, d.terrain, L.dec);
+      const ov = svgEl('path', { d: dpath, class: 'ov' }, L.over);
+      const hatch = svgEl('path', { d: dpath, fill: 'url(#hatch)', class: 'ov' }, L.over);
+      // 세력 범위는 칸 전체가 아니라 취락 주변에만 그린다 (생활권 칸으로 잘라냄)
+      const cp = svgEl('clipPath', { id: 'cc_' + d.id }, defs); svgEl('path', { d: dpath }, cp);
+      const terr = svgEl('g', { 'clip-path': `url(#cc_${d.id})` }, L.terrL);
+      this.els[d.id] = { path: el, ov, hatch, dpath, terr };
+      this.els[d.id].wat = svgEl('path', { d: dpath, class: 'wat' }, L.watL);
+      // 계절 노동 달력: 1년을 되돌려 보여 줄 때만 쓰는 칸 색조
+      this.els[d.id].sea = svgEl('path', { d: dpath, class: 'sea', 'fill-opacity': 0 }, L.seaL);
+    }
     for (const e of GEO.edges) {
-      const d = toLine(e.pts);
-      svgEl('path', { d }, cellLines);
-      this.borderEls.push({ a: e.a, b: e.b, el: svgEl('path', { d, class: 'bd-none' }, bl) });
+      const L = lands[e.cross ? 2 : GEO.group[e.a]], d = toLine(e.pts);
+      svgEl('path', { d }, L.cellLines);
+      this.borderEls.push({ a: e.a, b: e.b, el: svgEl('path', { d, class: 'bd-none' }, L.bl) });
     }
     this.hlLayer = svgEl('g', { class: 'nohit' }, svg);
     svgEl('path', { d: toPath(GEO.mainland), class: 'coast' }, svg);
     svgEl('path', { d: toPath(GEO.jeju), class: 'coast' }, svg);
+    svgEl('path', { d: toPath(GEO.north), class: 'coast' }, svg);
     const rv = svgEl('g', { class: 'nohit rivers' }, svg);
     // 강은 구간마다 따로 그린다: 강가의 삶(인구·농지·교역)과 그해의 물에 따라 굵기가 달라진다
     this.riverSegs = [];
@@ -407,6 +464,7 @@ const MapView = {
     this.apply();
   },
   reset() { this.vb = [0, 0, MAP.W, MAP.H]; this.apply(); },
+  home() { this.vb = [...MAP.HOME]; this.apply(); }, // 처음 화면: 한반도 중심 (북쪽 만주는 스크롤·확대로 본다)
   enablePanZoom() {
     const svg = this.svg;
     svg.addEventListener('wheel', e => {

@@ -50,7 +50,7 @@ console.log('③ 먼 땅');
   ok('먼 땅은 유지비가 붙고 통합이 느리다', a.up > 0 && a.mul === 0.5, a);
   const b = R(`(() => { const f = ${CMD}; G.han = 5; let n = 0; for (let i = 0; i < 40 && owned(f.id).some(r => cmdFar(f, r)); i++) commanderyYear(f); const x = G.regions.xinbin; return { owner: x.owner, left: owned(f.id).map(r => r.id) }; })()`);
   ok('정세가 낮으면 변경을 정리한다: 현도가 독립 취락이 된다', b.owner === null && !b.left.includes('xinbin'), b);
-  const c = R(`(() => { const f = ${CMD}; G.han = 90; for (let i = 0; i < 40; i++) commanderyYear(f); return owned(f.id).map(r => r.id); })()`);
+  const c = fresh()(`(() => { const f = ${CMD}; G.han = 90; for (let i = 0; i < 40; i++) commanderyYear(f); return owned(f.id).map(r => r.id); })()`);
   ok('정세가 높으면 먼 땅을 버리지 않는다', c.includes('xinbin'), c);
 }
 

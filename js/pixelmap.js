@@ -99,7 +99,8 @@ const PIX = (() => {
   function build() {
     const t0 = performance.now();
     const ids = REGIONS.map(d => d.id), seeds = ids.map(id => GEO.center[id]), terr = REGIONS.map(d => d.terrain);
-    const land = maskOf(g => { polyPath(g, GEO.mainland); g.fill(); polyPath(g, GEO.jeju); g.fill(); });
+    const land = maskOf(g => { polyPath(g, GEO.mainland); g.fill(); polyPath(g, GEO.jeju); g.fill(); polyPath(g, GEO.north); g.fill(); });
+    const landN = maskOf(g => { polyPath(g, GEO.north); g.fill(); });   // 만주 땅: 칸 나누기를 한반도와 따로 한다 (geo.js와 같게)
     const foreign = maskOf(g => { for (const k in FOREIGN_LL) { polyPath(g, FOREIGN_LL[k].map(p => proj(p[0], p[1]))); g.fill(); } });
     // 하천: 상류는 가늘고 하류로 갈수록 넓다. 게임과 같은 잡음 곡선을 쓴다
     const riverPolys = [];
@@ -128,7 +129,7 @@ const PIX = (() => {
       cRiv[j] = dRiv;
       cE[j] = 0.62 * e + rg + 0.16 * (fbm(x / 30, y / 30, 5) - 0.5) - 0.12 * Math.exp(-dRiv / 9);
       cF[j] = f; cM[j] = m;
-      cCold[j] = clamp01((y - 120) / 700);                                // 0 = 북쪽(추움) … 1 = 남쪽
+      cCold[j] = clamp01((y - MAP.HOME[1] - 120) / 700);                                // 0 = 북쪽(추움) … 1 = 남쪽
     }
     const bil = (arr, x, y) => { const fx = x / C, fy = y / C, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, j = y0 * CW + x0;
       return (arr[j] * (1 - tx) + arr[j + 1] * tx) * (1 - ty) + (arr[j + CW] * (1 - tx) + arr[j + CW + 1] * tx) * ty; };
@@ -154,12 +155,13 @@ const PIX = (() => {
         shade[i] = clamp01(0.5 + (d - flat) * 1.5); } }
     // 텍셀이 속한 생활권 칸 (게임의 보로노이와 같다)
     const rid = new Int16Array(N).fill(-1);
-    const BK = 16, bw = Math.ceil(W / BK), bh = Math.ceil(H / BK), cand = [];
+    const BK = 16, bw = Math.ceil(W / BK), bh = Math.ceil(H / BK), cand = [[], []], grp = ids.map(id => GEO.group[id] || 0);
     for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
-      const x = (bx + 0.5) * BK * T, y = (by + 0.5) * BK * T, ds = seeds.map((s, k) => [Math.hypot(s[0] - x, s[1] - y), k]).sort((a, b) => a[0] - b[0]);
-      const lim = ds[0][0] + BK * T * 1.5; cand.push(ds.filter(d => d[0] <= lim).map(d => d[1]));
+      const x = (bx + 0.5) * BK * T, y = (by + 0.5) * BK * T;
+      for (const g of [0, 1]) { const ds = seeds.map((s, k) => [Math.hypot(s[0] - x, s[1] - y), k]).filter(d => grp[d[1]] === g).sort((a, b) => a[0] - b[0]);
+        const lim = ds[0][0] + BK * T * 1.5; cand[g].push(ds.filter(d => d[0] <= lim).map(d => d[1])); }
     }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue; const cs = cand[Math.floor(y / BK) * bw + Math.floor(x / BK)], wx = x * T, wy = y * T; let b = -1, bd = 1e9;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue; const cs = cand[landN[i] > 127 ? 1 : 0][Math.floor(y / BK) * bw + Math.floor(x / BK)], wx = x * T, wy = y * T; let b = -1, bd = 1e9;
       for (const k of cs) { const d = (seeds[k][0] - wx) ** 2 + (seeds[k][1] - wy) ** 2; if (d < bd) { bd = d; b = k; } } rid[i] = b; }
     // 작은 개울: 산에서 내려와 강이나 바다로 (경사를 따라)
     const stream = new Uint8Array(N);
