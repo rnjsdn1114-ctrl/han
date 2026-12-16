@@ -331,7 +331,7 @@ const UI = {
   mapLegend() {
     let el = $('#mapLegend');
     if (!el) { el = document.createElement('div'); el.id = 'mapLegend'; $('#map').parentNode.appendChild(el); }
-    if (this.mapMode === 'land') el.innerHTML = `<b>토지 이용</b> ${LAND_KEYS.map(k => `<span><i style="background:${LAND_COLORS[k]}"></i>${LAND_NAMES[k]}</span>`).join('')}<small>가장 넓은 두 용도를 섞은 색 · 어두울수록 지력이 낮음</small>`;
+    if (this.mapMode === 'land') el.innerHTML = `<b>토지 이용</b> ${LAND_KEYS.map(k => `<span><i style="background:${LAND_COLORS[k]}"></i>${LAND_NAMES[k]}</span>`).join('')}<span><i class="lg-flood"></i>큰물</span><span><i class="lg-dry"></i>가뭄</span><span><i class="lg-scar"></i>땅의 상처</span><small>가장 넓은 두 용도를 섞은 색 · 어두울수록 지력이 낮음 · 강 굵기 = 강가의 인구·농지·교역 × 그해의 물</small>`;
     else if (this.mapMode === 'province') el.innerHTML = `<b>지역 (자연 경계)</b><span>산줄기·수계·바다로 나뉜 생활 공간 ${PROVINCES.length}곳</span><span>소유 단위가 아니며 여러 세력이 나눠 가질 수 있음</span><small>경계선 대신 색조로 구분 · 고개(⌃)와 강이 실제 경계 · 지역을 고르면 밝아짐</small>`;
     else if (this.mapMode === 'strategy') el.innerHTML = `<b>보급·전략</b><span><i style="background:#7fb069"></i>보급선 닿는 곳 (진할수록 강함)</span><span><i style="background:#8a3a2c"></i>고립된 우리 땅</span><span>🛡 필수 방어지</span><span>◎ 돌파 요충지 (전쟁 상대)</span><span>🌾 곡창</span>`;
     else if (this.mapMode === 'life') el.innerHTML = `<b>취락의 생애</b><span><i style="background:#4a5a6a"></i>사람이 적음</span><span><i style="background:#6f8a72"></i>여유</span><span><i style="background:#c8b45a"></i>새 마을이 생길 만큼 참</span><span><i style="background:#d0743a"></i>가득 참</span><span>⇢ 이주 예고</span><span>— 모촌·자촌 계보</span><small>취락 둘레 고리 = 수용력 대비 인구 · 기울임 이름 = 생긴 지 ${NEW_SETTLE_YEARS}년 안 된 신촌</small>`;
@@ -345,6 +345,7 @@ const UI = {
     MapView.svg.classList.toggle('still', !this.motion());
     { const mb = $('#motion'); if (mb) mb.classList.toggle('on', this.motion()); }
     this.drawLife();
+    this.drawWater();
     if (MapView.provEls) { const cur = this.sel && provinceOf(this.sel); for (const k in MapView.provEls) MapView.provEls[k].classList.toggle('on', !!cur && cur.id === k); }
     const play = this.mode === 'play';
     const showOv = this.mapMode === 'political' || this.mapMode === 'relation';
@@ -405,6 +406,29 @@ const UI = {
     return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   },
   setMotion(on) { try { localStorage.setItem('han_motion', on ? '1' : '0'); } catch (e) {} this.renderMap(); },
+  // 물과 땅의 해: 강 굵기(강가의 삶 × 그해의 물), 칸 무늬(큰물·가뭄·땅의 상처)
+  drawWater() {
+    if (!MapView.riverSegs) return;
+    const life = MapView.riverSegs.map(sg => sg.cells.reduce((s, id, i) => { const r = G.regions[id]; return s + (r.wild ? 0 : r.pop / 1000 * (0.6 + landOf(r).farm) * (1 + 0.5 * hubOf(id))) * sg.wts[i]; }, 0));
+    const vmax = Math.max(1, ...life);
+    MapView.riverSegs.forEach((sg, i) => {
+      const v = Math.sqrt(life[i] / vmax), w = (G.water && sg.ws && G.water[sg.ws]) || 0, k = waterKind(w);
+      const wm = k === 'flood' ? 1.5 : k === 'drought' ? 0.55 : k === 'wet' ? 1.15 : k === 'dry' ? 0.8 : 1;
+      sg.el.setAttribute('stroke-width', ((sg.border ? 1.8 : 1.3) * (0.5 + 0.35 * sg.down + 0.75 * v) * wm).toFixed(2));
+      sg.el.setAttribute('class', (sg.border ? 'river wide' : 'river') + (k === 'flood' ? ' flood' : k === 'drought' ? ' dry' : ''));
+      sg.el.style.opacity = (0.6 + 0.4 * v).toFixed(2);
+    });
+    for (const id in G.regions) {
+      const r = G.regions[id], el = MapView.els[id].wat, k = waterKind(waterOf(r)), sc = soilScar(r);
+      let cls = '', op = 0;
+      if (k === 'flood' && floodExposure(r) >= 0.6) { cls = 'flood'; op = 0.55 + 0.45 * waterSev(waterOf(r)); }
+      else if (k === 'drought') { cls = 'dry'; op = (0.45 + 0.4 * waterSev(waterOf(r))) * (0.6 + 0.4 * (DROUGHT_SENS[r.terrain] || 0.8)); }
+      else if (sc >= 6) { cls = 'scar'; op = clamp(sc / 30, 0.3, 0.9); }
+      const was = el.dataset.k || '';
+      el.setAttribute('class', 'wat ' + cls + (cls && cls !== was && G.turn > 0 ? ' fresh' : ''));
+      el.dataset.k = cls; el.style.opacity = op.toFixed(2);
+    }
+  },
   // 취락의 생애 레이어: 모촌→자촌 계보 실(오래될수록 옅게), 이주 예고 화살표
   drawLife() {
     const L = MapView.lifeLayer; if (!L) return;
@@ -679,6 +703,7 @@ const UI = {
         <div class="chips land">${LAND_KEYS.map(k => `<span>${LAND_NAMES[k]} ${Math.round(L[k] * 100)}%</span>`).join('')}</div>
         <div class="chips nat"><span class="${L.soil < 55 ? 'neg' : ''}">지력 ${Math.round(L.soil)}${L.soil < L.base - 5 ? ` (본래 ${Math.round(L.base)}, 회복 중)` : ''}</span><span>농지 상한 ${Math.round(landMax(r) * 100)}%</span><span>교역 결절 ${Math.round(hubOf(r.id) * 100)}</span><span>현지 조달 ${fmt(forageCap(r.id, 1))}명(여름)·${fmt(forageCap(r.id, 3))}명(겨울)</span>
         ${play ? `<span class="${sl > 0 ? 'pos' : ''}">우리 보급선 ${sl > 0 ? Math.round(sl * 100) + '%' : '닿지 않음'}</span>` : ''}${r.owner && isCut(r) ? '<span class="neg">고립 (생산 ×0.6)</span>' : ''}</div>
+        ${(() => { const W = waterText(r), sc = soilScar(r); return `<div class="chips nat water"><span class="w-${W.k}">${W.k === 'flood' ? '🌊' : W.k === 'drought' ? '☀' : '💧'} 올해의 물: ${esc(W.text)}</span>${W.eff.map(e => `<span class="${/×0|조달|이주|\+0\.5|줄어/.test(e) ? 'neg' : 'pos'}">${e}</span>`).join('')}${sc >= 3 ? `<span class="neg">땅의 상처: 지력 −${Math.round(sc)} (약 ${scarYears(r)}년 뒤 회복)</span>` : ''}</div>`; })()}
         ${mine ? `<div class="strat-box ${mine.must ? 'keep' : ''}">${mine.must ? '🛡 <b>필수 방어지</b>' : '우리에게 중요한 땅'} — ${esc(strategicText(mine.why))}</div>` : ''}
         ${foe ? `<div class="strat-box ${foe.must ? 'breach' : ''}">${foe.must ? '◎ <b>' + esc(G.factions[c].name) + '의 필수 방어지</b>' + (atWar(G.player, c) ? ' (돌파 요충지)' : '') : esc(G.factions[c].name) + '에게 중요한 땅'} — ${esc(strategicText(foe.why))}</div>` : ''}`; }
     if (!r.wild) html += `<div class="stats">

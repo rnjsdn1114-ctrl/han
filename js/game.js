@@ -40,7 +40,7 @@ function claim(fid, rid, integ) {
   r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
 }
 function newGame(startId) {
-  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
+  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
   REGIONS.forEach(d => G.regions[d.id] = newRegion(d));
   let i = 0;
   for (const sf of START_FACTIONS) {
@@ -231,7 +231,7 @@ function regionProd(r, f) {
   const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) * (isCut(r) ? 0.6 : 1) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish : 0)) * m;
+  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) : 1;
   const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
@@ -264,7 +264,7 @@ function armyStrength(a) { const f = G.factions[a.fid]; return unitPower(a.units
 function armyPower(f) { return armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0) + owned(f.id).reduce((s, r) => s + r.garrison * 0.5, 0); }
 function moveCost(from, to) {
   const r = G.regions[to];
-  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] ? 0.5 : 0) + (NATURE.passEdge[from + '|' + to] ? 1 : 0);
+  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] ? 0.5 : 0) + waterCrossCost(from, to) + (NATURE.passEdge[from + '|' + to] ? 1 : 0);
 }
 // 이동 가능한 지역: 미개척지, 자기·동맹·전쟁 상대 지역. 중립 세력의 땅과 독립 취락은 목적지로만.
 function passable(fid, rid, dest) {
@@ -840,6 +840,7 @@ function endTurn() {
   EVENTS.roll();                             // 9. 이벤트
   G.year = G.year === -1 ? 1 : G.year + 1;   // 10. 다음 연도
   G.turn++;
+  waterYear();                               // 11. 다음 해의 물 (수계별 큰물·가뭄)
   for (const r of regionList()) if (r.occ > 0) r.occ--;
   calcAll();
   for (const f of Object.values(G.factions)) if (f.alive) f.labor = f.last.labor;
@@ -885,13 +886,14 @@ function phasePopulation(fs) {
   villageDrift();
   settleDrift();
   landDrift();
+  waterLand();
 }
 // 인구가 수용력에 가까운 취락에서 일부가 이주해, 인접한 정착 가능지에 새 독립 취락을 만든다.
 // 새 취락은 영토가 아니라 모(母)취락 세력의 영향권으로 시작한다.
 function settleDrift() {
   for (const r of shuffle(regionList())) {
     if (r.wild || r.pop < MIGRATE_MIN_POP) continue;
-    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035) continue;
+    if (migrationLoad(r) < MIGRATE_AT || Math.random() > 0.035 * waterMigrateMul(r)) continue;
     const t = migrationTarget(r);
     if (!t) continue;
     const mig = Math.min(500, r.pop * 0.12);

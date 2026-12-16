@@ -310,6 +310,13 @@ const MapView = {
       const terr = svgEl('g', { 'clip-path': `url(#cc_${d.id})` }, terrL);
       this.els[d.id] = { path: el, ov, hatch, dpath, terr };
     }
+    // 물과 땅의 해: 큰물·가뭄·땅의 상처를 칸 위에 무늬로 덮는다 (자연 문양 위, 칸 선 아래)
+    const wpat = (id, w, h, inner) => { const p = svgEl('pattern', { id, width: w, height: h, patternUnits: 'userSpaceOnUse' }, defs); p.innerHTML = inner; };
+    wpat('pFlood', 6, 4, '<rect width="6" height="4" fill="rgba(70,140,190,.38)"/><path d="M0,2Q1.5,0.7 3,2T6,2" fill="none" stroke="#a8d8f0" stroke-width=".5"/>');
+    wpat('pDry', 7, 7, '<rect width="7" height="7" fill="rgba(205,165,95,.3)"/><path d="M1,1L3,3L2,5.5M3,3L6,2.2M4.5,5L6.5,6.5" fill="none" stroke="rgba(95,62,30,.65)" stroke-width=".35"/>');
+    wpat('pScar', 5, 5, '<rect width="5" height="5" fill="rgba(55,50,45,.22)"/><circle cx="1" cy="1" r=".6" fill="rgba(30,26,22,.6)"/><circle cx="3.5" cy="3.2" r=".45" fill="rgba(30,26,22,.5)"/>');
+    const watL = svgEl('g', { class: 'nohit water' }, land);
+    for (const d of REGIONS) this.els[d.id].wat = svgEl('path', { d: this.els[d.id].dpath, class: 'wat' }, watL);
     const cellLines = svgEl('g', { class: 'nohit cell-lines' }, land);
     const bl = svgEl('g', { class: 'nohit' }, land);
     for (const e of GEO.edges) {
@@ -321,7 +328,15 @@ const MapView = {
     svgEl('path', { d: toPath(GEO.mainland), class: 'coast' }, svg);
     svgEl('path', { d: toPath(GEO.jeju), class: 'coast' }, svg);
     const rv = svgEl('g', { class: 'nohit' }, svg);
-    RIVERS_LL.forEach(r => { const pts = r.pts.map(p => proj(p[0], p[1])); const sm = []; for (let i = 0; i < pts.length - 1; i++) sm.push(...noisyLine(pts[i], pts[i + 1], 0.15, 2, seededRng(r.name + i)).slice(0, -1)); sm.push(pts[pts.length - 1]); svgEl('path', { d: toLine(sm), class: r.border ? 'river wide' : 'river' }, rv); });
+    // 강은 구간마다 따로 그린다: 강가의 삶(인구·농지·교역)과 그해의 물에 따라 굵기가 달라진다
+    this.riverSegs = [];
+    RIVERS_LL.forEach(r => { const pts = r.pts.map(p => proj(p[0], p[1])), n = pts.length - 1;
+      for (let i = 0; i < n; i++) {
+        const el = svgEl('path', { d: toLine(noisyLine(pts[i], pts[i + 1], 0.15, 2, seededRng(r.name + i))), class: r.border ? 'river wide' : 'river' }, rv);
+        const mid = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+        const cells = REGIONS.map(d => [d.id, Math.hypot(GEO.center[d.id][0] - mid[0], GEO.center[d.id][1] - mid[1])]).sort((a, b) => a[1] - b[1]).slice(0, 3);
+        this.riverSegs.push({ el, river: r.name, border: !!r.border, ws: WATERSHED_OF[r.name], cells: cells.map(c => c[0]), wts: cells.map(c => 1 / (1 + c[1] / 20)), down: n > 1 ? i / (n - 1) : 1 });
+      } });
     const mt = svgEl('g', { class: 'nohit' }, svg);
     svgEl('path', { d: toLine(RIDGE_LL.map(p => proj(p[0], p[1]))), class: 'ridge' }, mt);
     RANGES_LL.forEach(r => svgEl('path', { d: toLine(r.map(p => proj(p[0], p[1]))), class: 'ridge thin' }, mt));

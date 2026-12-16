@@ -166,7 +166,7 @@ function supplyLineAt(fid, rid) { return supplyNet(fid)[rid] || 0; }
 function forageCap(rid, s = G.season) {
   const r = G.regions[rid], L = landOf(r);
   const v = L.farm * L.soil / 80 + L.pasture * 0.5 + L.forest * 0.22 + L.wet * 0.2 + L.rough * 0.05;
-  return v * SEASON_FORAGE[s] * (r.wild ? 0.55 : 1) * 1600 * Math.max(0.2, 1 - (r.forageUsed && r.forageUsed.t === G.turn * 4 + s ? r.forageUsed.n : 0) / 3000);
+  return v * SEASON_FORAGE[s] * (r.wild ? 0.55 : 1) * waterForageMul(r) * 1600 * Math.max(0.2, 1 - (r.forageUsed && r.forageUsed.t === G.turn * 4 + s ? r.forageUsed.n : 0) / 3000);
 }
 // 계절마다 군대의 보급 변화
 function supplyTick(a, s) {

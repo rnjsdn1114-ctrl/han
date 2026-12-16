@@ -306,3 +306,19 @@ table.stab td:last-child { text-align: right; width: 40px; }
 .lifebox .k-migrate { background: #f07a32; color: #f07a32; } .lifebox .k-decline { background: #d0564a; color: #d0564a; }
 .lifebox .pk { background: none !important; }
 .lifebox a { color: #e8c86a; }
+
+/* ---- 물과 땅의 해 ---- */
+.wat { fill: none; stroke: none; }
+.wat.flood { fill: url(#pFlood); }
+.wat.dry { fill: url(#pDry); }
+.wat.scar { fill: url(#pScar); }
+.wat.fresh { animation: watin 1.6s ease-out; }
+@keyframes watin { from { fill-opacity: 0; } to { fill-opacity: 1; } }
+.still .wat.fresh { animation: none; }
+@media (prefers-reduced-motion: reduce) { .wat.fresh { animation: none; } }
+.river.flood { stroke: #8cc4dc; }
+.river.dry { stroke: #6f8f98; stroke-dasharray: 2.2 1.4; }
+#mapLegend i.lg-flood { background: repeating-linear-gradient(0deg, rgba(70,140,190,.6) 0 2px, #a8d8f0 2px 3px); }
+#mapLegend i.lg-dry { background: repeating-linear-gradient(45deg, rgba(205,165,95,.55) 0 3px, rgba(95,62,30,.8) 3px 4px); }
+#mapLegend i.lg-scar { background: radial-gradient(circle, #1e1a16 30%, rgba(55,50,45,.4) 35%); background-size: 5px 5px; }
+.chips.water .w-flood { color: #8cc4dc; } .chips.water .w-drought { color: #e0b060; }
