@@ -406,6 +406,7 @@ function occupy(r, fid, quiet) {
   const f = G.factions[fid];
   if (pf) { const rw = rel(fid, prev); rw.gain = rw.gain || {}; rw.gain[fid] = (rw.gain[fid] || 0) + 1; }
   if (f) civConquest(r, fid, prev);
+  lootOnOccupy(r, fid, prev); // 점령지 몫의 재물 (economy.js)
   if (!quiet) {
     if (fid === G.player) log(`🏴 ${r.name}을(를) 점령했다. (${wasIndep ? '독립 취락' : pf.name + '의 땅'})`, 'good');
     else if (prev === G.player) log(`🔥 ${f.name}이(가) 우리의 ${r.name}을(를) 점령했다!`, 'bad');
@@ -440,7 +441,7 @@ function eliminate(f, why) {
 // ---------- 세력 집계 ----------
 function calcFaction(f) {
   const regs = owned(f.id), subs = subjects(f.id);
-  const t = { food: 0, wood: 0, stone: 0, iron: 0, wealth: 0, labor: 0, rp: 0, inf: 0, cons: 0, upkeep: 0, trade: 0, tribIn: 0, armyWealth: 0, armyFood: 0, admin: 0 };
+  const t = { food: 0, wood: 0, stone: 0, iron: 0, wealth: 0, labor: 0, rp: 0, inf: 0, cons: 0, upkeep: 0, trade: 0, tribIn: 0, armyWealth: 0, armyFood: 0, admin: 0, elite: 0, hoard: 0 };
   for (const r of regs) { const p = regionProd(r, f); for (const k in p) if (k in t) t[k] += p[k]; }
   for (const r of subs) { const p = regionProd(r, null); t.tribIn += p.wealth * 0.25; t.food += p.food * 0.12; t.inf += 0.6; t.labor += p.labor * 0.2; }
   for (const r of regionList()) {
@@ -459,11 +460,15 @@ function calcFaction(f) {
     for (const u in UNITS) t.armyWealth += a.units[u] / 100 * UNITS[u].upkeep * (1 + fx(f, 'upkeep'));
     t.armyFood += armySize(a) / 100 * ARMY_FOOD;
   }
+  t.armyWealth *= armyUpkeepMul(f); // 상비군이 크면 유지비가 가파르게 는다 (economy.js)
+  t.food *= levyFoodMul(f);         // 많이 동원하면 농사짓는 손이 준다 (economy.js)
   const n = regs.length, cap = adminCap(f);
   t.admin = 0.4 * Math.max(0, n - 1) + 2 * Math.max(0, n - cap);
   t.inf = (t.inf + 3 + f.stage * 0.4 + vassalsOf(f.id).length * 1.5) * STAGES[f.stage].inflMul * (1 + fx(f, 'infl'));
   t.rp = rpScale(t.rp) + 0.5; // 규모에 대해 완만하게 (techkeep.js)
-  t.netWealth = t.wealth + t.trade + t.tribIn - t.upkeep - t.armyWealth - t.admin;
+  t.elite = (t.wealth + t.trade + t.tribIn) * eliteShare(f); // 지배층 소비 (economy.js)
+  t.hoard = hoardLoss(f);                                     // 쌓인 재물이 흩어짐 (economy.js)
+  t.netWealth = t.wealth + t.trade + t.tribIn - t.upkeep - t.armyWealth - t.admin - t.elite - t.hoard;
   t.netFood = t.food - t.cons - t.armyFood;
   t.storage = (50 + regs.reduce((s, r) => s + r.pop / 100 * 2 + 120 * bl(r, 'granary'), 0)) * (1 + fx(f, 'storage'));
   f.last = t;
@@ -889,7 +894,7 @@ function phaseProduction(f) {
   for (const k in G.rel) {
     const r = G.rel[k]; if (!r.tribute || r.tribute !== f.id) continue;
     const recv = G.factions[k.split('|').find(x => x !== f.id)]; if (!recv || !recv.alive) continue;
-    const w = Math.max(0, t.wealth * 0.15), fd = Math.max(0, t.food * 0.08);
+    const w = Math.min(Math.max(0, t.wealth * 0.15), Math.max(0, f.stock.wealth)), fd = Math.min(Math.max(0, t.food * 0.08), Math.max(0, f.stock.food)); // 가진 것보다 많이 바치지는 못한다
     f.stock.wealth -= w; f.stock.food -= fd; recv.stock.wealth += w; recv.stock.food += fd;
     // 받는 쪽이 이미 이번 해 생산을 마쳤을 수 있으니 상한을 다시 적용한다 (처리 순서에 따라 999·저장 한도를 넘던 문제)
     if (recv.last && recv.stock.food > recv.last.storage) recv.stock.food = recv.last.storage;

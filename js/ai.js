@@ -12,6 +12,7 @@ const AI = {
     this.develop(f);
     civAI(f);
     gentryAI(f);
+    economyAI(f);
     this.integrate(f);
     this.army(f);
     this.diplomacy(f);
@@ -147,10 +148,11 @@ const AI = {
       const weak = weakNeighbor(o), claim = f.claims && owned(n).some(x => f.claims[x.id] && G.year - f.claims[x.id] < 100);
       const pr = powerRatio(f.id, n);
       if (pr < (weak ? 0.9 : claim ? 1.1 : 1.3)) return null;
-      return { n, s: pr + (weak ? 1 : 0) + (claim ? 1 : 0) - (r.op > 10 ? 0.5 : 0), why: claim ? 'claim' : weak ? 'opportunity' : M.why };
+      const rich = BAL.economy && o.stock.wealth > ECO.richAt;   // 많이 쌓은 이웃은 약탈 목표
+      return { n, s: pr + (weak ? 1 : 0) + (claim ? 1 : 0) + (rich ? 0.5 : 0) - (r.op > 10 ? 0.5 : 0), why: claim ? 'claim' : weak ? 'opportunity' : rich && M.why === 'base' ? 'plunder' : M.why };
     }).filter(Boolean).sort((a, b) => b.s - a.s);
     if (!cand.length) return;
-    const bonus = cand[0].why === 'claim' ? 0.06 : cand[0].why === 'opportunity' ? 0.08 : 0;
+    const bonus = cand[0].why === 'claim' ? 0.06 : cand[0].why === 'opportunity' ? 0.08 : cand[0].why === 'plunder' ? 0.03 : 0;
     if (rnd() < M.p + bonus) { f.warCause = cand[0].why; doDiplo(f.id, cand[0].n, 'war'); }
   },
   moveArmies(f, exile) {

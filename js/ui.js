@@ -150,6 +150,7 @@ const UI = {
   stage() { this.act(advanceStage(G.player)); },
   policy(k) { this.act(policy(G.player, k)); },
   heir() { this.act(designateHeir(G.player)); },
+  tomb() { this.act(buildTomb(G.player)); },
   gentry(k) { this.act(gentryAct(G.player, k)); },
   switchTo(fid) { if (switchPlayer(fid)) { calcAll(); this.render(); this.toast(`${G.factions[fid].name}을(를) 이어서 다스린다.`, 'good'); } },
   law(k, o) { this.act(proposeLaw(G.player, k, o)); },
@@ -733,7 +734,8 @@ const UI = {
       <div class="small">권위 = 우두머리 ${sg(ap.ruler)} · 결속 ${sg(ap.coh)} · 제도 ${sg(ap.inst)} · 단계 ${sg(ap.stage)}</div>
       ${f.crisis && G.year - f.crisis.y < 5 ? `<div class="small neg">최근 계승: ${esc(f.crisis.old)} → ${esc(R.name)}, 위기 ${Math.round(f.crisis.s * 100)}%</div>` : ''}
       <p class="small muted">우두머리가 늙으면 계승이 다가온다. 후계자 정당성이 낮고 제도(문자·기록·행정·성문법·중앙 사법·관료)가 얕을수록, 귀족·지방 유력자가 등을 돌렸을수록 계승이 흔들린다. 부계 직계 상속 법과 후계자 책봉이 계승을 다진다.</p>
-      <button class="btn sm" ${R.heir ? 'disabled' : ''} onclick="UI.heir()">후계자 책봉 <small>영향력 ${25 + f.stage * 5} · 유력자 충성 −4</small></button></details>`; }
+      <button class="btn sm" ${R.heir ? 'disabled' : ''} onclick="UI.heir()">후계자 책봉 <small>영향력 ${25 + f.stage * 5} · 유력자 충성 −4</small></button>
+      <button class="btn sm" ${f.used.tomb && G.year - f.used.tomb < 10 ? 'disabled' : ''} onclick="UI.tomb()" title="재물로 정당성·결속·위신을 산다 (10년에 한 번)">큰 무덤과 제례 <small>${costText(tombCost(f))}</small></button></details>`; }
     // 1c. 호족 (dynasty.js)
     if (!f.commandery) { const gs = gentryState(f), d = capDist(f), hs = gentryRegions(f).sort((a, b) => b.hj - a.hj);
       const risk = r => r.hj >= GENTRY.splitAt && gs.short > 0;
@@ -813,7 +815,7 @@ const UI = {
     const tieList = key => regionList().filter(r => r.ties[f.id] && r.ties[f.id][key] && !r.owner).map(r => r.name);
     return `<h3>경제</h3><table class="eco"><tr><th>자원</th><th>생산</th><th>소비</th><th>순</th><th>보유</th></tr>
       ${row('식량', t.food, t.cons + t.armyFood, fmt(f.stock.food) + '/' + fmt(t.storage))}
-      ${row('재화', t.wealth + t.trade + t.tribIn, t.upkeep + t.armyWealth + t.admin, fmt(f.stock.wealth))}
+      ${row('재화', t.wealth + t.trade + t.tribIn, t.upkeep + t.armyWealth + t.admin + (t.elite || 0) + (t.hoard || 0), fmt(f.stock.wealth))}
       ${row('목재', t.wood, 0, fmt(f.stock.wood))}${row('석재', t.stone, 0, fmt(f.stock.stone))}${row('철', t.iron + fx(f, 'ironFlat') + (hasTech(f, 'iron') ? 1 : 0), 0, fmt(f.stock.iron))}
       ${row('노동력', t.labor, 0, fmt(f.labor))}</table>
       <div class="kv"><span>교역 수입</span><b>${fmt(t.trade, 1)}</b></div>
@@ -821,6 +823,8 @@ const UI = {
       <div class="kv"><span>시설 유지비</span><b>${fmt(t.upkeep, 1)}</b></div>
       <div class="kv"><span>군대 유지 (재화 · 식량)</span><b>${fmt(t.armyWealth, 1)} · ${fmt(t.armyFood, 1)}</b></div>
       <div class="kv"><span>행정 비용 (직할 ${f.regionsN}/${adminCap(f)})</span><b class="${t.admin > 3 ? 'neg' : ''}">${fmt(t.admin, 1)}</b></div>
+      <div class="kv" title="단계·호족·귀족이 늘수록 거둔 재화에서 지배층이 쓰는 몫이 커진다"><span>지배층 소비 (${Math.round(eliteShare(f) * 100)}%)</span><b>${fmt(t.elite || 0, 1)}</b></div>
+      <div class="kv" title="재화 ${ECO.hoardAt}을 넘게 쌓으면 넘는 몫의 ${Math.round(ECO.hoard * 100)}%가 해마다 사치·선물로 흩어진다"><span>쌓인 재물의 흩어짐</span><b>${fmt(t.hoard || 0, 1)}</b></div>
       <div class="kv"><span>연구 / 영향력 (연)</span><b>${fmt(t.rp, 1)} / ${fmt(t.inf, 1)}</b></div>
       <div class="kv"><span>생산 배율 (안정도)</span><b>×${prodMul(f).toFixed(2)}</b></div>
       <h4>교역</h4><p class="small">세력: ${tradeF.map(esc).join(', ') || '없음'}<br>취락: ${tieList('trade').join(', ') || '없음'}</p>
