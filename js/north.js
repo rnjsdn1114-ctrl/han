@@ -7,12 +7,12 @@
 
 const NORTH = {
   hanStart: 85, hanHigh: 80, hanLow: 25, hanPull: 0.08, hanNoise: 3,
-  shockFrom: 1, shockTo: 40, shockP: 0.04, shockAmt: [30, 45],   // 1세기 초 한 번: 왕망의 혼란 [기록]
+  shockFrom: 1, shockTo: 40, shockP: 0.06, shockAmt: [30, 45],   // 1세기 초 한 번: 왕망의 혼란 [기록]
   declineFrom: 150, declineTo: 300,                               // 2세기 후반부터 내려가는 경향 [기록: 후한 말의 혼란]
   supWealth: 0.12, supTroops: 1.5, supRate: 0.07,                  // 본국 지원: 정세 1당 재화 0.12, 병력 1.5명 (목표 병력 = 인구 × 7% × 정세/80)
   farDist: 2, farUpkeep: 1.2, farInteg: 0.5,                       // 치소에서 2칸 이상: 칸마다 (거리−1) × 1.2 재화, 통합 속도 절반
   abandonBelow: 45,                                                // 변경 정리: 정세가 이보다 낮으면 먼 땅을 버린다
-  lowRatio: 3, lowHan: 85, lowP: 0.03,                             // 거둬들이는 것이 유지비의 3배도 안 되는 먼 땅은 정세가 아주 높지 않으면 해마다 3%로 버린다 (현도군 후퇴와 닮은 흐름)
+  lowRatio: 0.15, lowHan: 85, lowP: 0.03,                          // 비용 대비 수입이 가장 좋은 칸의 15%도 안 되는 먼 땅은 정세가 아주 높지 않으면 해마다 3%로 버린다 (현도군 후퇴와 닮은 흐름)
   yieldHan: 40,                                                    // 정세가 이보다 높으면 군현은 조공·속국·항복을 받아들이지 않는다
   revoltHan: 40, revoltStab: 45, revoltP: 0.05, revoltCool: 25,    // 군 내부 반란
   sealHan: 35, sealP: 0.2,                                         // 인수 하사
@@ -96,8 +96,9 @@ function commanderyYear(f) {
   f.hanSup = { w: Math.round(w * 10) / 10, n };
   if (f.isPlayer) return;
   // 변경 정리: 유지비 대비 가치가 낮은 먼 땅을 버린다
-  const far = owned(f.id).filter(r => cmdFar(f, r) > 0).map(r => { const p = regionProd(r, f), cost = cmdFar(f, r) * NORTH.farUpkeep + (p.upkeep || 0), gain = (p.wealth || 0) + 0.3 * (p.food || 0); return { r, v: gain - cost, ratio: gain / Math.max(0.1, cost) }; }).sort((a, b) => a.ratio - b.ratio);
-  const drop = H < NORTH.abandonBelow && rnd() < (NORTH.abandonBelow - H) / 60 ? far[0] : H < NORTH.lowHan && far.length && far[0].ratio < NORTH.lowRatio && rnd() < NORTH.lowP ? far[0] : null;
+  const val = owned(f.id).map(r => { const p = regionProd(r, f), cost = cmdFar(f, r) * NORTH.farUpkeep + (p.upkeep || 0), gain = (p.wealth || 0) + 0.3 * (p.food || 0); return { r, far: cmdFar(f, r) > 0, ratio: gain / Math.max(0.1, cost) }; });
+  const best = Math.max(...val.map(x => x.ratio)), far = val.filter(x => x.far).sort((a, b) => a.ratio - b.ratio);
+  const drop = H < NORTH.abandonBelow && rnd() < (NORTH.abandonBelow - H) / 60 ? far[0] : H < NORTH.lowHan && far.length && far[0].ratio < best * NORTH.lowRatio && rnd() < NORTH.lowP ? far[0] : null;
   if (drop) {
     {
       const r = drop.r;
