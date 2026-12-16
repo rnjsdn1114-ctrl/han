@@ -348,7 +348,9 @@ const PIX = (() => {
     if (bl(r, 'smelter')) { const [x, y] = take(); add('furnace', x - 2, y - 3, { smoke: 2 }); }
     for (; idx < n; ) { const [x, y] = take(); const h = hash(idx, 9, r.id.length);
       const kind = tier === 0 ? (h < 0.85 ? 'pit' : 'hut') : tier === 1 ? (h < 0.5 ? 'pit' : 'hut') : tier === 2 ? (h < 0.2 ? 'pit' : adv && h > 0.85 ? 'tile' : 'hut') : (adv && h > 0.6 ? 'tile' : h < 0.1 ? 'pit' : 'hut');
-      const s = SPR[kind]; add(kind, x - (s[0].length >> 1), y - s.length + 1); }
+      // 밥 짓는 연기: 굶주리는 해에는 오르지 않는다. 겨울엔 더 많은 집에서
+      const s = SPR[kind], hungry = f && f.famine, sm = !hungry && kind !== 'tile' && hash(idx, 11, r.id.length) < (season === 3 ? 0.45 : 0.22);
+      add(kind, x - (s[0].length >> 1), y - s.length + 1, sm ? { smoke: 3, sw: s[0].length } : null); }
     if (bl(r, 'altar')) { const a = -0.9 + hash(1, 2, 3); add('sotdae', Math.round(cx + Math.cos(a) * (outer + 5)), Math.round(cy + Math.sin(a) * (outer + 5)) - 8); }
     // 방어 시설: 목책(1단계) → 토성(2단계 이상)
     const wl = bl(r, 'walls');
@@ -373,6 +375,7 @@ const PIX = (() => {
       else { const top = y < o.y; put(x, y - 1, season === 3 ? PAL.snow[3] : RING_C[top ? 0 : 1]); put(x, y, RING_C[2]); put(x, y + 1, RING_C[3]); if ((x * 7 + y) % 9 === 0) put(x, y - 2, RING_C[4]); }
     }
   }
+  const SMOKE = ['#9a958c', '#b5b0a6', '#cbc6bc'].map(P);
   const RING_C = ['#b49a68', '#a68d5e', '#7e6844', '#4f4129', '#6f6250'].map(P), INK = P('#1d1812');
   function treeSprite(t, season) {
     const x = t.x, y = t.y;
@@ -413,7 +416,7 @@ const PIX = (() => {
     let s = (life ? 'L' : 'N') + Math.round(fr * 40);
     if (life) {
       const wk = waterKind(waterOf(r));
-      s += '|' + (r.wild ? 'w' : '') + houseCount(mainPop(r)) + '/' + tierOf(r) + '/' + (advOf(f) ? 1 : 0) + (f && f.capital === r.id ? 'c' + (f.isState ? 1 : 0) : '') +
+      s += '|' + (r.wild ? 'w' : '') + houseCount(mainPop(r)) + '/' + tierOf(r) + '/' + (advOf(f) ? 1 : 0) + (f && f.famine ? 'F' : '') + (f && f.capital === r.id ? 'c' + (f.isState ? 1 : 0) : '') +
         '|' + BLD.map(b => bl(r, b) || 0).join('') + '|' + fieldCount(r, k) + '|' + (wk === 'flood' || wk === 'drought' ? wk : '') +
         '|' + (r.vil || []).map(v => Math.round(v.x * 4) + ',' + Math.round(v.y * 4) + ':' + vilHuts(r, v)).join(';') +
         '|' + GEO.adj[r.id].filter(nb => roadOK(r, G.regions[nb]) || roadOK(G.regions[nb] || {}, r)).sort().join(',');
@@ -467,7 +470,8 @@ const PIX = (() => {
       else if (o2.pier) { pline([o2.pier[0] + (o2.pier[2] - o2.pier[0]) * 0.6, o2.pier[1] + (o2.pier[3] - o2.pier[1]) * 0.6], [o2.pier[2] + 2, o2.pier[3] + 1], (x, y) => { put(x, y, PAL.bridge[1]); put(x, y + 1, PAL.bridge[0]); }); }
       else if (o2.spr === 'flag') { for (let k = 0; k < 7; k++) put(o2.x, o2.y + k, HOUSE.y); const fc = pack(o2.color), fd = pack(mixc(o2.color, [0, 0, 0], 0.35)); for (let k = 0; k < 4; k++) { put(o2.x + 1 + k, o2.y, fc); put(o2.x + 1 + k, o2.y + 1, k === 3 ? fd : fc); put(o2.x + 1 + k, o2.y + 2, fd); } }
       else { const tone = hash(o2.x, o2.y, 90); if (o2.spr !== 'sotdae') shadow(SPR[o2.spr], o2.x, o2.y); blit(SPR[o2.spr], o2.x, o2.y, (ch, r) => { const v = SPR_COLOR(season, ch, r); return (ch === 'R' || ch === 'r' || ch === 's') && v === HOUSE[ch] ? (tone < 0.3 ? blendP(v, [70, 60, 40], 0.25) : tone > 0.75 ? blendP(v, [210, 190, 140], 0.18) : v) : v; });
-        if (o2.smoke) for (let k = 0; k < 4; k++) put(o2.x + 1 + (k & 1), o2.y - 2 - k * 2, o2.smoke === 2 && k === 0 ? HOUSE.F : HOUSE[k < 2 ? 'g' : 'G']); }
+        if (o2.smoke === 3) { const cx = o2.x + o2.sw - 2; put(cx, o2.y - 1, SMOKE[0]); put(cx + 1, o2.y - 3, SMOKE[1]); put(cx, o2.y - 5, SMOKE[2]); }
+        else if (o2.smoke) for (let k = 0; k < 4; k++) put(o2.x + 1 + (k & 1), o2.y - 2 - k * 2, o2.smoke === 2 && k === 0 ? HOUSE.F : HOUSE[k < 2 ? 'g' : 'G']); }
     }
     if (mode === 'political') paintPolitics(ks);
     occ = null;

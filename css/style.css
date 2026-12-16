@@ -400,3 +400,58 @@ body.pix #pixmap { display: block; }
 #map.pix-base .bd-faction { stroke-width: .7; opacity: .55; }
 #map.pix-base .bd-player { stroke-width: 1; }
 #map.pix.m-ov .terr { opacity: .22; }
+
+/* ===== 나라의 걸음: 한 해 결산 카드 ===== */
+#yearCard { position: absolute; top: 44px; right: 12px; z-index: 6; display: none; }
+#yearCard.chip, #yearCard.open { display: block; }
+#yearCard.chip button { background: rgba(28,24,18,.92); border: 1px solid #6b5a2e; color: #e9dcb8; border-radius: 16px; padding: 4px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+#yearCard.chip button b { color: var(--yc, #f3e2b0); }
+#yearCard.open { width: min(400px, calc(100% - 24px)); max-height: calc(100% - 110px); overflow: auto; background: rgba(26,22,16,.96); border: 1px solid #6b5a2e; border-top: 3px solid var(--yc, #c9a65a); border-radius: 8px; padding: 12px 14px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.55); color: #e9dcb8; animation: ycIn .35s ease-out; }
+@keyframes ycIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+body.still #yearCard.open, #map.still ~ #yearCard.open { animation: none; }
+.tone-great { --yc: #f0c040; } .tone-good { --yc: #8fc46a; } .tone-calm { --yc: #c9b98a; } .tone-warn { --yc: #e0a050; } .tone-bad { --yc: #d0563c; }
+.yc-x { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #a89870; font-size: 16px; cursor: pointer; }
+.yc-head small { color: #a89870; font-size: 12px; letter-spacing: .04em; }
+.yc-head h3 { margin: 2px 0 10px; font-size: 22px; color: var(--yc); letter-spacing: .06em; }
+.yc-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.yc-nums div { background: #231e16; border: 1px solid #3a3122; border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; }
+.yc-nums span { font-size: 11px; color: #a89870; } .yc-nums b { font-size: 16px; color: #f3e6c4; } .yc-nums i { font-style: normal; font-size: 11px; }
+.yc-nums i.flat { color: #776c55; }
+.yc-surv, .growth .surv { border-radius: 6px; padding: 7px 9px; margin-bottom: 10px; background: #231e16; border: 1px solid #3a3122; }
+.yc-surv-l { display: flex; align-items: baseline; gap: 8px; } .yc-surv-l span { font-size: 12px; color: #a89870; } .yc-surv-l b { font-size: 15px; }
+.yc-surv em, .growth .surv em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-left: auto; }
+.yc-surv small { display: block; font-size: 11px; color: #8f8466; margin-top: 3px; }
+.mbar { position: relative; height: 6px; background: #14110c; border-radius: 3px; margin-top: 5px; overflow: hidden; }
+.mbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--rc); }
+.mbar s { position: absolute; top: 0; bottom: 0; width: 1px; background: #4a4030; }
+.r-safe { --rc: #7fb069; } .r-tight { --rc: #d9a531; } .r-danger { --rc: #d0563c; }
+.r-safe em { background: #2e4024; color: #b5dc95; } .r-tight em { background: #4a3a14; color: #f0cf7a; } .r-danger em { background: #4a1e16; color: #f3a08a; }
+.r-danger b { color: #f3a08a; }
+.yc-got { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+.yc-got h5, .growth h4 { width: 100%; margin: 0 0 2px; font-size: 12px; color: #a89870; font-weight: normal; letter-spacing: .05em; }
+.yc-got span { background: #2a2419; border: 1px solid #4a3e28; border-radius: 12px; padding: 2px 8px; font-size: 12px; }
+.yc-got span.g-big { border-color: #c9a65a; color: #f3d98a; }
+.yc-got.lost span { border-color: #5a2a20; color: #e8a898; }
+.yc-miles div { background: linear-gradient(90deg, #4a3a14, transparent); border-left: 3px solid #f0c040; padding: 4px 8px; margin-bottom: 4px; font-size: 13px; }
+.yc-worry { list-style: none; padding: 0; margin: 0 0 8px; } .yc-worry li { font-size: 12.5px; padding: 3px 0 3px 18px; position: relative; color: #e8c890; }
+.yc-worry li::before { content: '!'; position: absolute; left: 3px; top: 3px; width: 11px; height: 11px; border-radius: 50%; background: #8a6a24; color: #1a160f; font-size: 9px; text-align: center; line-height: 11px; font-weight: bold; }
+.yc-worry li.lv2 { color: #f3a08a; } .yc-worry li.lv2::before { background: #c0493a; }
+.yc-ok { font-size: 12.5px; color: #b5dc95; margin-bottom: 8px; }
+.yc-next { border-top: 1px solid #3a3122; padding-top: 7px; font-size: 12px; } .yc-next small { display: block; color: #a89870; margin-top: 3px; }
+/* 상단 식량: 버팀 기간 */
+.food-st em { font-style: normal; } .food-st.r-tight em { color: #f0cf7a; } .food-st.r-danger em { color: #f3a08a; } .food-st.r-safe em { color: #b5dc95; }
+/* 내정: 우리 나라의 걸음 */
+.growth { margin-bottom: 12px; }
+.growth .surv span { font-size: 12px; color: #a89870; display: block; } .growth .surv b { font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.spark { display: grid; grid-template-columns: 70px 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 6px; margin-bottom: 6px; }
+.spark span { font-size: 12px; color: #a89870; } .spark b { font-size: 14px; } .spark small { font-size: 11px; text-align: right; } .spark small em { color: #776c55; font-style: normal; }
+.spark svg { grid-column: 1 / -1; width: 100%; height: 26px; display: block; }
+.spark svg .ms { stroke: #f0c040; stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; opacity: .7; }
+.miles div { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; font-size: 12.5px; padding: 3px 0; border-bottom: 1px dashed #3a3122; }
+.miles small { color: #8f8466; }
+/* 지도: 올해 자란 곳 */
+.grow circle { fill: none; stroke: #f0d070; stroke-width: 1; stroke-dasharray: 2 1.6; animation: growSpin 6s linear infinite; }
+#map.still .grow circle { animation: none; }
+@keyframes growSpin { to { stroke-dashoffset: -36; } }
+/* 그림 지도에서는 우리 나라 취락의 고리만 남겨 깔끔하게 */
+#map.pix-base .labels > g:not(.mine) .pring, #map.pix-base .labels > g:not(.mine) .chief { display: none; }

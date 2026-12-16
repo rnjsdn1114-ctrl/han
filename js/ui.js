@@ -158,9 +158,10 @@ const UI = {
     if (this.mode !== 'play' || G.over) return;
     if (this.playing) { if (this.skipNow) this.skipNow(); return; }
     G.events = [];
+    { const yc = $('#yearCard'); if (yc) { yc.className = ''; yc.innerHTML = ''; } }
     endTurn();
     if (this.selArmy && !G.armies[this.selArmy]) this.selArmy = null;
-    const after = () => { this.render(); this.queue(); };
+    const after = () => { this.yearCardOpen = true; this.render(); this.queue(); };
     if (this.motion() && SEASON_PLAY.snaps.length === 4) this.playSeasons(after); else after();
   },
   // 계절 노동 달력: 지난 1년을 봄→여름→가을→겨울로 짧게 되돌려 보여 준다 (클릭·Enter로 건너뛰기, '움직임' 끄면 생략)
@@ -317,7 +318,7 @@ const UI = {
   render() {
     if (!G) return;
     calcAll();
-    this.renderTop(); this.renderMap(); this.renderLeft(); this.renderRight(); this.renderBottom();
+    this.renderTop(); this.renderMap(); this.renderLeft(); this.renderRight(); this.renderBottom(); this.renderYearCard();
   },
   renderTop() {
     $('#year').textContent = yearStr(G.year);
@@ -327,7 +328,7 @@ const UI = {
     const cur = f.research.cur && TECH_BY[f.research.cur];
     $('#top-stats').innerHTML = `<div class="st name">${flagHTML(f, 30)}<div><b>${esc(f.name)}</b><span>${STAGES[f.stage].name}</span></div></div>` +
       st('인구', fmt(totalPop(f)), undefined, '', '', `직할 ${fmt(f.pop)} · 복속 ${fmt(f.subPop)}`) +
-      st('식량', fmt(f.stock.food), t.netFood, f.stock.food < 15 || t.netFood < 0 ? 'warn' : '', '', `저장 한도 ${fmt(t.storage)}`) +
+      (() => { const m = reserveMonths(f), k = reserveKind(m); return `<div class="st food-st r-${k} ${f.famine || t.netFood < 0 ? 'warn' : ''}" title="비축 식량으로 버틸 수 있는 기간 (한 해 먹는 양 ${fmt(t.cons + t.armyFood)}) · 저장 한도 ${fmt(t.storage)}"><span>식량 · <em>${f.famine ? '굶주림' : m >= 24 ? '2년 넘게' : Math.round(m) + '개월'} 버팀</em></span><b>${fmt(f.stock.food)}<small class="${t.netFood < 0 ? 'neg' : 'pos'}">${t.netFood >= 0 ? '+' : ''}${fmt(t.netFood)}</small></b></div>`; })() +
       `<div class="st" title="목재 · 석재 · 철"><span>자원 (목·석·철)</span><b>${fmt(f.stock.wood)} · ${fmt(f.stock.stone)} · ${fmt(f.stock.iron)}</b></div>` +
       st('재정 (재화)', fmt(f.stock.wealth), t.netWealth, f.stock.wealth < 0 ? 'warn' : '') +
       `<div class="st stabst ${stabClass(f.stab)}" onclick="UI.stabilityDialog()" title="클릭: 안정도 상세"><span>안정도</span><b>${fmt(f.stab)}<small class="${f.stabDelta >= 0 ? 'pos' : 'neg'}">${f.stabDelta >= 0 ? '▲' : '▼'}${fmt(Math.abs(f.stabDelta), 1)}</small></b>${bar(f.stab, 100, 'stab ' + stabClass(f.stab))}</div>` +
@@ -424,6 +425,7 @@ const UI = {
       if (!r.wild) for (const v of r.vil) { const vs = 0.9 + Math.sqrt(villagePop(r, v) / 1000) * 0.6; const c = svgEl('circle', { cx: v.x, cy: v.y, r: vs, class: 'vil ' + st.k + (isNewVillage(v) ? ' young' : '') }, e.vg); if (f && st.k !== 'sphere') c.setAttribute('stroke', mix(f.color, '#000000', 0.35)); }
       // 취락 아이콘
       e.icon.innerHTML = '';
+      e.g.classList.toggle('mine', play && ctlOf(r) === G.player);
       const x = 0, y = 0;
       if (!r.wild) {
         const s = 1.3 + Math.sqrt(r.pop / 1000) * 0.8;
@@ -437,6 +439,8 @@ const UI = {
         if (isChief(r)) { const fg = svgEl('g', { class: 'chief' }, e.icon), px = R + 1, h = 6; svgEl('line', { x1: px, y1: 1.5, x2: px, y2: -h }, fg); svgEl('path', { d: `M${px},${-h}L${px + 4.4},${-h + 1.4}L${px},${-h + 2.8}Z` }, fg); const t = svgEl('title', {}, fg); t.textContent = `유력 취락 — 따르는 취락 ${followersOf(r).length}곳`; }
         svgEl('circle', { cx: x, cy: y, r: R, class: 'pring k-' + pr.k, 'stroke-dasharray': `${(C * fill).toFixed(2)} ${C.toFixed(2)}`, transform: `rotate(-90)` }, e.icon);
       } else if (r.colonize) svgEl('circle', { cx: x, cy: y, r: 2.4, class: 'colonize' }, e.icon);
+      // 올해 우리 나라에서 자란 곳: 새 시설·새 마을·얻은 땅 (다음 턴까지)
+      const yc = G.yearCard; if (play && yc && yc.turn === G.turn && yc.marks.includes(id) && this.mapMode !== 'nature') { const gm = svgEl('g', { class: 'grow' }, e.icon); svgEl('circle', { r: 7 }, gm); const t = svgEl('title', {}, gm); t.textContent = '올해 자란 곳: ' + [...yc.built.filter(b => b.rid === id).map(b => b.t), ...yc.newVil.filter(v => v.rid === id).map(v => '새 마을 ' + v.t), ...(yc.gained.includes(r.name) ? ['새로 얻은 땅'] : [])].join(', '); }
       if (showOv) this.drawContest(r, e);
       if (this.mapMode === 'strategy' && play) this.stratMark(r, e);
       e.pol.textContent = r.wild ? (r.colonize ? '개척 중' : '') : (st.k === 'direct' || st.k === 'subject' ? f.name : r.polity);
@@ -454,6 +458,56 @@ const UI = {
     const a = this.selArmy && G.armies[this.selArmy];
     $('#hint').textContent = a ? `${a.name} 선택됨 — 이동·공격할 지역을 클릭하세요 · 같은 지역 클릭: 정지 · 우클릭/ESC: 선택 해제` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
     $('#hint').classList.toggle('on', !!a);
+  },
+  // ---------- 나라의 걸음 ----------
+  // 한 해 결산 카드: 턴이 끝나면 지도 위에 뜬다. 닫으면 작은 단추로 남아 다시 열 수 있다
+  renderYearCard() {
+    let el = $('#yearCard'); if (!el) { el = document.createElement('div'); el.id = 'yearCard'; $('#center').appendChild(el); }
+    const c = G && G.yearCard, f = G && G.factions[G.player];
+    if (this.mode !== 'play' || !c || !f || c.turn !== G.turn || this.playing) { el.className = ''; el.innerHTML = ''; return; }
+    if (!this.yearCardOpen) { el.className = 'chip tone-' + c.tone; el.innerHTML = `<button onclick="UI.yearCardOpen=true;UI.renderYearCard()">${yearStr(c.y)} · <b>${c.name}</b> ▾</button>`; return; }
+    const arrow = (v, unit = '') => !v ? '<i class="flat">–</i>' : `<i class="${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '▲' : '▼'}${fmt(Math.abs(v))}${unit}</i>`;
+    const m = c.months, k = reserveKind(m), mw = Math.min(100, m / 12 * 100);
+    const got = [
+      ...(c.stage ? [`<span class="g-big">📈 '${c.stage}' 단계로</span>`] : []),
+      ...c.gained.map(n => `<span>🗺 ${n}</span>`), ...c.built.map(b => `<span>${b.icon} ${b.t}</span>`), ...c.newVil.map(v => `<span>🏘 새 마을 ${v.t}</span>`),
+      ...c.techs.map(t => `<span>🔧 ${t}</span>`), ...c.trads.map(t => `<span>📜 전통: ${t}</span>`), ...(c.wins ? [`<span>⚔ 승전 ${c.wins}</span>`] : []),
+    ];
+    const lostL = [...c.lost.map(n => `<span>🔥 ${n}을(를) 잃음</span>`), ...c.lostVil.map(v => `<span>🏚 마을이 비었다: ${v.t}</span>`), ...(c.losses ? [`<span>⚔ 패전 ${c.losses}</span>`] : []), ...(c.raids ? [`<span>🔥 가을걷이 피해 ${c.raids}곳</span>`] : [])];
+    const ch = stageChecks(f), next = STAGES[f.stage + 1], nOk = ch ? ch.filter(x => x.ok).length : 0, todo = ch && ch.find(x => !x.ok);
+    el.className = 'open tone-' + c.tone;
+    el.innerHTML = `<button class="yc-x" title="접기" onclick="UI.yearCardOpen=false;UI.renderYearCard()">▴</button>
+      <div class="yc-head"><small>${yearStr(c.y)}의 결산 · ${esc(f.name)}</small><h3>${c.name}</h3></div>
+      <div class="yc-nums">
+        <div><span>백성</span><b>${fmt(c.d.pop[0])}</b>${arrow(c.d.pop[1])}</div>
+        <div><span>다스리는 곳</span><b>${c.d.land[0]}</b>${arrow(c.d.land[1])}</div>
+        <div><span>군사</span><b>${fmt(c.d.troops[0])}</b>${arrow(Math.round(c.d.troops[1]))}</div>
+        <div><span>안정도</span><b>${fmt(c.d.stab[0])}</b>${arrow(Math.round(c.d.stab[1]))}</div>
+      </div>
+      <div class="yc-surv r-${k}"><div class="yc-surv-l"><span>식량 비축</span><b>${f.famine ? '바닥 — 굶주림' : m >= 24 ? '2년 넘게 버팀' : Math.round(m) + '개월 버팀'}</b><em>${RESERVE_NAME[k]}</em></div><div class="mbar"><i style="width:${mw}%"></i><s style="left:25%"></s><s style="left:50%"></s></div><small>올해 식량 ${c.d.food[1] >= 0 ? '+' : ''}${fmt(c.d.food[1])} · 3개월 아래면 위태, 6개월 아래면 빠듯</small></div>
+      ${got.length ? `<div class="yc-got"><h5>올해 일군 것</h5>${got.join('')}</div>` : '<div class="yc-got"><h5>올해 일군 것</h5><span class="muted">새로 생긴 것은 없다 — 건설·연구·외교로 나라를 키우자</span></div>'}
+      ${lostL.length ? `<div class="yc-got lost"><h5>잃은 것</h5>${lostL.join('')}</div>` : ''}
+      ${c.miles.length ? `<div class="yc-miles">${c.miles.map(x => `<div>🏆 <b>이정표</b> ${x.icon} ${x.t}</div>`).join('')}</div>` : ''}
+      ${c.worries.length ? `<ul class="yc-worry">${c.worries.map(w => `<li class="lv${w.lv}">${w.t}</li>`).join('')}</ul>` : '<div class="yc-ok">백성이 걱정 없이 한 해를 났다</div>'}
+      ${ch ? `<div class="yc-next"><span>다음 단계 <b>${next.name}</b> · ${nOk}/${ch.length}</span>${bar(nOk, ch.length)}${todo ? `<small>남은 일: ${todo.t} (지금 ${todo.v})</small>` : '<small class="pos">모든 조건을 채웠다 — 내정에서 발전할 수 있다</small>'}</div>` : ''}`;
+  },
+  // 우리 나라의 걸음: 해마다의 기록 그래프와 이정표
+  growthPanel(f) {
+    const h = f.hist || [], m = reserveMonths(f), k = reserveKind(m);
+    const spark = (key, color, label, fmtv = fmt) => {
+      const pts = h.slice(-120); if (pts.length < 2) return `<div class="spark"><span>${label}</span><b>${fmtv(key === 'pop' ? totalPop(f) : key === 'land' ? f.regionsN + f.subsN : key === 'stab' ? f.stab : 0)}</b><small class="muted">한 해가 지나면 그래프가 생긴다</small></div>`;
+      const vs = pts.map(p => p[key]), lo = Math.min(...vs), hi = Math.max(...vs), W = 150, H = 30, sx = i => (i / (pts.length - 1) * W).toFixed(1), sy = v => (H - 2 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * (H - 4)).toFixed(1);
+      const d = vs.map((v, i) => `${i ? 'L' : 'M'}${sx(i)},${sy(v)}`).join(''), first = vs[0], last = vs[vs.length - 1], ch = last - first;
+      const ms = (f.miles || []).filter(x => x.y >= pts[0].y).map(x => { const i = pts.findIndex(p => p.y >= x.y); return i < 0 ? '' : `<line x1="${sx(i)}" x2="${sx(i)}" y1="0" y2="${H}" class="ms"><title>${yearStr(x.y)} ${x.t}</title></line>`; }).join('');
+      return `<div class="spark"><span>${label}</span><b>${fmtv(last)}</b><small class="${ch >= 0 ? 'pos' : 'neg'}">${ch >= 0 ? '▲' : '▼'}${fmtv(Math.abs(ch))} <em>${pts.length}년</em></small><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ms}<path d="${d}L${W},${H}L0,${H}Z" fill="${color}" opacity=".16"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg></div>`;
+    };
+    const miles = (f.miles || []).slice(-5).reverse();
+    return `<div class="growth">
+      <div class="surv r-${k}"><span>백성 ${fmt(totalPop(f))}명의 식량</span><b>${f.famine ? '굶주림' : m >= 24 ? '2년 넘게' : Math.round(m) + '개월'} 버팀 <em>${RESERVE_NAME[k]}</em></b><div class="mbar"><i style="width:${Math.min(100, m / 12 * 100)}%"></i><s style="left:25%"></s><s style="left:50%"></s></div></div>
+      <h4>우리 나라의 걸음</h4>
+      ${spark('pop', '#d9b35a', '백성')}${spark('land', '#7fb069', '다스리는 곳', v => fmt(v))}${spark('food', '#c9a06a', '식량 비축')}${spark('stab', '#8ab4d8', '안정도')}
+      ${miles.length ? `<div class="miles">${miles.map(x => `<div><i>${x.icon}</i><b>${x.t}</b><small>${yearStr(x.y)}</small></div>`).join('')}</div>` : '<p class="small muted">이정표: 백성 수·땅·첫 시설·국가 선포 같은 순간이 여기에 남는다.</p>'}
+    </div>`;
   },
   // 그림 지도(픽셀): 기본으로 켜져 있고 '그림 지도' 단추로 예전 색칠 지도로 돌아갈 수 있다. 게임 규칙·저장과 무관한 보기 설정
   pixOn() { if (typeof PIX === 'undefined') return false; let v = null; try { v = localStorage.getItem('han_pixel'); } catch (e) {} return v !== '0'; },
@@ -635,7 +689,7 @@ const UI = {
   tab_domestic(f) {
     const ch = stageChecks(f), next = STAGES[f.stage + 1];
     const goals = HISTORIC_STATES.map(H => { const s = historicStatus(f, H); return `<div class="goal"><b>${H.name}</b> <span>${s.coreOk ? '중심지 ✔' : '중심지 ✘'} · 지역 ${s.n}/${H.need}</span>${bar(s.n / H.need * (s.coreOk ? 1 : 0.6), 1)}</div>`; }).join('');
-    return `<h3>내정</h3>
+    return `<h3>내정</h3>${this.growthPanel(f)}
       <div class="stages">${STAGES.map(S => `<div class="stg ${S.id < f.stage ? 'done' : S.id === f.stage ? 'cur' : ''}" title="직접 지배 한도 ${S.admin} · 동원 ${Math.round(S.levy * 100)}% · 외교 ${S.diplo} · 군사 ${S.mil}"><i>${S.id + 1}</i>${S.name}</div>`).join('')}</div>
       <div class="kv"><span>현재 단계</span><b>${STAGES[f.stage].name}</b></div>
       <div class="kv"><span>직접 지배 / 한도</span><b class="${f.regionsN > adminCap(f) ? 'neg' : ''}">${f.regionsN} / ${adminCap(f)}</b></div>
@@ -648,7 +702,7 @@ const UI = {
       ${this.stabTable(f)}${this.stabEffects(f)}
       <h4>통치 정책</h4>
       <div class="grid2b">${Object.entries(POLICIES).map(([k, P]) => { const c = P.cost(f); return `<button class="btn sm" ${f.used[k] === G.year ? 'disabled' : ''} onclick="UI.policy('${k}')" title="${P.desc}">${P.name}<small>${Object.keys(c).length ? costText(c) : P.desc.split('.')[0]}</small></button>`; }).join('')}</div>
-      <h4>역사적 국가 형성 목표</h4>${goals}`;
+      <details class="civ"><summary>역사적 국가 형성 목표</summary>${goals}</details>`;
   },
   tab_civ(f) {
     const c = civOf(f), pct = x => Math.round(x * 100), sg = v => (v > 0 ? '+' : '') + v;

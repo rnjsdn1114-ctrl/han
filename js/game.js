@@ -839,6 +839,7 @@ function endTurn() {
   if (G.over) return;
   G.reportQueue = [];
   calcAll();
+  const snap = typeof nationSnap === 'function' && G.player && G.factions[G.player] && G.factions[G.player].alive ? nationSnap(G.factions[G.player]) : null; // 나라의 걸음: 한 해 전
   const fs = Object.values(G.factions).filter(f => f.alive);
   fs.forEach(phaseProduction);               // 1. 식량 및 자원 생산
   phasePopulation(fs);                       // 2. 인구 변화
@@ -857,6 +858,7 @@ function endTurn() {
   for (const r of regionList()) if (r.occ > 0) r.occ--;
   calcAll();
   for (const f of Object.values(G.factions)) if (f.alive) f.labor = f.last.labor;
+  if (snap) chronicleYear(snap);             // 13. 나라의 걸음: 한 해 결산·성장 기록·이정표 (규칙과 무관)
   checkGameOver();
   saveGame();
 }
