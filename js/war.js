@@ -111,6 +111,20 @@ function sumUnits(arr) { const s = { inf: 0, arc: 0, cav: 0 }; arr.forEach(a => 
 const uTot = u => u.inf + u.arc + u.cav;
 function wAvg(arr, k, def = 0) { const n = arr.reduce((s, a) => s + armySize(a), 0); return n ? arr.reduce((s, a) => s + (a[k] === undefined ? def : a[k]) * armySize(a), 0) / n : def; }
 function supplyFactor(s) { return s >= 50 ? 1 : 0.55 + 0.45 * s / 50; }
+// 전열 폭 [가설]: 지형마다 한 번에 맞붙을 수 있는 병력에 한계가 있다. 넘치는 병력은 예비대가 되어
+// 전열을 교대하고 사기를 받쳐 주지만, 전투력에는 40%만 보탠다. 강을 건너거나 고개를 넘으면 더 좁다.
+const FRONTAGE = { plain: 4000, river: 3500, coast: 3000, hill: 2500, forest: 1800, marsh: 1500, mountain: 1200 };
+// 병종별 손실 가중치: 원거리 교전은 앞줄 보병이, 근접은 보병·기병이, 패주 뒤 추격은 걸음이 느린 보병·궁병이 받는다
+const LOSS_W = { ranged: { inf: 1.3, arc: 0.6, cav: 0.7 }, melee: { inf: 1.1, arc: 0.6, cav: 1.0 }, chase: { inf: 1.1, arc: 1.2, cav: 0.4 } };
+// 대열(응집): 사기와 따로 교전마다 깎인다. 무너지면 전투력 ×0.7, 사기 하락 ×1.5
+const COH_BREAK = 25;
+function engagedShare(n, cap) { return n <= cap ? 1 : (cap + 0.4 * (n - cap)) / n; }
+function takeLoss(U, frac, kind, extra) {
+  const n = uTot(U); if (!n || frac <= 0) return;
+  const w = Object.assign({}, LOSS_W[kind]); if (extra) for (const u in extra) w[u] *= extra[u];
+  const sw = Object.keys(UNITS).reduce((s, u) => s + w[u] * U[u], 0) / n;
+  for (const u in UNITS) U[u] = Math.round(U[u] * (1 - clamp(frac * w[u] / sw, 0, 0.9)));
+}
 
 // atk/def: 군대 배열. opts: { garrison, from, edge, rng, dry, season }
 function battle(rid, atk, def, opts = {}) {
@@ -122,7 +136,7 @@ function battle(rid, atk, def, opts = {}) {
   const dFid = def.length ? def[0].fid : ctlOf(r);
   const dF = dFid ? G.factions[dFid] : null;
   const withG = !!opts.garrison && !r.wild && !opts.edge;
-  const crossing = opts.from && !opts.edge ? GEO.riverEdge[opts.from + '|' + rid] : null;
+  const crossing = opts.from && !opts.edge && !riverFrozen(opts.from, rid) ? GEO.riverEdge[opts.from + '|' + rid] : null;
   const pass = opts.from && !opts.edge && NATURE.passEdge[opts.from + '|' + rid];
   const aid = withG ? leadAid(r) : [], aidN = aid.reduce((s, o) => s + o.n, 0), gOwn = withG ? Math.round(r.garrison) : 0;
   const aU0 = sumUnits(atk), dU0 = sumUnits(def), g0 = gOwn + aidN;
@@ -149,10 +163,13 @@ function battle(rid, atk, def, opts = {}) {
   if (def.length) { const dExp = wAvg(def, 'exp', 20), dFat = wAvg(def, 'fatigue', 0); dMods.push({ l: `숙련도 ${Math.round(dExp)}`, v: 0.88 + 0.004 * dExp }); if (dFat > 5) dMods.push({ l: `피로 ${Math.round(dFat)}`, v: 1 - 0.003 * dFat }); }
   const dTech = 1 + fx(dF, 'def') + fx(dF, 'atk') * 0.5; if (dTech > 1) dMods.push({ l: '기술 (무기·방어)', v: dTech });
   const statA = aMods.reduce((p, m) => p * m.v, 1), statD = dMods.reduce((p, m) => p * m.v, 1);
+  const capD = Math.round(FRONTAGE[tKey] * (crossing ? 0.7 : 1) * (pass ? 0.7 : 1)), capA = Math.round(capD * (walls ? 0.8 : 1));
 
   const aU = { ...aU0 }, dU = { ...dU0 }; let gar = g0;
   let aM = wAvg(atk, 'morale', 60), dM = dSupN ? (def.reduce((s, a) => s + a.morale * armySize(a), 0) + 60 * g0) / dSupN : 60;
   const aM0 = aM, dM0 = dM;
+  let cA = clamp(100 - aFat * 0.4 + (aExp - 20) * 0.25, 55, 115), cD = clamp(100 - wAvg(def, 'fatigue', 0) * 0.4 + (wAvg(def, 'exp', 20) - 20) * 0.25 + (withG ? 10 : 0), 55, 115);
+  let brkA = false, brkD = false;
   const phases = [];
   // 1. 조우: 기습 판정
   const mobA = aC ? aC.mob : 2, mobD = dC ? dC.mob : 2;
@@ -167,12 +184,15 @@ function battle(rid, atk, def, opts = {}) {
   const tA = readTactic(aC, iA, iD, aU, tKey, rnd), tD = def.length ? readTactic(dC, iD, iA, dU, tKey, rnd) : 'shield';
   const tacA = TACTICS[tA].beats.includes(tD) ? TAC_WIN : 1, tacD = TACTICS[tD].beats.includes(tA) ? TAC_WIN : 1;
   phases.push({ k: 'tac', l: '전술 선택', note: `${TACTICS[tA].name} vs ${TACTICS[tD].name} — ${tacA > 1 ? '공격군 전술 우세' : tacD > 1 ? '방어군 전술 우세' : '상성 없음'}` });
+  { const nA = uTot(aU), nD = uTot(dU) + gar;
+    if (nA > capA || nD > capD) phases.push({ k: 'front', l: '전열 폭', note: `${T.name}${crossing ? '·강' : ''}${pass ? '·고개' : ''}의 전열은 약 ${fmt(capA)}${capA !== capD ? '/' + fmt(capD) : ''}명 — 공격군 ${fmt(Math.min(nA, capA))}명${nA > capA ? `(예비 ${fmt(nA - capA)})` : ''}, 방어군 ${fmt(Math.min(nD, capD))}명${nD > capD ? `(예비 ${fmt(nD - capD)})` : ''}이 맞붙는다` }); }
   const muA = aC ? aC.mu : 2, muD = dC ? dC.mu : 2;
   const routA = aC ? CPERS[aC.pers].rout : 20, routD = dC ? CPERS[dC.pers].rout : 20;
   const power = (U, side, kind, g) => {
     // 병종 값: 공격측은 공격력, 방어측은 공격·방어의 평균. 방어 이점은 주로 지형·시설 보정에서 나온다.
-    const tac = side === 'a' ? tA : tD, uv = u => side === 'a' ? UNITS[u].atk : (UNITS[u].atk + UNITS[u].def) / 2;
-    const cavM = T.cav * (tac === 'flank' ? 1.4 : 1);
+    const tac = side === 'a' ? tA : tD, opp = side === 'a' ? tD : tA, uv = u => side === 'a' ? UNITS[u].atk : (UNITS[u].atk + UNITS[u].def) / 2;
+    // 방진을 친 보병 앞에서 기병 돌격은 힘을 잃는다
+    const cavM = T.cav * (tac === 'flank' ? 1.4 : 1) * (opp === 'shield' ? 0.75 : 1);
     const arcTerr = side === 'd' && ['hill', 'mountain', 'forest'].includes(tKey) ? 1.2 : 1;
     if (kind === 'ranged') return (U.arc * 1.5 * arcTerr * (tac === 'volley' ? 1.6 : 1) + U.inf * 0.3 + U.cav * 0.2) + g * 0.4;
     return U.inf * uv('inf') + U.cav * uv('cav') * cavM + U.arc * 0.5 * uv('arc') * arcTerr + g * 0.9;
@@ -180,20 +200,30 @@ function battle(rid, atk, def, opts = {}) {
   const tacPow = t => t === 'charge' ? 1.1 : t === 'shield' ? 0.95 : t === 'delay' ? 0.85 : 1;
   const lossMul = (mine, other) => (mine === 'charge' ? 1.1 : 1) * (mine === 'shield' ? 0.85 : 1) * (mine === 'delay' || other === 'delay' ? 0.7 : 1);
   let routed = null;
-  // 전투 운: 전투 전체의 기세(0.85~1.15)와 매 교전의 운(0.75~1.25)
-  const fortA = 0.85 + rnd() * 0.3, fortD = 0.85 + rnd() * 0.3;
+  // 전투 운: 전투 전체의 기세(0.8~1.2)와 매 교전의 운(0.75~1.25)
+  const fortA = 0.8 + rnd() * 0.4, fortD = 0.8 + rnd() * 0.4;
   const round = (label, kind, k, first) => {
     const surA = first && surprise === 'att' ? 1.35 : 1, surD = first && surprise === 'def' ? 1.35 : 1;
     const ambA = kind === 'melee' && first && tA === 'ambush' ? 1.25 : 1, ambD = kind === 'melee' && first && tD === 'ambush' ? 1.25 : 1;
-    const A = power(aU, 'a', kind, 0) * statA * tacA * tacPow(tA) * surA * ambA * (0.5 + aM / 200) * fortA * (0.75 + rnd() * 0.5);
-    const D = power(dU, 'd', kind, gar) * statD * tacD * tacPow(tD) * surD * ambD * (0.5 + dM / 200) * fortD * (0.75 + rnd() * 0.5);
+    const nA = uTot(aU), nD = uTot(dU) + gar, eA = engagedShare(nA, capA), eD = engagedShare(nD, capD);
+    const lineA = Math.min(1, capA / Math.max(1, nA)), lineD = Math.min(1, capD / Math.max(1, nD));
+    const A = power(aU, 'a', kind, 0) * eA * statA * tacA * tacPow(tA) * surA * ambA * (0.5 + aM / 200) * (brkA ? 0.7 : 1) * fortA * (0.75 + rnd() * 0.5);
+    const D = power(dU, 'd', kind, gar) * eD * statD * tacD * tacPow(tD) * surD * ambD * (0.5 + dM / 200) * (brkD ? 0.7 : 1) * fortD * (0.75 + rnd() * 0.5);
     const ratio = A / Math.max(1, D);
-    const lD = clamp(k * Math.pow(ratio, 0.9), 0.01, 0.4) * lossMul(tD, tA), lA = clamp(k * Math.pow(1 / Math.max(ratio, 0.01), 0.9), 0.01, 0.4) * lossMul(tA, tD);
-    for (const u in UNITS) { aU[u] = Math.round(aU[u] * (1 - lA)); dU[u] = Math.round(dU[u] * (1 - lD)); }
-    gar = Math.round(gar * (1 - lD));
-    aM -= (lA * 100 + (ratio < 0.8 ? 6 : 0)) * (1 - 0.025 * muA) * (tA === 'delay' ? 0.7 : 1);
-    dM -= (lD * 100 + (ratio > 1.25 ? 6 : 0)) * (1 - 0.025 * muD) * (tD === 'delay' ? 0.7 : 1);
-    phases.push({ k: kind, l: label, A: Math.round(A), D: Math.round(D), lossA: lA, lossD: lD, aM: Math.round(aM), dM: Math.round(dM) });
+    // 손실률은 맞붙은 전열 기준. 예비대는 다치지 않는다
+    const lD = clamp(k * Math.pow(ratio, 0.75), 0.01, 0.4) * lossMul(tD, tA), lA = clamp(k * Math.pow(1 / Math.max(ratio, 0.01), 0.75), 0.01, 0.4) * lossMul(tA, tD);
+    const flankA = kind === 'melee' && tA === 'flank' && tacA > 1, flankD = kind === 'melee' && tD === 'flank' && tacD > 1;
+    takeLoss(aU, lA * lineA, kind, flankD ? { arc: 1.5 } : null); takeLoss(dU, lD * lineD, kind, flankA ? { arc: 1.5 } : null);
+    gar = Math.round(gar * (1 - lD * lineD));
+    aM -= (lA * 100 * (0.5 + 0.5 * lineA) + (ratio < 0.8 ? 6 : 0)) * (1 - 0.025 * muA) * (tA === 'delay' ? 0.7 : 1) * (brkA ? 1.5 : 1);
+    dM -= (lD * 100 * (0.5 + 0.5 * lineD) + (ratio > 1.25 ? 6 : 0)) * (1 - 0.025 * muD) * (tD === 'delay' ? 0.7 : 1) * (brkD ? 1.5 : 1);
+    // 대열: 손실, 기습, 전술 패배, 험지 공격, 밀리는 기세가 깎는다. 지휘관 전술이 높을수록 덜 흐트러진다
+    const tacOfA = aC ? aC.tac : 2, tacOfD = dC ? dC.tac : 2, roughAtk = kind === 'melee' && !opts.edge && ROUGH.includes(tKey);
+    cA -= (lA * 110 + (first && surprise === 'def' ? 15 : 0) + (tacD > 1 ? 8 : 0) + (roughAtk ? 6 : 0) + (ratio < 0.8 ? 6 : 0) + rnd() * 24) * (1 - 0.03 * tacOfA);
+    cD -= (lD * 110 + (first && surprise === 'att' ? 15 : 0) + (tacA > 1 ? 8 : 0) + (ratio > 1.25 ? 6 : 0) + rnd() * 24) * (1 - 0.03 * tacOfD);
+    phases.push({ k: kind, l: label, A: Math.round(A), D: Math.round(D), lossA: lA * lineA, lossD: lD * lineD, aM: Math.round(aM), dM: Math.round(dM) });
+    if (!brkA && cA < COH_BREAK) { brkA = true; aM -= 6; phases.push({ k: 'coh', l: '대열 붕괴', note: `공격군 대열이 무너졌다 (이후 전투력 ×0.7, 사기 하락 ×1.5)` }); }
+    if (!brkD && cD < COH_BREAK) { brkD = true; dM -= 6; phases.push({ k: 'coh', l: '대열 붕괴', note: `방어군 대열이 무너졌다 (이후 전투력 ×0.7, 사기 하락 ×1.5)` }); }
     // 5. 사기 판정
     if (aM < routA || uTot(aU) < 10) routed = 'att';
     else if (dM < routD || uTot(dU) + gar < 10) routed = 'def';
@@ -204,7 +234,7 @@ function battle(rid, atk, def, opts = {}) {
   if (!routed) round('주력 충돌 1', 'melee', 0.09, true);
   if (!routed) round('주력 충돌 2', 'melee', 0.09, false);
   // 6. 지속 또는 패주
-  const curA = power(aU, 'a', 'melee', 0) * statA * tacA * (0.5 + aM / 200) * fortA, curD = power(dU, 'd', 'melee', gar) * statD * tacD * (0.5 + dM / 200) * fortD;
+  const curA = power(aU, 'a', 'melee', 0) * engagedShare(uTot(aU), capA) * statA * tacA * (0.5 + aM / 200) * (brkA ? 0.7 : 1) * fortA, curD = power(dU, 'd', 'melee', gar) * engagedShare(uTot(dU) + gar, capD) * statD * tacD * (0.5 + dM / 200) * (brkD ? 0.7 : 1) * fortD;
   const close = curA / Math.max(1, curD);
   const band = tA === 'delay' || tD === 'delay' ? [0.6, 1.6] : [0.7, 1.4];
   const cont = !routed && opts.allowCont && (opts.season || 1) < 3 && close > band[0] && close < band[1] && aM > 30 && dM > 30;
@@ -212,14 +242,15 @@ function battle(rid, atk, def, opts = {}) {
   if (cont) phases.push({ k: 'cont', l: '전투 지속', note: '승부가 나지 않아 다음 계절에도 전투가 이어진다' });
   else {
     // 7. 승패 판정
-    attWin = routed ? routed === 'def' : curA > curD;
+    attWin = routed ? routed === 'def' : rnd() < Math.pow(curA, 1.6) / (Math.pow(curA, 1.6) + Math.pow(curD, 1.6));   // 결전의 운: 우세한 쪽이 이길 가능성이 크지만 숫자대로만 끝나지는 않는다
     // 8. 추격 및 후퇴
     const loserU = attWin ? dU : aU, wMob = attWin ? mobA : mobD, lMob = attWin ? mobD : mobA;
     const routK = routed ? 0.12 : 0.05;
     scattered = Math.round(uTot(loserU) * routK);
     const pk = clamp(0.03 + 0.015 * (wMob - lMob) + (routed ? 0.05 : 0) + ((attWin ? aU : dU).cav > 0 && T.cav >= 1 ? 0.03 : 0), 0.01, 0.18);
     pursuit = Math.round(uTot(loserU) * (1 - routK) * pk); captured = Math.round(pursuit * 0.4);
-    for (const u in UNITS) loserU[u] = Math.round(loserU[u] * (1 - routK) * (1 - pk));
+    for (const u in UNITS) loserU[u] = Math.round(loserU[u] * (1 - routK));
+    takeLoss(loserU, pk, 'chase');
     if (attWin) gar = 0;
     aM = clamp(aM + (attWin ? 10 : -12), 5, 100); dM = clamp(dM + (attWin ? -12 : 10), 5, 100);
     phases.push({ k: 'end', l: '승패 · 추격', note: `${attWin ? '공격군' : '방어군'} 승리${routed ? ` (${routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}. 추격으로 ${fmt(pursuit)}명 추가 손실, 포로 ${fmt(captured)}명` });
@@ -232,7 +263,7 @@ function battle(rid, atk, def, opts = {}) {
     id: 'b' + G.turn + '_' + (G.season || 0) + '_' + Math.floor(Math.random() * 1e6), year: G.year, season: SEASONS[G.season || 0], rid, region: r.name, terrain: tKey, crossing, pass: !!pass, edge: !!opts.edge,
     att: { fid: aF.id, name: aF.name, armies: atk.map(a => a.name), start: aU0, end: { ...aU }, mods: aMods, morale: [Math.round(aM0), Math.round(aM)], general: aC ? aC.name : null, cmd: cmdInfo(aC), tactic: TACTICS[tA].name },
     def: { fid: dFid, name: dF ? dF.name : `${r.polity || r.name} 주민`, armies: def.map(a => a.name), start: dU0, end: { ...dU }, garrison: [g0, gar], mods: dMods, morale: [Math.round(dM0), Math.round(dM)], general: dC ? dC.name : null, cmd: cmdInfo(dC), tactic: TACTICS[tD].name },
-    tacWin: tacA > 1 ? 'att' : tacD > 1 ? 'def' : null, surprise, phases, rounds: melee, routed, scattered, pursuit, captured, attWin, cont,
+    tacWin: tacA > 1 ? 'att' : tacD > 1 ? 'def' : null, surprise, front: [capA, capD], broke: [brkA, brkD], phases, rounds: melee, routed, scattered, pursuit, captured, attWin, cont,
     powA: melee[0] ? melee[0].A : 0, powD: melee[0] ? melee[0].D : 0, finalA: Math.round(curA), finalD: Math.round(curD),
     lossA: uTot(aU0) - uTot(aU), lossD: uTot(dU0) + g0 - uTot(dU) - gar,
   };
@@ -309,6 +340,7 @@ function finishFight(fgt, atk, def, rep) {
     atk.forEach(x => { if (!G.armies[x.id]) return; if (fgt.from && !fgt.edge && safeFor(x, fgt.from, fgt.dFid)) { x.loc = fgt.from; x.path = []; x.dest = null; } else { const res = retreat(x, fgt.dFid); if (res === 'broken') merged.broken = (merged.broken || []).concat(x.name); } });
     if (fgt.dFid && G.factions[fgt.dFid]) G.factions[fgt.dFid].prestige += 2;
   }
+  afterVictory(winners.filter(x => G.armies[x.id]), losers.filter(x => G.armies[x.id]));
   aF.warWeary += merged.lossA / 120;
   if (fgt.dFid && G.factions[fgt.dFid]) G.factions[fgt.dFid].warWeary += merged.lossD / 120;
   for (const x of [...atk, ...def]) if (G.armies[x.id] && armySize(x) < 10) delete G.armies[x.id];
@@ -470,7 +502,7 @@ function orderText(o) {
 }
 
 // 명령 내리기 (플레이어·AI 공통)
-function issueOrder(aid, type, target) {
+function issueOrder(aid, type, target, now) {
   const a = G.armies[aid]; if (!a) return { ok: false, msg: '군대가 없습니다.' };
   const O = ORDERS[type]; if (!O) return { ok: false, msg: '알 수 없는 명령' };
   if (O.off) return { ok: false, msg: `${O.name}: ${O.desc}` };
@@ -486,6 +518,8 @@ function issueOrder(aid, type, target) {
     const e = G.armies[target];
     if (!e || e.fid === a.fid || !atWar(a.fid, e.fid)) return { ok: false, msg: '전쟁 중인 적 군대를 지정하세요.' };
   }
+  if (!now) { const d = sendCourier(a, 'order', type, target); if (d) return { ok: true, msg: `${a.name}: ${orderText({ type, target })} 명령을 전령에 실어 보냈다 (수도에서 멀어 ${d}계절 뒤 도착)`, courier: d }; }
+  a.courier = null;
   a.order = { type, target: target || null, since: G.year };
   a.thought = null; a.thoughtKey = null;
   commandThink(a, true);
@@ -494,8 +528,9 @@ function issueOrder(aid, type, target) {
 function clearOrder(aid) { const a = G.armies[aid]; if (a) { a.order = null; a.thought = null; } }
 function haltAll(fid) {
   let n = 0;
-  for (const a of armiesOf(fid)) { a.order = null; a.thought = null; if (a.path.length) n++; a.path = []; a.dest = null; }
-  return { ok: true, msg: `전군 정지: ${n}개 군이 이동을 멈췄다. (명령 모두 해제)` };
+  let late = 0;
+  for (const a of armiesOf(fid)) { if (sendCourier(a, 'halt')) { late++; continue; } a.courier = null; a.order = null; a.thought = null; if (a.path.length) n++; a.path = []; a.dest = null; }
+  return { ok: true, msg: `전군 정지: ${n}개 군이 이동을 멈췄다. (명령 모두 해제)${late ? ` 먼 곳의 ${late}개 군에는 전령을 보냈다.` : ''}` };
 }
 
 // 지휘관의 계절 판단. force=true면 지휘관 유무와 상관없이 지금 판단한다
@@ -503,61 +538,98 @@ function commandThink(a, force) {
   const o = a.order; if (!o || a.fight) return;
   const c = cmdOf(a);
   if (!c && !force && G.season !== 0 && a.path.length) return; // 지휘관이 없으면 봄에만 다시 판단
-  const pers = persOf(a), eng = ENGAGE[pers], fb = FALLBACK[pers];
-  const str = armyStrength(a), who = c ? c.name : a.name;
+  const pers = persOf(a), lat = latOf(a), strict = lat === 'strict', free = lat === 'free';
+  const eng = ENGAGE[pers] * (free ? 0.9 : 1), fb = FALLBACK[pers] * (strict ? 0.6 : 1);
+  const str = armyStrength(a);
   let say = null;
+  if ((o.type === 'advance' || o.type === 'detour') && !o.started && ctlOf(G.regions[a.loc]) !== a.fid) o.started = true;
   const retreatNow = why => {
     const to = nearestSafe(a);
-    a.order = { type: 'retreat', target: null, since: G.year, resume: o.type === 'retreat' ? o.resume : o };
+    a.order = { type: 'retreat', target: null, since: G.year, resume: o.type === 'retreat' ? o.resume : o.type === 'pursue' && o.resume ? o.resume : o };
     if (to && to !== a.loc) { routeTo(a, to); say = `${why}, ${G.regions[to].name}(으)로 후퇴`; }
     else { holdPos(a); say = `${why}, 물러설 곳이 없어 버틴다`; }
   };
-  // 공통: 바로 옆 적이 너무 강하면 물러선다 (후퇴·방어 거점 사수 제외)
-  const thr = threatNear(a), tr = thr ? str / thr : Infinity;
+  // 공통: 바로 옆 적이 너무 강하면 물러선다. 지키기 좋은 자리에 버티고 있으면 그만큼 더 견딘다
+  const thr = threatNear(a);
+  let tr = thr ? str / thr : Infinity, held = 1;
+  if (thr && (o.type === 'defend' || o.type === 'intercept') && !a.path.length && pers !== 'reck') {
+    const foes = enemiesNear(a, a.loc, 1);
+    held = holdValue(a, a.loc, foes.map(b => b.loc), foes.reduce((s, b) => s + armySize(b), 0));
+    tr *= held / 0.95;
+  }
   const fortified = o.type === 'defend' && a.loc === o.target && ctlOf(G.regions[a.loc]) === a.fid && pers !== 'caut';
-  if (o.type !== 'retreat' && thr && tr < fb && !fortified) retreatNow(`적 ${ratioTxt(1 / tr)} 전력 확인`);
-  else if ((o.type === 'advance' || o.type === 'detour') && a.supply < 30 && pers !== 'reck') retreatNow(`보급 ${Math.round(a.supply)}로 바닥`);
+  if (o.type !== 'retreat' && thr && tr < fb && !fortified) retreatNow(`적 약 ${ratioTxt(1 / tr)} 전력 확인${held > 1.1 ? ' (지형 이점을 따져도 불리)' : ''}`);
+  else if ((o.type === 'advance' || o.type === 'detour') && a.supply < 30 && pers !== 'reck' && !strict) retreatNow(`보급 ${Math.round(a.supply)}로 바닥`);
   else if (o.type === 'advance' || o.type === 'detour') {
     const T = o.target;
     if (targetBlock(a.fid, T)) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${G.regions[T].name} 공격 명분이 사라져 제자리 방어로 전환`; }
     else if (a.loc === T) { a.order = { type: 'defend', target: T, since: G.year }; holdPos(a); say = `${G.regions[T].name} 도착, 방어로 전환`; }
-    else {
-      // 공격적인 지휘관은 가까운 약한 적군을 먼저 친다
+    else if (!o.started && G.season === 3 && !strict && pers !== 'reck' && (pers === 'caut' || pers === 'def' || climOf(a.loc) === 'cold' || climOf(T) === 'cold')) {
+      holdPos(a); say = `겨울이라 ${G.regions[T].name} 진군을 봄까지 미룬다`;
+    } else {
+      // 공격적인 지휘관은 가까운 약한 적군을 먼저 친다. 가을에는 적의 곡창을 노린다
       let opp = null;
-      if (pers === 'aggr' || pers === 'reck') for (const n of GEO.adj[a.loc]) for (const b of armiesAt(n)) {
-        if (b.fid === a.fid || !atWar(a.fid, b.fid) || targetBlock(a.fid, n)) continue;
-        const rr = str / Math.max(1, localDefense(a.fid, n));
-        if (rr >= eng * 1.3 && (!opp || rr > opp.rr)) opp = { n, rr, b };
+      if (!strict && (pers === 'aggr' || pers === 'reck' || pers === 'mob')) for (const n of GEO.adj[a.loc]) {
+        if (targetBlock(a.fid, n)) continue;
+        const z = G.regions[n], foeArmy = armiesAt(n).find(b => b.fid !== a.fid && atWar(a.fid, b.fid));
+        if (foeArmy && pers !== 'mob') { const rr = estRatio(a, n, str); if (rr >= eng * 1.3 && (!opp || rr > opp.rr)) opp = { n, rr, say: `가까운 ${foeArmy.name}(약 ${ratioTxt(rr)} 우세)을 먼저 친다` }; }
+        else if (!foeArmy && G.season === 2 && pers !== 'reck' && z.owner && z.owner !== a.fid && atWar(a.fid, z.owner) && z.harvestHit !== G.turn && G.factions[z.owner].capital !== n && !bl(z, 'walls')) {
+          const rr = estRatio(a, n, str);
+          if (rr >= eng * 1.5 && (!opp || rr > opp.rr)) opp = { n, rr, say: `가을걷이 철, ${z.name}의 수확을 노린다` };
+        }
       }
-      const tdef = localDefense(a.fid, T), r = str / Math.max(1, tdef);
+      const r = estRatio(a, T, str), tdef = localDefense(a.fid, T);
       const near = GEO.adj[a.loc].includes(T);
-      if (opp) { routeTo(a, opp.n); say = `가까운 ${opp.b.name}(약 ${ratioTxt(opp.rr)} 우세)을 먼저 친다`; }
-      else if (near && r < eng) { holdPos(a); say = `${G.regions[T].name} 공략 전력비 ${ratioTxt(r)}로 부족, 대기`; }
+      const avoid = o.type === 'detour' || pers === 'mob' || pers === 'caut';
+      if (opp) { routeTo(a, opp.n); say = opp.say; }
+      else if (near && r < eng && !strict) { holdPos(a); say = `${G.regions[T].name} 공략 전력비 약 ${ratioTxt(r)}로 부족, 대기`; }
       else {
-        const avoid = o.type === 'detour' || pers === 'mob' || pers === 'caut';
-        if (routeTo(a, T, avoid)) say = `${G.regions[T].name}(으)로 ${avoid ? '우회 ' : ''}진군${near && tdef > 0 ? ` (전력비 ${ratioTxt(r)})` : ''}`;
+        const p = avoid ? findPathAvoid(a.fid, a.loc, T) : findPath(a.fid, a.loc, T);
+        const proj = p && !strict && pers !== 'reck' ? projectSupply(a, p.path) : null;
+        if (proj && proj.arrive < 20) {
+          // 작전 한계: 도착할 때 보급이 바닥나면 보급선 끝에서 기다린다
+          const st = stagingOn(a, p.path);
+          if (st && st !== a.loc) { routeTo(a, st); say = `${G.regions[T].name}까지 보급이 닿지 않아 (도착 시 예상 ${proj.arrive}) ${G.regions[st].name}에서 대기`; }
+          else { holdPos(a); say = `${G.regions[T].name}까지 보급이 닿지 않아 (도착 시 예상 ${proj.arrive}) 진군을 멈춘다`; }
+        } else if (routeTo(a, T, avoid)) say = `${G.regions[T].name}(으)로 ${avoid ? '우회 ' : ''}진군${near && tdef > 0 ? ` (전력비 약 ${ratioTxt(r)})` : ''}`;
         else { holdPos(a); say = `${G.regions[T].name}(으)로 가는 길이 막혀 대기`; }
       }
     }
   } else if (o.type === 'defend' || o.type === 'intercept') {
-    const C = o.target, rad = o.type === 'defend' ? 1 : 2, area = cellsWithin(C, rad);
+    const C = o.target, rad = (o.type === 'defend' ? 1 : 2) + (free ? 1 : 0), area = cellsWithin(C, rad);
     let best = null;
     for (const rid in area) for (const b of armiesAt(rid)) {
       if (b.fid === a.fid || !atWar(a.fid, b.fid) || targetBlock(a.fid, rid)) continue;
-      const rr = str / Math.max(1, localDefense(a.fid, rid)), p = findPath(a.fid, a.loc, rid); if (!p) continue;
+      const rr = estRatio(a, rid, str), p = findPath(a.fid, a.loc, rid); if (!p) continue;
       const sc = rr - p.cost * 0.15 + (ctlOf(G.regions[rid]) === a.fid ? 0.5 : 0);
-      if (!best || sc > best.sc) best = { rid, rr, b, sc };
+      if (!best || sc > best.sc) best = { rid, rr, b, sc, p };
     }
-    if (best && best.rr >= eng) { routeTo(a, best.rid); say = `${best.b.name}이(가) ${G.regions[best.rid].name}에 나타남 (아군 ${ratioTxt(best.rr)}), ${o.type === 'defend' ? '출격' : '요격'}`; }
-    else if (a.loc !== C) { routeTo(a, C); say = best ? `${best.b.name}이(가) 강하다 (아군 ${ratioTxt(best.rr)}), ${G.regions[C].name}(으)로 돌아가 지킨다` : `${G.regions[C].name}(으)로 가서 지킨다`; }
-    else { holdPos(a); say = best ? `${best.b.name}이(가) 강하다 (아군 ${ratioTxt(best.rr)}), 자리를 지킨다` : `${G.regions[C].name} 경계 중`; }
+    // 출격하려면 그곳까지 보급이 버텨야 한다
+    const sortieOk = best && best.rr >= eng && (strict || pers === 'reck' || projectSupply(a, best.p.path).arrive >= 20);
+    const foes = !strict && pers !== 'reck' ? enemiesNear(a, C, rad + 1) : [];
+    const pos = !sortieOk && foes.length ? defensePos(a, C, foes) : null;
+    const here = pos && a.loc !== pos.rid ? holdValue(a, a.loc, foes.map(b => b.loc), foes.reduce((s, b) => s + armySize(b), 0)) : 0;
+    const gain = pers === 'caut' || pers === 'def' ? 1.05 : 1.1;
+    if (sortieOk) { routeTo(a, best.rid); say = `${best.b.name}이(가) ${G.regions[best.rid].name}에 나타남 (아군 약 ${ratioTxt(best.rr)}), ${o.type === 'defend' ? '출격' : '요격'}`; }
+    else if (pos && a.loc !== pos.rid && pos.v > here * gain && pos.v >= 1.05) {
+      routeTo(a, pos.rid);
+      const why = []; const pr = G.regions[pos.rid];
+      if (TERRAIN[pr.terrain].def > 1.05) why.push(TERRAIN[pr.terrain].name);
+      if (approachMul(pos.rid, foes.map(b => b.loc)) < 0.99) why.push('강·고개 너머');
+      if (bl(pr, 'walls') && ctlOf(pr) === a.fid) why.push('성');
+      say = `${foes[0].name} 접근${best ? ` (아군 약 ${ratioTxt(best.rr)})` : ''}, 지키기 좋은 ${pr.name}${why.length ? '(' + why.join('·') + ')' : ''}에서 맞선다`;
+    }
+    else if (pos && a.loc === pos.rid) { holdPos(a); say = `${foes[0].name}에 맞서 ${G.regions[a.loc].name}에 진을 쳤다 (방어 가치 ×${pos.v.toFixed(2)})`; }
+    else if (a.loc !== C && !(pos && pos.rid === a.loc)) { routeTo(a, C); say = best ? `${best.b.name}이(가) 강하다 (아군 약 ${ratioTxt(best.rr)}), ${G.regions[C].name}(으)로 돌아가 지킨다` : `${G.regions[C].name}(으)로 가서 지킨다`; }
+    else { holdPos(a); say = best ? `${best.b.name}이(가) 강하다 (아군 약 ${ratioTxt(best.rr)}), 자리를 지킨다` : `${G.regions[C].name} 경계 중`; }
   } else if (o.type === 'pursue') {
     const e = G.armies[o.target];
-    if (!e || !atWar(a.fid, e.fid)) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = '추격 대상이 사라져 제자리 방어'; }
+    if (!e || !atWar(a.fid, e.fid)) say = endPursuit(a, '추격 대상이 사라졌다');
     else {
-      const p = findPath(a.fid, a.loc, e.loc), rr = str / Math.max(1, localDefense(a.fid, e.loc));
-      if (!p || p.cost > 6) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${e.name}을(를) 놓쳤다, 추격 중단`; }
-      else if (rr < fb) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${e.name}이(가) 더 강하다 (아군 ${ratioTxt(rr)}), 추격 중단`; }
+      const p = findPath(a.fid, a.loc, e.loc), rr = estRatio(a, e.loc, str), lim = (o.lim || 6) + (free ? 2 : 0);
+      if (!p || p.cost > lim) say = endPursuit(a, `${e.name}을(를) 놓쳤다, 추격 중단`);
+      else if (rr < fb) say = endPursuit(a, `${e.name}이(가) 더 강하다 (아군 약 ${ratioTxt(rr)}), 추격 중단`);
+      else if (a.supply < 35 && !strict && pers !== 'reck') say = endPursuit(a, `보급 ${Math.round(a.supply)}, 추격 중단`);
       else { routeTo(a, e.loc); say = `${e.name}을(를) ${G.regions[e.loc].name}까지 추격`; }
     }
   } else if (o.type === 'retreat') {
@@ -572,12 +644,7 @@ function commandThink(a, force) {
       else { holdPos(a); say = '물러설 곳이 없어 버틴다'; }
     }
   }
-  if (say && say !== a.thought) {
-    const key = say.replace(/[\d.]+배|압도/g, '');
-    const changed = key !== a.thoughtKey;
-    a.thought = say; a.thoughtKey = key;
-    if (changed && a.fid === G.player) log(`🧭 ${who}: ${say}`, 'info', null, 'battle', a.id);
-  }
+  sayThought(a, say);
 }
 
 // ---------- 계절 이동 ----------
@@ -611,6 +678,7 @@ function phaseMovement() {
   SEASON_PLAY.snaps = []; for (const k in AUTUMN_TOUCH) delete AUTUMN_TOUCH[k];
   for (let s = 0; s < 4; s++) {
     G.season = s;
+    deliverCouriers();
     continueFights();
     // B단계: 명령을 받은 군대의 지휘관이 계절마다 상황을 판단한다
     for (const a of shuffle(Object.values(G.armies))) if (a.order && !a.fight) commandThink(a);
@@ -620,7 +688,7 @@ function phaseMovement() {
       if (!a.path.length || a.fight) { a.mpc = 0; a.fatigue = Math.max(0, (a.fatigue || 0) - 25); continue; }
       a.mpc = Math.min(Math.max(maxMp(a), moveCost(a.loc, a.path[0])), (a.mpc || 0) + maxMp(a) / 4);
       const c = cmdOf(a);
-      if (c && c.loyalty < 40 && Math.random() < (40 - c.loyalty) / 100) {
+      if (c && c.loyalty < 40 && Math.random() < (40 - c.loyalty) / 100 * (latOf(a) === 'strict' ? 0.5 : 1)) {
         stopped.add(a.id);
         if (a.fid === G.player) log(`😠 ${a.name}: 지휘관 ${c.name}(충성 ${Math.round(c.loyalty)})이(가) ${SEASONS[s]} 이동 명령을 따르지 않았다.`, 'warn', null, 'battle');
       }
@@ -668,6 +736,7 @@ function phaseMovement() {
     }
     // 계절 보급: 보급선 + 현지 조달
     for (const a of Object.values(G.armies)) supplyTick(a, s);
+    levyTick();
     const raids = s === 2 ? harvestRaid() : [];
     const locs = {}; for (const a of Object.values(G.armies)) locs[a.id] = a.loc;
     SEASON_PLAY.snaps.push({ s, locs, raids });

@@ -177,18 +177,19 @@ function supplyTick(a, s) {
   const drain = 14 * clamp(1 + (fx(f, 'supplyDrain') || 0), 0.5, 1.5);
   const own = c === a.fid || (c && rel(a.fid, c).alliance);
   const starving = f.stock.food <= 0;   // 창고가 비면 보급선이 있어도 실어 보낼 식량이 없고, 굶는 우리 땅에서는 거둘 것도 적다
-  let d = 32 * (starving ? 0 : line) + 22 * fr * (starving && own ? 0.3 : 1) - drain - (starving ? 8 : 0);
+  let d = 32 * (starving ? 0 : line) + 22 * fr * (starving && own ? 0.3 : 1) - drain * winterDrain(r, s, own) - (starving ? 8 : 0);
   if (own && line > 0 && !starving) d = Math.max(d, 12);
   a.supply = clamp(a.supply + d, 0, 100);
   a.sup = { line: Math.round(line * 100), forage: Math.round(fr * 100), d: Math.round(d) };
   // 보급이 바닥이면 계절마다 병력이 줄고(굶주림·탈영) 사기가 떨어진다
-  if (a.supply < 25) {
-    const loss = a.supply <= 0 ? 0.035 : 0.013, n0 = armySize(a);
+  const cold = coldLoss(r, s, own);
+  if (a.supply < 25 || cold) {
+    const loss = (a.supply < 25 ? (a.supply <= 0 ? 0.035 : 0.013) : 0) + cold, n0 = armySize(a);
     for (const u in UNITS) a.units[u] = Math.floor(a.units[u] * (1 - loss));
-    a.morale = Math.max(5, a.morale - 3);
+    a.morale = Math.max(5, a.morale - (a.supply < 25 ? 3 : 1));
     a.attr = (a.attr && a.attr.y === G.year ? a.attr.n : 0) + n0 - armySize(a); a.attr = { y: G.year, n: a.attr };
   }
-  if (s === 3 && a.attr && a.attr.y === G.year && a.attr.n > 0 && f.isPlayer) log(`🍂 ${a.name}: 올해 보급 부족으로 ${fmt(a.attr.n)}명을 잃었다 (보급선 ${a.sup.line}%, 현지 조달 ${a.sup.forage}%)`, 'bad', null, 'battle', a.id);
+  if (s === 3 && a.attr && a.attr.y === G.year && a.attr.n > 0 && f.isPlayer) log(`🍂 ${a.name}: 올해 보급 부족·추위로 ${fmt(a.attr.n)}명을 잃었다 (보급선 ${a.sup.line}%, 현지 조달 ${a.sup.forage}%)`, 'bad', null, 'battle', a.id);
   // 남의 땅에서 징발하면 그 땅의 지력이 깎인다
   const needForage = line < 0.6;
   if (needForage && !own && !r.wild) { soilHit(r, 1.2 * Math.min(1.5, size / 1500)); }

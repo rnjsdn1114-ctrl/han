@@ -146,9 +146,18 @@ const AI = {
   },
   moveArmies(f, exile) {
     const enemies = new Set(warsOf(f.id));
+    // 열세면 복속 취락에 병력을 요청한다
+    if (enemies.size && Math.random() < 0.4) {
+      const mine = armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0), foe = Math.max(...[...enemies].map(e => armiesOf(e).reduce((s, a) => s + armyStrength(a), 0)));
+      if (mine < foe) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) >= 20 && Math.random() < 0.5) subjectLevy(f.id, r.id);
+    }
+    // 작전 계획: 여러 군대를 집결지에 모은 뒤 한 목표를 함께 친다
+    const camp = enemies.size ? planCampaign(f, enemies) : (f.camp = null);
+    const inCamp = new Set(camp ? camp.ids : []);
+    if (camp) runCampaign(f, camp);
     const myArmies = armiesOf(f.id);
     for (const a of myArmies) {
-      if (!G.armies[a.id]) continue;
+      if (!G.armies[a.id] || inCamp.has(a.id)) continue;
       if (a.order && a.order.type !== 'defend' && Math.random() < 0.7) continue;
       const str = armyStrength(a);
       // 1) 위협받는 자기 취락 방어
@@ -194,9 +203,51 @@ const AI = {
     }
     // 같은 곳의 군대 합치기
     const seen = {};
-    for (const a of armiesOf(f.id)) { if (a.path.length) continue; if (seen[a.loc]) mergeArmies(seen[a.loc]); else seen[a.loc] = a.id; }
+    for (const a of armiesOf(f.id)) { if (a.path.length || a.levyOf || a.fight) continue; if (seen[a.loc]) mergeArmies(seen[a.loc]); else seen[a.loc] = a.id; }
   },
 };
+// ---------- 작전 계획 (M1) ----------
+// 혼자서는 칠 수 없는 목표를 여러 군대가 함께 친다: 목표 앞 아군 땅(집결지)에 모였다가 전력의 70% 이상이 모이면 함께 진격한다.
+const sumStr = arr => arr.reduce((s, a) => s + armyStrength(a), 0);
+function planCampaign(f, enemies) {
+  let c = f.camp;
+  if (c) c.ids = c.ids.filter(id => G.armies[id] && G.armies[id].fid === f.id);
+  const ok = c && c.ids.length && G.regions[c.target] && !targetBlock(f.id, c.target) && enemies.has(ctlOf(G.regions[c.target])) && G.year - c.since < 6;
+  if (ok) return c;
+  f.camp = null;
+  const free = armiesOf(f.id).filter(a => !a.fight && armySize(a) >= 200 && !(a.order && a.order.type === 'retreat'));
+  if (free.length < 2) return null;
+  let best = null;
+  for (const r of regionList()) {
+    const owner = ctlOf(r); if (!owner || !enemies.has(owner) || targetBlock(f.id, r.id)) continue;
+    const def = localDefense(f.id, r.id);
+    const near = free.map(a => ({ a, d: findPathCost(f.id, a.loc, r.id) })).filter(x => x.d <= 8).sort((x, y) => x.d - y.d);
+    if (near.length < 2 || near.some(x => armyStrength(x.a) >= def * 1.3)) continue;   // 혼자 칠 수 있으면 군대별 판단에 맡긴다
+    const mem = []; let s = 0;
+    for (const x of near) { mem.push(x); s += armyStrength(x.a); if (s >= def * 1.6 && mem.length >= 2) break; }
+    if (s < def * 1.4) continue;
+    const ek = strategicKeys(owner)[r.id];
+    const score = r.pop / 1000 + (G.factions[owner].capital === r.id ? 3 : 0) + (ek ? Math.min(6, ek.score) * 0.8 : 0) - mem.reduce((t, x) => t + x.d, 0) / mem.length * 0.5;
+    if (!best || score > best.score) best = { r, mem, score };
+  }
+  if (!best) return null;
+  const lead = best.mem.slice().sort((x, y) => armyStrength(y.a) - armyStrength(x.a))[0].a;
+  const p = findPath(f.id, lead.loc, best.r.id);
+  let rally = lead.loc;
+  if (p) for (const x of p.path) { const cc = ctlOf(G.regions[x]); if (cc === f.id || (cc && rel(f.id, cc).alliance)) rally = x; else break; }
+  return (f.camp = { target: best.r.id, rally, ids: best.mem.map(x => x.a.id), since: G.year, go: false });
+}
+function runCampaign(f, c) {
+  const mem = c.ids.map(id => G.armies[id]).filter(Boolean), def = localDefense(f.id, c.target);
+  const near = mem.filter(a => a.loc === c.rally || GEO.adj[c.rally].includes(a.loc));
+  if (!c.go && sumStr(near) >= def * 1.3 && sumStr(near) >= sumStr(mem) * 0.7) c.go = true;
+  if (c.go && sumStr(mem) < def) { f.camp = null; return; }   // 전력이 꺾였다: 작전 포기
+  for (const a of mem) {
+    if (a.fight || (a.order && a.order.type === 'retreat')) continue;
+    if (c.go) { if (!(a.order && (a.order.type === 'advance' || a.order.type === 'detour') && a.order.target === c.target)) issueOrder(a.id, 'advance', c.target); }
+    else if (!(a.order && a.order.type === 'defend' && a.order.target === c.rally)) issueOrder(a.id, 'defend', c.rally);
+  }
+}
 function findPathCost(fid, from, to) { const p = findPath(fid, from, to); return p ? p.cost : 99; }
 
 // 플레이어가 AI 제안에 응답

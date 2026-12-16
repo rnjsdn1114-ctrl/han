@@ -266,7 +266,7 @@ function armyStrength(a) { const f = G.factions[a.fid]; return unitPower(a.units
 function armyPower(f) { return armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0) + owned(f.id).reduce((s, r) => s + r.garrison * 0.5, 0); }
 function moveCost(from, to) {
   const r = G.regions[to];
-  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] ? 0.5 : 0) + waterCrossCost(from, to) + (NATURE.passEdge[from + '|' + to] ? 1 : 0);
+  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] && !riverFrozen(from, to) ? 0.5 : 0) + waterCrossCost(from, to) + (NATURE.passEdge[from + '|' + to] ? 1 : 0) + winterCost(from, to);
 }
 // 이동 가능한 지역: 미개척지, 자기·동맹·전쟁 상대 지역. 중립 세력의 땅과 독립 취락은 목적지로만.
 function passable(fid, rid, dest) {
@@ -319,12 +319,14 @@ function seasonsFor(a, path) {
   return Math.max(1, n);
 }
 function etaText(a, path) { const n = seasonsFor(a, path); return n < 4 ? `${n}계절` : `약 ${(n / 4).toFixed(n % 4 ? 1 : 0)}년`; }
-function setDest(aid, dest) {
+function setDest(aid, dest, now) {
   const a = G.armies[aid]; if (!a) return { ok: false, msg: '군대가 없습니다.' };
   if (dest === a.loc) { a.dest = null; a.path = []; return { ok: true, msg: `${a.name}: 이동 명령 취소` }; }
   const block = targetBlock(a.fid, dest); if (block) return { ok: false, msg: block };
   const p = findPath(a.fid, a.loc, dest);
   if (!p) return { ok: false, msg: '갈 수 있는 경로가 없습니다. (중립 세력·독립 취락은 통과할 수 없음)' };
+  if (!now) { const d = sendCourier(a, 'move', null, dest); if (d) return { ok: true, msg: `${a.name} → ${G.regions[dest].name}: 수도에서 멀어 전령이 ${d}계절 뒤에 닿는다`, courier: d }; }
+  a.courier = null;
   a.dest = dest; a.path = p.path;
   const r = G.regions[dest], hostile = !r.wild && ctlOf(r) !== a.fid && !(ctlOf(r) && rel(a.fid, ctlOf(r)).alliance);
   return { ok: true, msg: `${a.name} → ${r.name} ${hostile ? '공격' : '이동'} (${etaText(a, p.path)})`, hostile };
@@ -356,8 +358,8 @@ function splitArmy(aid) {
 }
 function mergeArmies(aid) {
   const a = G.armies[aid]; if (!a) return { ok: false, msg: '' };
-  const others = armiesAt(a.loc, a.fid).filter(x => x.id !== aid);
-  if (!others.length) return { ok: false, msg: '같은 지역에 합칠 군대가 없습니다.' };
+  const others = armiesAt(a.loc, a.fid).filter(x => x.id !== aid && (x.levyOf || null) === (a.levyOf || null));
+  if (!others.length) return { ok: false, msg: '같은 지역에 합칠 군대가 없습니다. (복속 취락의 동원군은 따로 움직인다)' };
   for (const o of others) {
     const s1 = armySize(a), s2 = armySize(o);
     for (const u in UNITS) a.units[u] += o.units[u];

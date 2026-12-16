@@ -92,7 +92,7 @@ const UI = {
       this.render(); MapView.apply(); return;
     }
     if (this.mode === 'play' && a && a.fid === G.player && id !== a.loc) {
-      clearOrder(a.id);
+      if (!courierDelay(a)) clearOrder(a.id);
       const res = setDest(a.id, id);
       this.toast(res.msg, res.ok ? (res.hostile ? 'warn' : 'good') : 'bad');
       this.sel = id; MapView.focusId = id;
@@ -111,7 +111,9 @@ const UI = {
   act(res) { if (!res) return; if (res.msg) this.toast(res.msg, res.ok ? 'good' : 'bad'); if (res.army) this.selArmy = res.army; this.render(); },
   build(k) { this.act(build(G.player, this.sel, k)); },
   recruit(u, n) { this.act(recruit(G.player, this.sel, u, n, this.selArmy)); },
-  stopArmy(id) { clearOrder(id); this.act(setDest(id, G.armies[id].loc)); },
+  stopArmy(id) { this.act(stopOrder(id)); },
+  latitude(id, k) { this.act(setLatitude(id, k)); },
+  subjectLevy(rid) { const r = subjectLevy(G.player, rid); if (r.aid) { this.selArmy = r.aid; this.tab = 'military'; } this.act(r); },
   order(id, type) {
     const a = G.armies[id]; if (!a) return;
     const O = ORDERS[type];
@@ -122,7 +124,7 @@ const UI = {
     this.toast(`${O.icon} ${O.name}: 지도에서 ${O.need === 'army' ? '적 군대가 있는 지역' : '목표 지역'}을 클릭하세요.${type === 'defend' || type === 'intercept' ? ' (같은 버튼을 한 번 더 누르면 현재 위치)' : ''} 우클릭·Esc로 취소`, 'info');
     this.render();
   },
-  clearOrd(id) { clearOrder(id); this.act(setDest(id, G.armies[id].loc)); },
+  clearOrd(id) { this.act(stopOrder(id)); },
   haltAll() { this.pendingOrder = null; this.act(haltAll(G.player)); },
   split(id) { this.act(splitArmy(id)); },
   merge(id) { this.act(mergeArmies(id)); },
@@ -672,7 +674,10 @@ const UI = {
       ${a.sup ? `<div class="small muted">보급선 ${a.sup.line}% · 현지 조달 ${a.sup.forage}% · 계절 변화 <span class="${a.sup.d < 0 ? 'neg' : 'pos'}">${a.sup.d > 0 ? '+' : ''}${a.sup.d}</span></div>` : ''}
       <div class="small muted">이동력 ${maxMp(a)}/년 · 숙련 ${Math.round(a.exp || 0)} · 피로 ${Math.round(a.fatigue || 0)}${a.fight ? ' · <b class="warn-text">⚔ 전투 중 (이동 불가)</b>' : ''}${a.zoc && a.path.length ? ` · <span class="warn-text">적 통제 지역(${esc(a.zoc)} 인접)에서 정지</span>` : ''}</div>
       ${a.order ? `<div class="small orderline"><b>${orderText(a.order)}</b>${a.thought ? ` <span class="muted">— ${esc(a.thought)}</span>` : ''}</div>` : ''}
-      ${full && sel ? `<div class="row orders" onclick="event.stopPropagation()">
+      ${a.courier ? `<div class="small courier">${esc(courierText(a))}</div>` : ''}
+      ${a.levyOf ? `<div class="small muted">복속 취락 ${esc(G.regions[a.levyOf].name)}의 동원군 — 사기 상한 ${LEVY_MORALE}, 그 취락 호감이 −10 아래면 흩어진다</div>` : ''}
+      ${full && sel ? `<div class="row lat" onclick="event.stopPropagation()"><span class="small muted">재량</span>${Object.keys(LATITUDE).map(k => `<button class="btn xs ${latOf(a) === k ? 'primary' : ''}" title="${LATITUDE[k].desc}" onclick="UI.latitude('${a.id}','${k}')">${LATITUDE[k].name}</button>`).join('')}${courierDelay(a) ? `<span class="small muted">· 수도에서 멀어 명령이 ${courierDelay(a)}계절 늦게 닿는다</span>` : ''}</div>
+      <div class="row orders" onclick="event.stopPropagation()">
         ${Object.keys(ORDERS).map(k => { const O = ORDERS[k], on = this.pendingOrder && this.pendingOrder.aid === a.id && this.pendingOrder.type === k; return `<button class="btn xs ${on ? 'primary' : ''} ${O.off ? 'off' : ''}" ${O.off ? 'disabled' : ''} title="${O.off ? 'C단계 예정 — ' : ''}${O.desc}" onclick="UI.order('${a.id}','${k}')">${O.icon} ${O.name}${O.off ? ' (C단계 예정)' : ''}</button>`; }).join('')}
         ${a.order ? `<button class="btn xs" onclick="UI.clearOrd('${a.id}')">명령 해제</button>` : ''}</div>
       <div class="row" onclick="event.stopPropagation()">
@@ -818,6 +823,7 @@ const UI = {
       const ti = r.ties[G.player] || {};
       html += `<h4>${r.wild ? '개척' : '취락 통합'}</h4>${!r.wild ? `<div class="tags">${['trade', 'marriage', 'protect', 'tribute'].filter(k => ti[k]).map(k => `<span class="tag">${INTEG_ACTS[k].name}</span>`).join('') || '<span class="muted small">맺은 관계 없음</span>'}</div>` : ''}
         <div class="iacts">${acts.map(a => { const b = integBlock(G.player, r.id, a), A = INTEG_ACTS[a]; return `<button class="btn sm" ${b ? 'disabled' : ''} title="${A.desc}" onclick="UI.integ('${a}')">${A.name}<small>${b ? b : [A.inf ? `영향력 ${A.inf}` : '', A.cost ? costText(A.cost) : ''].filter(Boolean).join(' · ')}</small></button>`; }).join('')}</div>
+        ${r.subOf === G.player ? (() => { const n = subjectLevyN(G.factions[G.player], r), why = r.levyYear === G.year ? '올해 이미 요청함' : (r.op[G.player] || 0) < 0 ? '호감 0 이상 필요' : n < 50 ? '장정이 너무 적음' : ''; return `<div class="iacts"><button class="btn sm" ${why ? 'disabled' : ''} title="그 취락 사람들이 따로 군대를 이루어 나온다 (직할 동원율의 절반, 사기 낮음, 호감 −10, 평화가 오면 돌아간다)" onclick="UI.subjectLevy('${r.id}')">병력 요청<small>${why || `약 ${fmt(n)}명 · 호감 −10`}</small></button></div>`; })() : ''}
         ${!r.wild && !r.subOf ? `<p class="small muted">공격하려면 군대를 선택하고 이 지역을 클릭하세요.${protectorOf(r) && protectorOf(r) !== G.player ? ` (${G.factions[protectorOf(r)].name}의 보호 중)` : ''}</p>` : ''}`;
     }
     if (play && r.owner === G.player) {

@@ -349,3 +349,5 @@ table.stab td:last-child { text-align: right; width: 40px; }
 #seasonBanner small { color: #b8a678; margin-right: 6px; }
 #seasonBanner .raid { color: #ff9a6a; margin-left: 8px; }
 #btnEnd.playing { filter: saturate(.5); }
+.courier { color: #b8862e; }
+.row.lat { align-items: center; gap: 4px; flex-wrap: wrap; }
