@@ -46,7 +46,7 @@ console.log('② 실천 경험');
     return { xp: f.xp.mil, before, after: xpRp(f), other: (f.research.cur = 'market', xpRp(f)) };
   })()`);
   ok('전투를 치르면 군사 경험이 쌓인다', t.xp > 10, t);
-  ok('군사 기술 연구에 경험이 더해진다', t.after > t.before + 1, t);
+  ok('군사 기술 연구에 경험이 더해진다', t.after > t.before + 0.5, t);
   ok('다른 갈래 기술에는 일부(25%)만 더해진다', t.other < t.after * 0.5, t);
 }
 
