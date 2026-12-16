@@ -241,6 +241,8 @@ function fightKey(rid, ids) { return rid + '|' + ids.slice().sort().join(','); }
 // 전투 시작 또는 기존 전투에 합류. 반환: 전투가 벌어졌으면 true
 function startFight(rid, atk, def, ctx) {
   G.fights = G.fights || {}; G.seasonKeys = G.seasonKeys || {};
+  atk = atk.filter(a => G.armies[a.id] && !a.fight); def = def.filter(a => G.armies[a.id] && !a.fight);
+  if (!atk.length || (!def.length && !ctx.hostileSettle)) return false;
   const key = fightKey(rid, [...atk, ...def].map(a => a.id)) + '|' + G.turn + '|' + (G.season || 0);
   if (G.seasonKeys[key]) return false;            // 같은 계절 같은 군대 쌍의 중복 전투 방지
   G.seasonKeys[key] = true;
@@ -636,6 +638,8 @@ function phaseMovement() {
         if (z) { stopped.add(a.id); a.mpc = 0; a.zoc = z; }
       }
     }
+    // 계절 보급: 보급선 + 현지 조달
+    for (const a of Object.values(G.armies)) supplyTick(a, s);
   }
   G.season = 0;
 }

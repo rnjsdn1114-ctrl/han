@@ -161,7 +161,8 @@ const AI = {
         const def = localDefense(f.id, rid);
         if (str < def * 1.3) return;
         const r = G.regions[rid];
-        const score = bonus + (r.pop / 1000) - p.cost * 0.8 + (G.factions[ctlOf(r)] && G.factions[ctlOf(r)].capital === rid ? 3 : 0);
+        const ek = ctlOf(r) && ctlOf(r) !== f.id ? strategicKeys(ctlOf(r))[rid] : null;   // 적의 필수 방어지 = 돌파 목표
+        const score = bonus + (r.pop / 1000) - p.cost * 0.8 + (G.factions[ctlOf(r)] && G.factions[ctlOf(r)].capital === rid ? 3 : 0) + (ek ? Math.min(6, ek.score) * 0.8 : 0);
         if (score > bestScore) { bestScore = score; best = rid; }
       };
       if (enemies.size || exile) {
@@ -176,15 +177,20 @@ const AI = {
         for (const r of regionList()) if (!r.wild && !ctlOf(r) && d[r.id] === 1 && (r.op[f.id] || 0) < 20 && !protectorOf(r)) consider(r.id, 1);
       }
       if (threatened.length && !best) {
-        const t = threatened.sort((x, y) => findPathCost(f.id, a.loc, x.id) - findPathCost(f.id, a.loc, y.id))[0];
+        const sk = strategicKeys(f.id), val = x => (sk[x.id] ? sk[x.id].score : 0) * 1.5 - findPathCost(f.id, a.loc, x.id);
+        const t = threatened.sort((x, y) => val(y) - val(x))[0];
         if (!(a.order && a.order.type === 'defend' && a.order.target === t.id)) issueOrder(a.id, 'defend', t.id);
         continue;
       }
       // AI도 플레이어와 같은 명령 체계를 쓴다: 진격(기동형 지휘관은 우회), 방어
       if (best) { if (!(a.order && a.order.target === best)) issueOrder(a.id, cmdOf(a) && cmdOf(a).pers === 'mob' ? 'detour' : 'advance', best); continue; }
       if (a.order && a.order.type === 'retreat') continue;
-      // 3) 할 일이 없으면 중심지를 지킨다
-      if (f.capital && !(a.order && a.order.type === 'defend' && a.order.target === f.capital)) issueOrder(a.id, 'defend', f.capital);
+      // 3) 할 일이 없으면 필수 방어지를 지킨다: 전쟁 중이면 관문, 아니면 중심지
+      const sk = strategicKeys(f.id);
+      const gates = Object.keys(sk).filter(k => sk[k].why.some(w => w.k === 'gate') && sk[k].must && G.regions[k].owner === f.id)
+        .filter(k => !armiesOf(f.id).some(b => b.id !== a.id && b.order && b.order.type === 'defend' && b.order.target === k));
+      const post = enemies.size && gates.length ? gates.sort((x, y) => sk[y].score - sk[x].score)[0] : f.capital;
+      if (post && !(a.order && a.order.type === 'defend' && a.order.target === post)) issueOrder(a.id, 'defend', post);
     }
     // 같은 곳의 군대 합치기
     const seen = {};

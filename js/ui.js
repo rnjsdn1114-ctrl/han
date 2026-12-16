@@ -290,13 +290,40 @@ const UI = {
     const scale = (v, a, b) => mix(a, b, clamp(v, 0, 1));
     const T = TERRAIN[r.terrain];
     switch (this.mapMode) {
+      case 'land': { const L = landOf(r); let c = LAND_COLORS.rough, acc = 0; const ks = LAND_KEYS.slice().sort((a, b) => L[b] - L[a]);
+        // 가장 넓은 두 용도를 섞고, 지력이 낮으면 어둡게
+        c = mix(LAND_COLORS[ks[0]], LAND_COLORS[ks[1]], clamp(L[ks[1]] / (L[ks[0]] + L[ks[1]]), 0, 0.5));
+        return mix('#2a261e', c, clamp(0.45 + L.soil / 160, 0.5, 1)); }
+      case 'strategy': {
+        if (this.mode !== 'play') return mix('#2e3328', T.color, 0.5);
+        const v = supplyLineAt(G.player, r.id);
+        if (r.owner === G.player && isCut(r)) return '#8a3a2c';
+        return v > 0 ? mix('#3a4030', '#7fb069', v) : mix('#2e3328', T.color, 0.35);
+      }
       case 'pop': return r.wild ? '#2e3328' : scale(r.pop / 9000, '#3a3f30', '#e8d36a');
       case 'integ': return r.owner ? scale(r.integ / 100, '#7a2a20', '#59b36a') : '#3a3a34';
       case 'influence': return this.mode === 'play' && !r.wild ? scale((r.owner === G.player ? 100 : (r.infl[G.player] || 0)) / 100, '#2a2c34', '#e0b04a') : '#2e3328';
       default: return T.color;
     }
   },
+  // 보급·전략 보기: 우리 필수 방어지(방패), 전쟁 상대의 필수 방어지 = 돌파 요충지(과녁)
+  stratMark(r, e) {
+    const mine = strategicKeys(G.player)[r.id];
+    const c = ctlOf(r), foe = c && c !== G.player && atWar(G.player, c) ? strategicKeys(c)[r.id] : null;
+    const put = (txt, cls, tip) => { const t = svgEl('text', { x: 0, y: -7, class: 'strat ' + cls, 'text-anchor': 'middle' }, e.icon); t.textContent = txt; const ti = svgEl('title', {}, t); ti.textContent = tip; };
+    if (mine && mine.must) put('🛡', 'keep', '필수 방어지: ' + strategicText(mine.why));
+    else if (foe && foe.must) put('◎', 'breach', '돌파 요충지: ' + strategicText(foe.why));
+    if (mine && !mine.must && mine.why.some(w => w.k === 'granary')) put('🌾', 'minor', strategicText(mine.why));
+  },
+  mapLegend() {
+    let el = $('#mapLegend');
+    if (!el) { el = document.createElement('div'); el.id = 'mapLegend'; $('#map').parentNode.appendChild(el); }
+    if (this.mapMode === 'land') el.innerHTML = `<b>토지 이용</b> ${LAND_KEYS.map(k => `<span><i style="background:${LAND_COLORS[k]}"></i>${LAND_NAMES[k]}</span>`).join('')}<small>가장 넓은 두 용도를 섞은 색 · 어두울수록 지력이 낮음</small>`;
+    else if (this.mapMode === 'strategy') el.innerHTML = `<b>보급·전략</b><span><i style="background:#7fb069"></i>보급선 닿는 곳 (진할수록 강함)</span><span><i style="background:#8a3a2c"></i>고립된 우리 땅</span><span>🛡 필수 방어지</span><span>◎ 돌파 요충지 (전쟁 상대)</span><span>🌾 곡창</span>`;
+    el.style.display = this.mapMode === 'land' || this.mapMode === 'strategy' ? '' : 'none';
+  },
   renderMap() {
+    this.mapLegend();
     const play = this.mode === 'play';
     const showOv = this.mapMode === 'political' || this.mapMode === 'relation';
     for (const id in G.regions) {
@@ -328,6 +355,7 @@ const UI = {
         if (isCap) svgEl('path', { d: starPath(x, y, s + 2.2, (s + 2.2) * 0.45), class: 'cap-star', fill: f.isPlayer ? '#ffd84a' : '#f3e6c4' }, e.icon);
         else svgEl('circle', { cx: x, cy: y, r: s, class: 'settle ' + st.k, fill: st.k === 'direct' ? mix(f.color, '#ffffff', 0.25) : st.k === 'subject' ? '#efe4c8' : '#e2d6b4', stroke: f && st.k !== 'sphere' ? mix(f.color, '#000000', 0.35) : '#4a3a20' }, e.icon);
       } else if (r.colonize) svgEl('circle', { cx: x, cy: y, r: 2.4, class: 'colonize' }, e.icon);
+      if (this.mapMode === 'strategy' && play) this.stratMark(r, e);
       e.pol.textContent = r.wild ? (r.colonize ? '개척 중' : '') : (st.k === 'direct' || st.k === 'subject' ? f.name : r.polity);
       e.name.classList.toggle('mine', play && ctlOf(r) === G.player);
     }
@@ -486,6 +514,7 @@ const UI = {
       <div class="small">${unitsText(a.units)} <b>(${fmt(armySize(a))})</b></div>
       <div class="ameters"><span>사기 ${Math.round(a.morale)}</span>${bar(a.morale, 100, a.morale < 30 ? 'low' : '')}<span>보급 ${Math.round(a.supply)}</span>${bar(a.supply, 100, a.supply < 30 ? 'low' : 'sup')}</div>
       ${(() => { const c = cmdOf(a); return c ? `<div class="small cmdline">🎖 <b>${esc(c.name)}</b> 무용 ${c.mu} · 전술 ${c.tac} · 기동 ${c.mob} · ${CPERS[c.pers].name} · <span class="${c.loyalty < 40 ? 'neg' : ''}">충성 ${Math.round(c.loyalty)}</span> <small class="muted">(${c.age}세, ${c.wins}승 ${c.losses}패)</small></div>` : '<div class="small neg">지휘관 없음 — 전투력 ×0.85, 전술 무작위</div>'; })()}
+      ${a.sup ? `<div class="small muted">보급선 ${a.sup.line}% · 현지 조달 ${a.sup.forage}% · 계절 변화 <span class="${a.sup.d < 0 ? 'neg' : 'pos'}">${a.sup.d > 0 ? '+' : ''}${a.sup.d}</span></div>` : ''}
       <div class="small muted">이동력 ${maxMp(a)}/년 · 숙련 ${Math.round(a.exp || 0)} · 피로 ${Math.round(a.fatigue || 0)}${a.fight ? ' · <b class="warn-text">⚔ 전투 중 (이동 불가)</b>' : ''}${a.zoc && a.path.length ? ` · <span class="warn-text">적 통제 지역(${esc(a.zoc)} 인접)에서 정지</span>` : ''}</div>
       ${a.order ? `<div class="small orderline"><b>${orderText(a.order)}</b>${a.thought ? ` <span class="muted">— ${esc(a.thought)}</span>` : ''}</div>` : ''}
       ${full && sel ? `<div class="row orders" onclick="event.stopPropagation()">
@@ -510,6 +539,13 @@ const UI = {
       <div class="kv"><span>사기 상한</span><b>${fmt(moraleCap(f))}</b></div>
       <h4>군대 <small class="muted">— 선택한 뒤 지도를 클릭하면 직접 이동, 명령 버튼을 누르면 지휘관에게 위임</small> ${mine.length ? `<button class="btn xs danger" onclick="UI.haltAll()">전군 정지</button>` : ''}</h4>
       ${mine.length ? mine.map(a => this.armyCard(a, true)).join('') : '<p class="muted small">군대가 없습니다. 직할 취락에서 병력을 모집하세요.</p>'}
+      ${(() => { const sk = strategicKeys(f.id), keep = Object.keys(sk).filter(k => sk[k].must).sort((a, b) => sk[b].score - sk[a].score);
+        const brs = wars.flatMap(e => breachTargets(f.id, e).map(b => ({ ...b, e }))).sort((a, b) => b.score - a.score).slice(0, 6);
+        const cut = [...cutSet(f.id)].map(k => G.regions[k].name);
+        const row = (rid, why, cls, extra) => `<button class="srow ${cls}" onclick="UI.click('${rid}')"><b>${G.regions[rid].name}</b>${extra || ''}<small>${esc(strategicText(why))}</small></button>`;
+        return `<h4>필수 방어지 <small class="muted">— 곡창·보급 결절·관문·자원지</small></h4>${keep.length ? keep.map(k => row(k, sk[k].why, 'keep', armiesOf(f.id).some(a => a.loc === k || (a.order && a.order.target === k)) ? ' <span class="pos small">수비군 있음</span>' : ' <span class="neg small">수비군 없음</span>')).join('') : '<p class="muted small">아직 없습니다.</p>'}
+          ${cut.length ? `<p class="neg small">⚠ 고립된 우리 땅: ${cut.join(', ')} — 중심지와의 길이 끊겨 생산 ×0.6, 보급 약화</p>` : ''}
+          ${wars.length ? `<h4>돌파 요충지 <small class="muted">— 전쟁 상대의 필수 방어지</small></h4>${brs.length ? brs.map(b => row(b.rid, b.why, 'breach', ` <small class="muted">${esc(G.factions[b.e].name)}</small>`)).join('') : '<p class="muted small">없음</p>'}` : ''}`; })()}
       <h4>모집: ${r ? r.name : '-'}</h4>
       ${own ? `<div class="kv"><span>올해 동원 가능</span><b>${fmt(levyLeft(f, r))}명 (인구의 ${Math.round((STAGES[f.stage].levy + fx(f, 'levy')) * 100)}%)</b></div>
         <p class="small muted">모집한 병력은 ${this.selArmy && G.armies[this.selArmy] && G.armies[this.selArmy].loc === r.id ? '선택한 군대' : '이 지역의 군대(없으면 새 군대)'}에 편성됩니다.</p>
@@ -563,10 +599,18 @@ const UI = {
     let html = `<div class="rhead"><h2>${r.name}</h2><span class="pol">${r.wild ? '' : esc(r.polity)}</span><span class="cls">${settlementClass(r)}</span></div>
       <div class="status s-${st.k}">${f ? flagHTML(f, 20) : ''} <b>${statusText(st)}</b>${f && st.k === 'direct' && f.capital === r.id ? ' · 중심 취락' : ''}${r.colonize ? ` · ${G.factions[r.colonize.fid].name} 개척 중(${r.colonize.left}년)` : ''}</div>
       <div class="terrain"><b>${T.name}</b>${r.iron ? ' · <b class="iron">철산지</b>' : ''} — ${T.desc}
-        <div class="chips"><span>이동 ${T.move}</span><span class="${T.atk < 1 ? 'neg' : ''}">공격 ×${T.atk}</span><span class="${T.def > 1 ? 'pos' : 'neg'}">방어 ×${T.def}</span><span>보급 -${T.supply}</span><span>식량 ×${T.food}</span>${T.cav !== 1 ? `<span class="${T.cav > 1 ? 'pos' : 'neg'}">기병 ×${T.cav}</span>` : ''}</div>
+        <div class="chips"><span>이동 ${T.move}</span><span class="${T.atk < 1 ? 'neg' : ''}">공격 ×${T.atk}</span><span class="${T.def > 1 ? 'pos' : 'neg'}">방어 ×${T.def}</span><span>식량 ×${T.food}</span>${T.cav !== 1 ? `<span class="${T.cav > 1 ? 'pos' : 'neg'}">기병 ×${T.cav}</span>` : ''}</div>
         ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}
         ${passes.length ? `<div class="small rv">⛰ 고개 (이동 +1, 넘어 공격 ×${PASS_ATK}): ${passes.join(', ')}</div>` : ''}
         <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div></div>`;
+    { const L = landOf(r), sl = play ? supplyLineAt(G.player, r.id) : 0;
+      const mine = play ? strategicKeys(G.player)[r.id] : null, c = ctlOf(r), foe = play && c && c !== G.player ? strategicKeys(c)[r.id] : null;
+      html += `<h4>토지와 보급</h4><div class="landbar">${LAND_KEYS.map(k => `<i style="width:${(L[k] * 100).toFixed(1)}%;background:${LAND_COLORS[k]}" title="${LAND_NAMES[k]} ${Math.round(L[k] * 100)}%"></i>`).join('')}</div>
+        <div class="chips land">${LAND_KEYS.map(k => `<span>${LAND_NAMES[k]} ${Math.round(L[k] * 100)}%</span>`).join('')}</div>
+        <div class="chips nat"><span class="${L.soil < 55 ? 'neg' : ''}">지력 ${Math.round(L.soil)}${L.soil < L.base - 5 ? ` (본래 ${Math.round(L.base)}, 회복 중)` : ''}</span><span>농지 상한 ${Math.round(landMax(r) * 100)}%</span><span>교역 결절 ${Math.round(hubOf(r.id) * 100)}</span><span>현지 조달 ${fmt(forageCap(r.id, 1))}명(여름)·${fmt(forageCap(r.id, 3))}명(겨울)</span>
+        ${play ? `<span class="${sl > 0 ? 'pos' : ''}">우리 보급선 ${sl > 0 ? Math.round(sl * 100) + '%' : '닿지 않음'}</span>` : ''}${r.owner && isCut(r) ? '<span class="neg">고립 (생산 ×0.6)</span>' : ''}</div>
+        ${mine ? `<div class="strat-box ${mine.must ? 'keep' : ''}">${mine.must ? '🛡 <b>필수 방어지</b>' : '우리에게 중요한 땅'} — ${esc(strategicText(mine.why))}</div>` : ''}
+        ${foe ? `<div class="strat-box ${foe.must ? 'breach' : ''}">${foe.must ? '◎ <b>' + esc(G.factions[c].name) + '의 필수 방어지</b>' + (atWar(G.player, c) ? ' (돌파 요충지)' : '') : esc(G.factions[c].name) + '에게 중요한 땅'} — ${esc(strategicText(foe.why))}</div>` : ''}`; }
     if (!r.wild) html += `<div class="stats">
         ${stat('인구', `${fmt(r.pop)} / ${fmt(popCap(r))}`)}
         ${stat('식량 생산', `${fmt(p.food, 1)} (소비 ${fmt(p.cons, 1)})`)}

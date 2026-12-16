@@ -144,7 +144,7 @@ function distFrom(fid, maxD = 3) {
 function natureOf(r) { return NATURE.region[r.id]; }
 // 자연 조건이 주는 정착 잠재력: 수계(물·교통), 분지(보호된 농경지)
 function natureCapMul(r) { const n = natureOf(r); return (n.watershed ? 1.1 : 1) * (n.basin ? 1.12 : 1) * CLIMATES[n.climate].growth; }
-function popCap(r) { return TERRAIN[r.terrain].cap * natureCapMul(r) * (1 + 0.35 * bl(r, 'settlement') + 0.1 * (r.vil ? r.vil.length : 0)) + 400 * bl(r, 'farm'); }
+function popCap(r) { return TERRAIN[r.terrain].cap * natureCapMul(r) * (1 + 0.4 * (landOf(r).farm - LAND_T[r.terrain].farm)) * (1 + 0.35 * bl(r, 'settlement') + 0.1 * (r.vil ? r.vil.length : 0)) + 400 * bl(r, 'farm'); }
 // ---------- 생활권과 마을 ----------
 // 지도 칸 = 생활권(자연 공간). 그 안에 중심 취락 1곳과 좌표를 가진 마을 여러 곳이 있다.
 // 마을은 인구가 수용력에 다가가면 생기고(농경지 확대), 인구가 줄거나 전쟁으로 불타면 사라진다.
@@ -174,12 +174,14 @@ function foundVillage(r, quiet) {
   const suf = VIL_SUFFIX.find(x => !used.has(r.name + ' ' + x)) || ('마을' + (r.vil.length + 1));
   const v = { name: r.name + ' ' + suf, x: +pt[0].toFixed(1), y: +pt[1].toFixed(1), share: 0.1, since: G.year };
   r.vil.push(v);
+  if (!quiet) landShift(r, 0.03);
   if (!quiet && G.player && ctlOf(r) === G.player) log(`🌾 ${r.name} 생활권에 새 마을 '${v.name}'이(가) 생겼다. (농경지 확대, 인구 수용력 +10%)`, 'good');
   return v;
 }
 function loseVillage(r, why) {
   if (!r.vil.length) return null;
   const v = r.vil.pop();
+  landShift(r, -0.03);
   if (G.player && ctlOf(r) === G.player) log(`🏚 ${r.name} 생활권의 '${v.name}'이(가) ${why}.`, 'bad');
   return v;
 }
@@ -197,16 +199,16 @@ function villageDrift() {
 function regionProd(r, f) {
   const T = TERRAIN[r.terrain], w = r.pop / 100;
   const F = k => (f ? fx(f, k) : 0);
-  const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) : 1);
+  const m = (r.occ > 0 ? 0.5 : 1) * (f ? (0.6 + 0.4 * r.integ / 100) * prodMul(f) * (isCut(r) ? 0.6 : 1) : 1);
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
-  const food = (w * r.agri * T.food * CLIMATES[natureOf(r).climate].food * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish : 0)) * m;
+  const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish : 0)) * m;
   const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road');
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) : 1;
-  const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
-  const wood = r.pop / 1000 * 2 * T.wood * (1 + F('prod')) * m;
+  const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax;
+  const wood = r.pop / 1000 * 2 * landWoodMul(r) * (1 + F('prod')) * m;
   const stone = r.pop / 1000 * T.stone * (1 + F('prod')) * m;
-  const iron = ((r.iron ? 0.6 : 0) + bl(r, 'smelter') * (r.iron ? 3 : 1)) * (1 + F('ironMul')) * m;
+  const iron = ((r.iron ? 0.6 : 0) + bl(r, 'smelter') * (r.iron ? 3 : 1) * fuelMul(r)) * (1 + F('ironMul')) * m;
   const labor = r.pop / 100 * 0.45 * (1 + F('labor')) * m;
   const rp = (r.culture * 0.4 + 1.5 * bl(r, 'workshop') + r.pop / 2500) * (1 + F('rp'));
   const inf = 0.4 + r.culture * 0.4 + 0.6 * bl(r, 'altar') + 0.2 * bl(r, 'road');
@@ -353,6 +355,7 @@ function occupy(r, fid, quiet) {
   const prev = ctlOf(r), pf = prev && G.factions[prev];
   const wasCap = pf && pf.capital === r.id;
   const wasIndep = !prev;
+  soilHit(r, 8);
   r.owner = fid; r.subOf = null; r.integ = 15; r.occ = 4; r.queue = []; r.pop = Math.round(r.pop * 0.92);
   if (bl(r, 'walls') > 0) r.b.walls--;
   r.garrison = Math.round(r.pop * 0.01); r.ties = {}; r.infl[fid] = Math.max(r.infl[fid] || 0, 50); r.colonize = null;
@@ -852,6 +855,7 @@ function phasePopulation(fs) {
   }
   villageDrift();
   settleDrift();
+  landDrift();
 }
 // 인구가 수용력에 가까운 취락에서 일부가 이주해, 인접한 정착 가능지에 새 독립 취락을 만든다.
 // 새 취락은 영토가 아니라 모(母)취락 세력의 영향권으로 시작한다.
@@ -954,17 +958,8 @@ function phaseMilitary() {
     const f = G.factions[a.fid]; if (!f || !f.alive) { delete G.armies[a.id]; continue; }
     const r = G.regions[a.loc], c = ctlOf(r);
     const friendly = c === a.fid || (c && rel(a.fid, c).alliance);
-    const nearFriendly = GEO.adj[a.loc].some(n => ctlOf(G.regions[n]) === a.fid);
-    if (friendly && f.stock.food > 0) a.supply = Math.min(100, a.supply + 40);
-    else if (!friendly) a.supply -= TERRAIN[r.terrain].supply * (1 + fx(f, 'supplyDrain')) * (nearFriendly ? 0.6 : 1);
-    if (f.stock.food <= 0) a.supply -= 30;
-    a.supply = clamp(a.supply, 0, 100);
-    if (a.supply < 25) {
-      const loss = a.supply <= 0 ? 0.12 : 0.05;
-      for (const u in UNITS) a.units[u] = Math.floor(a.units[u] * (1 - loss));
-      a.morale -= 10;
-      if (f.isPlayer) log(`🍂 ${a.name}: 보급 부족(${Math.round(a.supply)})으로 병력 ${Math.round(loss * 100)}% 손실`, 'bad');
-    }
+    // 보급 자체는 계절마다 supplyTick(supply.js)에서 보급선·현지 조달로 정해진다
+    // 보급 부족 손실은 계절마다 supplyTick(supply.js)에서 처리한다
     a.morale = clamp(a.morale + (friendly ? 15 : 3) + fx(f, 'morale') * 0.3, 5, moraleCap(f));
     if (armySize(a) < 10) delete G.armies[a.id];
   }
