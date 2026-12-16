@@ -345,6 +345,8 @@ const MapView = {
     const ps = svgEl('g', { class: 'nohit passes' }, svg);
     for (const e of GEO.edges) if (NATURE.passEdge[e.a + '|' + e.b]) { const m = e.pts[Math.floor(e.pts.length / 2)]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }
     // 지역(프로빈스) 이름: 경계선 없이 옛 지도처럼 크고 흐린 글자로 강줄기·분지 방향을 따라 쓴다
+    // 지역의 무게중심이 옮겨 간 궤적 (지역 보기에서만)
+    this.trailLayer = svgEl('g', { class: 'nohit provtrail' }, svg);
     this.provLayer = svgEl('g', { class: 'nohit provnames' }, svg);
     this.provEls = {};
     if (typeof PROVINCES !== 'undefined') for (const p of PROVINCES) {
@@ -356,6 +358,8 @@ const MapView = {
     this.lifeLayer = svgEl('g', { class: 'nohit lifelayer' }, svg);
     const mk = svgEl('marker', { id: 'migHead', viewBox: '0 0 6 6', refX: 4, refY: 3, markerWidth: 4, markerHeight: 4, orient: 'auto' }, defs);
     svgEl('path', { d: 'M0,0.6L5.4,3L0,5.4Z', class: 'mighead' }, mk);
+    const th = svgEl('marker', { id: 'trailHead', viewBox: '0 0 6 6', refX: 3, refY: 3, markerWidth: 3.5, markerHeight: 3.5, orient: 'auto' }, defs);
+    svgEl('path', { d: 'M0,0.8L5.2,3L0,5.2Z', class: 'trailhead' }, th);
     this.pathLayer = svgEl('g', { class: 'nohit' }, svg);
     const vilL = svgEl('g', { class: 'nohit vils' }, svg);
     for (const d of REGIONS) this.els[d.id].vg = svgEl('g', {}, vilL);

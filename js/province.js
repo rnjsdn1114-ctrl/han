@@ -72,3 +72,57 @@ function provinceLabelGeom(pid) {
   ang = Math.max(-32, Math.min(32, ang));
   return { x: mx, y: my, ang, size: Math.max(10, Math.min(22, Math.sqrt(sw) * 0.13)) };
 }
+
+// ===== 지역의 무게중심 (살아 움직이는 세계 4단계) =====
+// 취락은 해마다 바뀌지만 지역은 느리게 움직인다. 10년마다 지역의 인구 무게중심·중심 취락·패권을 기록해
+// 무게가 어디로 옮겨 가는지 보여 준다. 기록: G.phist[pid] = [[연도, x, y, 인구(백 명), 중심 칸, [[세력, %], ...]], ...] 최대 30개
+const PHIST_EVERY = 10, PHIST_MAX = 30;
+function provinceCentroid(pid) {
+  let sx = 0, sy = 0, sw = 0;
+  for (const id of PROV_BY[pid].cells) {
+    const r = G.regions[id]; if (r.wild) continue;
+    // 중심 취락과 마을의 실제 위치를 인구로 가중한다
+    const [cx, cy] = GEO.center[id], m = mainPop(r); sx += cx * m; sy += cy * m; sw += m;
+    for (const v of r.vil) { const n = villagePop(r, v); sx += v.x * n; sy += v.y * n; sw += n; }
+  }
+  return sw ? [sx / sw, sy / sw] : null;
+}
+function provinceHistoryTick(force) {
+  if (!force && G.turn % PHIST_EVERY) return;
+  const H = G.phist || (G.phist = {});
+  for (const p of PROVINCES) {
+    const c = provinceCentroid(p.id); if (!c) continue;
+    const s = provinceStats(p.id), list = H[p.id] || (H[p.id] = []);
+    if (list.length && list[list.length - 1][0] === G.year) list.pop();
+    list.push([G.year, Math.round(c[0] * 10) / 10, Math.round(c[1] * 10) / 10, Math.round(s.pop / 100), s.center, s.hege.slice(0, 3).filter(h => h.v >= 0.05).map(h => [h.k, Math.round(h.v * 100)])]);
+    if (list.length > PHIST_MAX) list.shift();
+  }
+}
+// 궤적: 기록된 점들 + 지금 위치
+function provinceTrail(pid) {
+  const pts = ((G.phist && G.phist[pid]) || []).map(e => ({ yr: e[0], x: e[1], y: e[2] }));
+  const now = provinceCentroid(pid);
+  if (now && (!pts.length || pts[pts.length - 1].yr !== G.year)) pts.push({ yr: G.year, x: now[0], y: now[1], now: true });
+  return pts;
+}
+// 중심 취락 변천: 같은 중심이 이어지는 구간으로 묶는다
+function provinceCenterHistory(pid) {
+  const list = ((G.phist && G.phist[pid]) || []).map(e => ({ yr: e[0], c: e[4] }));
+  const cur = provinceStats(pid).center; if (cur && (!list.length || list[list.length - 1].yr !== G.year)) list.push({ yr: G.year, c: cur });
+  const out = [];
+  for (const e of list) { if (!e.c) continue; const last = out[out.length - 1]; if (last && last.c === e.c) last.to = e.yr; else out.push({ c: e.c, from: e.yr, to: e.yr }); }
+  return out;
+}
+// 무게중심의 이동 설명: 처음 기록에서 지금까지 어느 취락 쪽으로 얼마나 옮겨 갔나
+function provinceDrift(pid) {
+  const t = provinceTrail(pid); if (t.length < 2) return null;
+  const a = t[0], b = t[t.length - 1], d = Math.hypot(b.x - a.x, b.y - a.y);
+  if (d < 3) return { d, text: '무게중심이 거의 그대로다' };
+  const dirs = ['동', '남동', '남', '남서', '서', '북서', '북', '북동'];
+  const ang = Math.atan2(b.y - a.y, b.x - a.x), dir = dirs[(Math.round(ang / (Math.PI / 4)) + 8) % 8];
+  // 이동 방향에 있는 가장 큰 취락
+  const toward = PROV_BY[pid].cells.map(id => G.regions[id]).filter(r => !r.wild)
+    .map(r => { const [x, y] = GEO.center[r.id], v = [x - a.x, y - a.y], dot = (v[0] * (b.x - a.x) + v[1] * (b.y - a.y)) / (Math.hypot(...v) * d || 1); return { r, s: dot * Math.sqrt(r.pop) }; })
+    .sort((p, q) => q.s - p.s)[0];
+  return { d, text: `${yearStr(a.yr)} 이후 무게중심이 ${dir}쪽${toward && toward.s > 0 ? `(${toward.r.name} 방향)` : ''}으로 옮겨 갔다` };
+}

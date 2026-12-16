@@ -347,6 +347,7 @@ const UI = {
     { const mb = $('#motion'); if (mb) mb.classList.toggle('on', this.motion()); }
     this.drawLife();
     this.drawWater();
+    this.drawTrails();
     if (MapView.provEls) { const cur = this.sel && provinceOf(this.sel); for (const k in MapView.provEls) MapView.provEls[k].classList.toggle('on', !!cur && cur.id === k); }
     const play = this.mode === 'play';
     const showOv = this.mapMode === 'political' || this.mapMode === 'relation';
@@ -430,6 +431,24 @@ const UI = {
       const was = el.dataset.k || '';
       el.setAttribute('class', 'wat ' + cls + (cls && cls !== was && G.turn > 0 ? ' fresh' : ''));
       el.dataset.k = cls; el.style.opacity = op.toFixed(2);
+    }
+  },
+  // 지역의 무게중심 궤적: 10년 눈금 점, 오래된 점일수록 옅게, 끝에 방향 화살표 (지역 보기 전용)
+  drawTrails() {
+    const L = MapView.trailLayer; if (!L) return;
+    L.innerHTML = '';
+    if (this.mapMode !== 'province') return;
+    const cur = this.sel && provinceOf(this.sel);
+    for (const p of PROVINCES) {
+      const t = provinceTrail(p.id); if (!t.length) continue;
+      const on = cur && cur.id === p.id, g = svgEl('g', { class: 'trail' + (on ? ' on' : '') }, L);
+      const last = t[t.length - 1], first = t[0], moved = Math.hypot(last.x - first.x, last.y - first.y);
+      if (t.length >= 2 && moved >= 1.5) {
+        svgEl('path', { d: 'M' + t.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join('L'), class: 'tline', 'marker-end': 'url(#trailHead)' }, g);
+        if (on) t.forEach((q, i) => { if (q.now) return; const c = svgEl('circle', { cx: q.x, cy: q.y, r: on ? 1.3 : 0.9, class: 'tdot', 'fill-opacity': (0.35 + 0.65 * (i + 1) / t.length).toFixed(2) }, g); const ti = svgEl('title', {}, c); ti.textContent = `${p.name} 무게중심 · ${yearStr(q.yr)}`; });
+      }
+      const n = svgEl('circle', { cx: last.x, cy: last.y, r: on ? 2.4 : 1.7, class: 'tnow' }, g);
+      const ti = svgEl('title', {}, n); const dr = provinceDrift(p.id); ti.textContent = `${p.name} 무게중심 (지금)${dr ? ' — ' + dr.text : ''}`;
     }
   },
   // 경합 지대: 두 세력 색이 엇갈리는 빗금을 취락 둘레에 그린다
@@ -706,7 +725,7 @@ const UI = {
         ${passes.length ? `<div class="small rv">⛰ 고개 (이동 +1, 넘어 공격 ×${PASS_ATK}): ${passes.join(', ')}</div>` : ''}
         <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div></div>`;
     { const pv = provinceOf(r.id), ps = provinceStats(pv.id), links = provinceLinks(pv.id).slice(0, 4);
-      const hcol = k => k === 'indep' ? '#8a7c66' : G.factions[k].color, hname = k => k === 'indep' ? '독립 취락' : G.factions[k].name;
+      const hcol = k => k === 'indep' ? '#8a7c66' : G.factions[k] ? G.factions[k].color : '#555', hname = k => k === 'indep' ? '독립 취락' : G.factions[k] ? G.factions[k].name : '?';
       const cname = id => G.regions[id].polity || G.regions[id].name;
       html += `<h4>지역 · ${esc(pv.name)} <small class="muted">${PROVINCE_KINDS[pv.kind]} · ${pv.cells.length}칸</small></h4>
         <div class="prov">
@@ -715,6 +734,12 @@ const UI = {
           <div class="small muted">${ps.hege.slice(0, 3).map(h => `${esc(hname(h.k))} ${Math.round(h.v * 100)}%`).join(' · ')}</div>` : ''}
           <div class="chips nat"><span>인구 ${fmt(ps.pop)}</span><span>취락 ${ps.settled}곳 · 마을 ${ps.vil}곳</span><span>빈 땅 ${ps.wild}칸</span><span>농지 ${Math.round(ps.farm * 100)}% · 산림 ${Math.round(ps.forest * 100)}%</span><span>식량 ${fmt(ps.food)}</span></div>
           ${ps.settles.length ? `<div class="setl">${ps.settles.slice(0, 6).map(x => `<span>${x.village ? '·' : '◉'} ${esc(x.name)}${x.rid === r.id ? ' <small class="muted">(여기)</small>' : ''}</span><span>${fmt(x.pop)}명</span>`).join('')}${ps.settles.length > 6 ? `<span class="muted">외 ${ps.settles.length - 6}곳</span><span></span>` : ''}</div>` : ''}
+          ${(() => { const ch = provinceCenterHistory(pv.id), dr = provinceDrift(pv.id), H = (G.phist && G.phist[pv.id]) || [];
+            const nm = id => esc(G.regions[id].polity || G.regions[id].name);
+            const cols = H.slice(-20).map(e => `<span title="${yearStr(e[0])}: ${e[5].map(h => (h[0] === 'indep' ? '독립 취락' : (G.factions[h[0]] ? G.factions[h[0]].name : '사라진 세력')) + ' ' + h[1] + '%').join(', ')} · 인구 ${fmt(e[3] * 100)}">${e[5].map(h => `<i style="height:${h[1]}%;background:${h[0] === 'indep' ? '#8a7c66' : G.factions[h[0]] ? G.factions[h[0]].color : '#555'}"></i>`).join('')}</span>`).join('');
+            return `<div class="phist">${ch.length ? `<div class="small"><b>중심 취락 변천</b> ${ch.map((x, i) => `${nm(x.c)} <small class="muted">(${yearStr(x.from)}${i === ch.length - 1 ? '~' : x.to !== x.from ? '~' + yearStr(x.to) : ''})</small>`).join(' → ')}</div>` : ''}
+              ${dr ? `<div class="small muted">${esc(dr.text)}</div>` : ''}
+              ${H.length >= 2 ? `<div class="small muted">패권 변화 (10년마다)</div><div class="hcols">${cols}</div>` : '<div class="small muted">10년마다 지역의 변화가 기록된다.</div>'}</div>`; })()}
           ${links.length ? `<div class="small muted">이웃 지역: ${links.map(l => `<a href="#" onclick="UI.click('${PROV_BY[l.q].cells.find(c => !G.regions[c].wild) || PROV_BY[l.q].cells[0]}');return false">${esc(PROV_BY[l.q].name)}</a> (${l.text})`).join(', ')}</div>` : ''}
         </div>`; }
     { const L = landOf(r), sl = play ? supplyLineAt(G.player, r.id) : 0;

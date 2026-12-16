@@ -40,7 +40,7 @@ function claim(fid, rid, integ) {
   r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
 }
 function newGame(startId) {
-  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
+  G = { v: SAVE_VER, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
   REGIONS.forEach(d => G.regions[d.id] = newRegion(d));
   let i = 0;
   for (const sf of START_FACTIONS) {
@@ -78,6 +78,7 @@ function newGame(startId) {
   calcAll();
   for (const f of Object.values(G.factions)) f.labor = f.last.labor || 0;
   localLeaders(true);
+  provinceHistoryTick(true); supplyCacheReset();
   log(`${yearStr(G.year)}, ${r0.name}의 ${pf.name} 족장이 되었다. 주변에는 아직 어느 세력에도 속하지 않은 취락과 미개척지가 펼쳐져 있다.`, 'info');
 }
 
@@ -841,6 +842,7 @@ function endTurn() {
   EVENTS.roll();                             // 9. 이벤트
   G.year = G.year === -1 ? 1 : G.year + 1;   // 10. 다음 연도
   G.turn++;
+  provinceHistoryTick();                     // 12. 10년마다 지역 기록 (무게중심·중심 취락·패권)
   waterYear();                               // 11. 다음 해의 물 (수계별 큰물·가뭄)
   for (const r of regionList()) if (r.occ > 0) r.occ--;
   calcAll();

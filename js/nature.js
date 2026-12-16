@@ -58,7 +58,7 @@ function waterYear() {
   for (const k of keys) { const now = waterKind(W[k]); if (k.startsWith('기후:')) continue; if (now === 'flood' && before[k] !== 'flood') fl.push(k); if (now === 'drought' && before[k] !== 'drought') dr.push(k); }
   if (G.player && (fl.length || dr.length)) {
     const mine = new Set(regionList().filter(r => ctlOf(r) === G.player).map(waterKey));
-    const tag = k => mine.has(k) ? `<b>${k}</b>` : k;
+    const tag = k => mine.has(k) ? `${k}(우리 땅)` : k;
     log(`${fl.length ? '🌊 큰물: ' + fl.map(tag).join('·') + ' 수계' : ''}${fl.length && dr.length ? ' / ' : ''}${dr.length ? '☀ 가뭄: ' + dr.map(tag).join('·') + ' 수계' : ''}${[...fl, ...dr].some(k => mine.has(k)) ? ' — 우리 땅이 영향을 받는다' : ''}`, [...fl, ...dr].some(k => mine.has(k)) ? 'warn' : 'info');
   }
 }
