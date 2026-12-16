@@ -488,3 +488,13 @@ svg.tv { display: block; font-family: inherit; }
 .aq select, #left-body select { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; }
 .anum { width: 64px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 .achk { font-size: 12px; cursor: pointer; }
+/* 기술과 나라 (techciv.js) */
+.tctags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tctags em { font-style: normal; font-size: 10.5px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--line); }
+.aff.good { color: var(--pos); border-color: #4f6b3c; } .aff.bad { color: var(--warn); border-color: #6b4f2c; }
+.tctags .adopt { position: relative; overflow: hidden; color: var(--ink); min-width: 70px; } .tctags .adopt i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(217,165,49,.25); z-index: -1; }
+.tctags .form { color: var(--gold); border-color: #6a5434; }
+.tv-n.aff rect { fill: #33402a; } .tv-n.strange rect { fill: #2a221c; } .tv-n.done rect:first-of-type { fill: #24321f; }
+.tv-adopt { fill: none; stroke: var(--gold); stroke-width: 2.5; }
+.tv-xp { fill: var(--gold); opacity: .7; }
+.aq .bar { display: inline-block; width: 60px; vertical-align: middle; }

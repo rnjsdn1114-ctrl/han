@@ -44,7 +44,7 @@ const TECH_LINKS = (() => {
 })();
 
 Object.assign(UI, {
-  // 기술을 누르면: 방식이 있으면 고르는 창, 없으면 바로 연구
+  // 기술을 누르면: 들여오는 길이 있으면 고르는 창, 없으면 바로 연구
   techPick(id) {
     const f = G.factions[G.player], t = TECH_BY[id], vs = TECH_ROUTES[id];
     if (!vs || (f.techVar && f.techVar[id])) return this.act(setResearch(G.player, id));
@@ -55,11 +55,11 @@ Object.assign(UI, {
         <b>${V.name}${v === best ? ' <small class="muted">· 우리 사회에 가장 맞음</small>' : ''}<span class="vcost">${cost} RP${V.cost && V.cost !== 1 ? ` (×${V.cost})` : ''}</span></b>
         <small>${V.desc}</small>${TV.varLine(V)}${V.hist ? `<small class="muted">${V.hist}</small>` : ''}${b ? `<small class="why">조건: ${b}</small>` : ''}</button>`;
     };
-    this.modal(`<h2>${t.name} — 어떤 방식으로?</h2>
+    this.modal(`<h2>${t.name} — 어디서 어떻게 들여올까?</h2>
       <p class="small muted">${t.desc}</p>
-      <p class="small">기술의 기본 효과는 어느 방식이든 같습니다. 방식은 비용과, 사회·중앙 통제·정당성에 주는 영향이 다릅니다. 열리는 방식은 우리 사회의 신앙·사회 집단·국가 성격에 따라 달라지고, 익힌 뒤에는 바꿀 수 없습니다.</p>
+      <p class="small">기술의 기본 효과는 어느 길이든 같습니다. 길마다 비용과 사회·중앙 통제·정당성에 주는 영향이 다릅니다. 열리는 길은 우리 사회와 교류 상대에 따라 달라집니다. 들어온 기술이 어떤 모습(예: 장부의 문자, 의례의 문자)으로 자리 잡는지는 정착이 절반쯤 되었을 때 나라의 성격으로 정해집니다.</p>
       ${Object.entries(vs).map(([v, V]) => row(v, V)).join('')}
-      <button class="lawopt varopt" ${raw ? 'disabled' : ''} onclick="UI.close();UI.act(setResearch(G.player,'${id}','plain'))"><b>기본 방식<span class="vcost">${Math.round(techCost(f, t) / varCostMul(f, t))} RP</span></b><small>특별한 방식 없이 익힌다. 추가 효과도 부작용도 없다.</small>${raw ? `<small class="why">조건: ${raw}</small>` : ''}</button>
+      <button class="lawopt varopt" ${raw ? 'disabled' : ''} onclick="UI.close();UI.act(setResearch(G.player,'${id}','plain'))"><b>기본 길<span class="vcost">${Math.round(techCost(f, t) / varCostMul(f, t))} RP</span></b><small>특별한 길 없이 익힌다. 추가 효과도 부작용도 없다.</small>${raw ? `<small class="why">조건: ${raw}</small>` : ''}</button>
       <div class="row"><button class="btn ghost" onclick="UI.close()">닫기</button></div>`);
   },
   techVarLabel(f, t) {
@@ -98,16 +98,21 @@ Object.assign(UI, {
     for (const k of S.tech || []) if (pos[k]) { const a = pos[sl], b = pos[k]; edges += `<path d="M${a.x + W / 2},${a.y + H} L${b.x + W / 2},${b.y}" class="tv-e cond"/>`; }
     const st = t => techState(f, t);
     const nodes = TECHS.filter(t => pos[t.id]).map(t => {
-      const p = pos[t.id], s = st(t), vl = this.techVarLabel(f, t), hasV = !!TECH_ROUTES[t.id];
-      return `<g class="tv-n ${s} ${t.id === sl ? 'sel' : ''} ${near.has(t.id) ? 'near' : ''} ${f.research.cur === t.id ? 'cur' : ''}" onclick="UI.techMap('${t.id}')">
-        <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="4"/>
+      const p = pos[t.id], s = st(t), hasV = !!TECH_ROUTES[t.id] || !!TECH_FORMS[t.id];
+      const Fm = formOf(f, t.id), vl = [this.techVarLabel(f, t), Fm && Fm.name].filter(Boolean).join(' · ');
+      const am = affMul(f, t), shade = am < 0.95 ? `fill-opacity:${(0.35 + (1 - am) * 2.4).toFixed(2)}` : '', ad = hasTech(f, t.id) ? adoptOf(f, t.id) : 100, per = 2 * (W + H);
+      return `<g class="tv-n ${s} ${t.id === sl ? 'sel' : ''} ${near.has(t.id) ? 'near' : ''} ${f.research.cur === t.id ? 'cur' : ''} ${am < 0.95 ? 'aff' : am > 1.05 ? 'strange' : ''}" onclick="UI.techMap('${t.id}')">
+        <title>${esc(t.name)} — 친화 ×${am.toFixed(2)}${hasTech(f, t.id) ? ` · 정착 ${Math.round(ad)}%` : ''}</title>
+        <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="4" style="${shade}"/>
+        ${ad < 100 ? `<rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="4" class="tv-adopt" stroke-dasharray="${(per * ad / 100).toFixed(0)} ${per}"/>` : ''}
         <text x="${p.x + 7}" y="${p.y + 14}" class="t1">${esc(t.name)}${hasV ? ' ◇' : ''}</text>
-        <text x="${p.x + 7}" y="${p.y + 28}" class="t2">${vl ? esc(vl) : s === 'done' ? '습득' : s === 'open' ? techCost(f, t) + ' RP' : s === 'cond' ? '조건 미충족' : s === 'req' ? '선행 기술 필요' : '단계 필요'}</text></g>`;
+        <text x="${p.x + 7}" y="${p.y + 28}" class="t2">${vl ? esc(vl) + (ad < 100 ? ` ${Math.round(ad)}%` : '') : s === 'done' ? (ad < 100 ? `정착 ${Math.round(ad)}%` : '습득') : s === 'open' ? techCost(f, t) + ' RP' : s === 'cond' ? '조건 미충족' : s === 'req' ? '선행 기술 필요' : '단계 필요'}</text></g>`;
     }).join('');
-    const rowsLbl = rowsH.map(r => `<text x="6" y="${r.y + 18}" class="tv-br">${TECH_BRANCHES[r.br]}</text><line x1="0" x2="${gw}" y1="${r.y - GY / 2}" y2="${r.y - GY / 2}" class="tv-sep"/>`).join('');
+    const X = xpOf(f), xmax = Math.max(20, ...Object.values(X));
+    const rowsLbl = rowsH.map(r => `<text x="6" y="${r.y + 18}" class="tv-br">${TECH_BRANCHES[r.br]}</text><rect x="6" y="${r.y + 24}" width="${(52 * (X[r.br] || 0) / xmax).toFixed(1)}" height="4" class="tv-xp"><title>실천 경험 ${fmt(X[r.br] || 0, 1)}</title></rect><line x1="0" x2="${gw}" y1="${r.y - GY / 2}" y2="${r.y - GY / 2}" class="tv-sep"/>`).join('');
     const colsLbl = [0, 1, 2, 3].map(s => `<text x="${X0 + s * (W + GX) + W / 2}" y="16" class="tv-col">${STAGES[s].name}</text>`).join('');
     const svg = `<svg class="tv" viewBox="0 0 ${gw} ${gh}" width="${gw}" height="${gh}">${colsLbl}${rowsLbl}${edges}${nodes}</svg>`;
-    this.modal(`<div class="tvwrap"><div class="tvhead"><h2>기술체계</h2><small class="muted">기술을 누르면 그 기술이 나라의 어디와 이어지는지 오른쪽에 보입니다. ◇는 방식을 고를 수 있는 기술입니다.</small><button class="btn ghost sm" onclick="UI.close()">닫기</button></div>
+    this.modal(`<div class="tvwrap"><div class="tvhead"><h2>기술체계</h2><small class="muted">기술을 누르면 나라의 어디와 이어지는지 오른쪽에 보입니다. 진한 칸은 우리 나라에 맞는 기술, 금빛 테두리는 정착도, 갈래 이름 아래 막대는 실천 경험입니다. ◇는 길이나 모습을 고를 수 있는 기술입니다.</small><button class="btn ghost sm" onclick="UI.close()">닫기</button></div>
       <div class="tvbody"><div class="tvgraph">${svg}</div><div class="tvside">${this.techSide(f, sl)}</div></div></div>`);
   },
   techSide(f, id) {
@@ -136,6 +141,59 @@ Object.assign(UI, {
       <div class="tvl"><b>기본 효과</b><span class="small pos">${TV.fxText(t.fx)}</span></div>
       ${li('여는 것', opens)}${li('정치체 발전', polity)}${li('제도·법', laws)}${li('정책', pols)}${li('전통이 생기는 조건', trads)}${li('다른 기술', techs)}
       ${li('사회·국가 특성에 주는 영향', soc)}
-      ${vs ? `<div class="tvl"><b>방식 ${my ? '(고른 방식)' : '(연구할 때 하나를 고른다)'}</b>${varRows}</div>` : ''}`;
+      ${this.techCivSide(f, id)}
+      ${vs ? `<div class="tvl"><b>들여오는 길 ${my ? '(고른 길)' : '(연구할 때 하나를 고른다)'}</b>${varRows}</div>` : ''}`;
+  },
+
+  // ---------- 기술과 나라 (techciv.js) ----------
+  techPush(id) { this.act(pushAdopt(G.player, id)); if (!$('#modal').classList.contains('hidden')) this.techMap(id); },
+  techForm(id, k) { this.act(pickForm(G.player, id, k)); if (!$('#modal').classList.contains('hidden')) this.techMap(id); },
+  affText(f, t) { const A = techAffinity(f, t); return A.why.map(w => `${w.v > 0 ? '▲' : '▼'} ${w.t}`).join('\n'); },
+  techCivTag(f, t) {
+    const am = affMul(f, t), hp = hardPath(f, t), out = [];
+    if (!hasTech(f, t.id) && !t.future) {
+      if (am <= 0.92) out.push(`<em class="aff good" title="${esc(this.affText(f, t))}">우리에게 맞음 ×${am.toFixed(2)}</em>`);
+      else if (am >= 1.08) out.push(`<em class="aff bad" title="${esc(this.affText(f, t))}">낯선 기술 ×${am.toFixed(2)}</em>`);
+      if (hp > 1) out.push(`<em class="aff bad" title="조건을 채우지 못해 비싸게 배운다">어려운 길 ×${hp}</em>`);
+    }
+    if (hasTech(f, t.id)) {
+      const a = adoptOf(f, t.id), Fm = formOf(f, t.id);
+      if (a < 100) out.push(`<em class="adopt" title="사회에 자리 잡는 중: 효과도 이만큼만 나타난다"><i style="width:${a.toFixed(0)}%"></i>정착 ${Math.round(a)}%</em>`);
+      if (Fm) out.push(`<em class="form" title="${esc(Fm.desc)}">${Fm.name}</em>`);
+    }
+    return out.length ? `<div class="tctags">${out.join('')}</div>` : '';
+  },
+  techCivBlock(f) {
+    const X = xpOf(f), cur = f.research.cur && TECH_BY[f.research.cur];
+    const adopting = f.techs.filter(id => adoptOf(f, id) < 100);
+    const xpRow = Object.keys(XP_NAMES).map(b => `<span title="실천 경험: 하는 일에서 쌓인다. 같은 갈래 연구에 그대로, 다른 갈래에 1/4이 더해진다">${XP_NAMES[b]} <b>${fmt(X[b], 0)}</b></span>`).join(' · ');
+    const row = id => {
+      const t = TECH_BY[id], a = adoptOf(f, id), S = TECH_SOC[id] || {}, sp = adoptSpeed(f, id), pb = pushBlock(f, id), FM = TECH_FORMS[id], Fm = formOf(f, id);
+      const pick = FM && !Fm ? `<select onchange="UI.techForm('${id}', this.value)"><option value="">모습: 저절로 (${FM[bestForm(f, id)].name})</option>${Object.entries(FM).map(([k, V]) => `<option value="${k}" ${f.formPick && f.formPick[id] === k ? 'selected' : ''}>${V.name}</option>`).join('')}</select>` : Fm ? `<small class="pos">${Fm.name}</small>` : '';
+      return `<div class="aq"><span><b>${t.name}</b> ${bar(a, 100)} <small class="muted">${Math.round(a)}% · 해마다 +${fmt(sp.v, 1)}${(S.up || []).length ? ` · 반김 ${S.up.map(g => SOC[g].name).join('·')}` : ''}${(S.down || []).length ? ` · <span class="neg">꺼림 ${S.down.map(g => SOC[g].name).join('·')}</span>` : ''}</small></span>
+        <span>${pick}<button class="btn xs" ${pb ? 'disabled' : ''} title="${esc(pb || `재화 ${TC.pushCost.wealth}·영향력 ${TC.pushCost.inf}: 정착 +${TC.pushAmt}, 꺼리는 집단의 반발이 ${TC.pushYears}년 동안 커진다`)}" onclick="UI.techPush('${id}')">밀어붙이기</button></span></div>`;
+    };
+    return `<div class="kv"><span>실천 경험</span><b class="small">${xpRow}</b></div>
+      ${cur ? `<div class="kv"><span>경험이 연구에 더하는 몫</span><b>+${fmt(f.tcXpRp || xpRp(f), 1)}/년</b></div>` : ''}
+      ${adopting.length ? `<details class="civ" open><summary>자리 잡는 중인 기술 (${adopting.length})</summary><p class="small muted">얻은 기술은 몇 해에 걸쳐 사회에 자리 잡고, 효과도 그만큼만 나타납니다. 꺼리는 집단이 무거우면 느리고, 그동안 그 집단의 태도가 떨어집니다. 절반쯤 자리 잡으면 나라의 성격에 따라 모습이 정해집니다.</p>${adopting.map(row).join('')}</details>` : ''}`;
+  },
+  techCivSide(f, id) {
+    const t = TECH_BY[id], A = techAffinity(f, t), S = TECH_SOC[id] || {}, FM = TECH_FORMS[id], Fm = formOf(f, id), c = civOf(f);
+    const fits = FM ? formFits(f, id) : [], top = fits.length ? fits[0].v : 0;
+    const formRows = FM ? Object.entries(FM).map(([k, V]) => { const fit = fits.find(x => x.k === k).v, mine = f.techForm && f.techForm[id] === k, picked = f.formPick && f.formPick[id] === k;
+      return `<div class="tvv ${mine ? 'on' : ''}"><b>${V.name}${mine ? ' ✔' : picked ? ' (고름)' : ''}<span class="vcost">적합 ${fit.toFixed(2)}${fit === top ? ' · 가장 맞음' : ''}</span></b><small>${V.desc}</small><small class="pos">${TV.fxText(V.fx)}${V.legit ? ` · 정당성 +${V.legit}` : ''}${V.central ? ` · 중앙 ${TV.sg(V.central)}` : ''}${V.path ? ' · 성향 ' + Object.keys(V.path).map(p => PATHS[p].name).join('·') : ''}</small>${V.att ? `<small>${TV.attText(V.att)}</small>` : ''}${V.hist ? `<small class="muted">${V.hist}</small>` : ''}${!Fm && !mine ? `<button class="btn xs" onclick="UI.techForm('${id}','${k}')">이 모습으로</button>` : ''}</div>`; }).join('') : '';
+    const res = Object.entries(RESONANCE).filter(([k, R]) => R.why.includes(t.name.slice(0, 2)) || String(R.cond).includes(`'${id}'`) || String(R.cond).includes(`.${id} `) || String(R.cond).includes(`.${id} ===`));
+    return `<div class="tvl"><b>우리 나라와의 친화 ×${A.m.toFixed(2)} ${A.m < 0.95 ? '(맞는 기술)' : A.m > 1.05 ? '(낯선 기술)' : ''}</b>${A.why.map(w => `<span class="chip ${w.v > 0 ? 'ok' : 'no'}">${w.v > 0 ? '▲' : '▼'} ${esc(w.t)}</span>`).join('') || '<small class="muted">특별한 요인 없음</small>'}${hardPath(f, t) > 1 ? `<small class="why">어려운 길: 조건(${esc(TECH_COND[id](f))})을 채우지 못해 비용 ×${hardPath(f, t)}</small>` : ''}</div>
+      <div class="tvl"><b>정착: 반기는·꺼리는 집단</b>${(S.up || []).map(g => `<span class="chip ok">👍 ${SOC[g].name}</span>`).join('')}${(S.down || []).map(g => `<span class="chip no">👎 ${SOC[g].name}</span>`).join('')}${S.why ? `<small class="muted">${S.why} [가설]</small>` : ''}
+        ${hasTech(f, id) ? `<small>정착 ${Math.round(adoptOf(f, id))}% · 해마다 +${fmt(adoptSpeed(f, id).v, 1)}</small>` : ''}</div>
+      ${FM ? `<div class="tvl"><b>자리 잡을 모습 ${Fm ? '(정해짐)' : '(정착 50%에서 정해진다. 맞지 않는 모습을 고르면 정착이 느려진다)'}</b>${formRows}</div>` : ''}
+      ${res.length ? `<div class="tvl"><b>낄 수 있는 공명</b>${res.map(([k, R]) => `<span class="chip ${c.res && c.res[k] ? 'ok' : ''}" title="${esc(R.why)}">✨ ${R.name}${c.res && c.res[k] ? '' : c.resCnt && c.resCnt[k] ? ` ${c.resCnt[k]}/${R.years}년` : ''}</span>`).join('')}</div>` : ''}`;
+  },
+  civResBlock(f) {
+    const c = civOf(f), on = Object.keys(c.res || {});
+    return `<details class="civ" ${on.length ? 'open' : ''}><summary>공명 — 기술이 만든 나라의 특성 (${on.length})</summary>
+      <p class="small muted">기술의 모습과 지리·신앙·정책이 함께 갖춰져 몇 해 이어지면 공명이 생깁니다. 조건이 깨지면 ${TC.resYearsOff}년 뒤 흩어지고 기억에 남습니다.</p>
+      ${on.map(k => { const R = RESONANCE[k]; return `<div class="trad on"><b>✨ ${R.name}</b> <small>${yearStr(c.res[k])} 형성${c.resOff && c.resOff[k] ? ` · <span class="neg">조건이 깨진 지 ${c.resOff[k]}년</span>` : ''}</small><small>${R.desc} ${R.hist || ''}</small><small class="pos">${TV.fxText(R.fx)}${R.legit ? ` · 정당성 +${R.legit}` : ''}${R.foreign ? ` · 외래 문물 +${R.foreign}` : ''}</small></div>`; }).join('')}
+      <h5>생길 수 있는 공명</h5>${Object.entries(RESONANCE).filter(([k]) => !(c.res && c.res[k])).map(([k, R]) => `<div class="trad"><b>${R.name}</b>${c.resCnt && c.resCnt[k] ? ` <small class="pos">${c.resCnt[k]}/${R.years}년</small>` : ''}<small class="muted">조건: ${R.why} · ${R.years}년</small></div>`).join('')}</details>`;
   },
 });

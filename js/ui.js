@@ -476,7 +476,7 @@ const UI = {
     const got = [
       ...(c.stage ? [`<span class="g-big">📈 '${c.stage}' 단계로</span>`] : []),
       ...c.gained.map(n => `<span>🗺 ${n}</span>`), ...c.built.map(b => `<span>${b.icon} ${b.t}</span>`), ...c.newVil.map(v => `<span>🏘 새 마을 ${v.t}</span>`),
-      ...c.techs.map(t => `<span>🔧 ${t}</span>`), ...c.trads.map(t => `<span>📜 전통: ${t}</span>`), ...(c.wins ? [`<span>⚔ 승전 ${c.wins}</span>`] : []),
+      ...c.techs.map(t => `<span>🔧 ${t}</span>`), ...c.trads.map(t => `<span>📜 전통: ${t}</span>`), ...(c.ress || []).map(t => `<span class="g-big">✨ 공명: ${t}</span>`), ...(c.wins ? [`<span>⚔ 승전 ${c.wins}</span>`] : []),
     ];
     const lostL = [...c.lost.map(n => `<span>🔥 ${n}을(를) 잃음</span>`), ...c.lostVil.map(v => `<span>🏚 마을이 비었다: ${v.t}</span>`), ...(c.losses ? [`<span>⚔ 패전 ${c.losses}</span>`] : []), ...(c.raids ? [`<span>🔥 가을걷이 피해 ${c.raids}곳</span>`] : [])];
     const ch = stageChecks(f), next = STAGES[f.stage + 1], nOk = ch ? ch.filter(x => x.ok).length : 0, todo = ch && ch.find(x => !x.ok);
@@ -779,7 +779,8 @@ const UI = {
       ${Object.entries(CULT_EL).map(([k, n]) => `<div class="kv small"><span>${n}</span><b class="wrap">${C.el[k]}</b></div>`).join('')}
       <div class="kv"><span>다른 문화 인구</span><b>${pct(c.div || 0)}%</b></div><div class="kv"><span>문화 관용</span><b>${pct(c.tol || 0)}%</b></div>
       <p class="small muted">지배 문화는 통합도와 도로를 따라 천천히 번진다(동화 정책 ×2, 포용 정책 ×0.5). 옛 문화는 사라지지 않고 비중이 줄 뿐이다. 이주한 사람은 자기 문화를 가져간다. 지도 보기 '문화'에서 분포를 볼 수 있다.</p></details>`;
-    // 8. 전통
+    // 8. 전통 (공명은 techview.js)
+    h += this.civResBlock(f);
     const tr = Object.keys(c.trad);
     h += `<details class="civ" ${tr.length ? 'open' : ''}><summary>전통 (${tr.length})</summary>
       ${tr.map(k => `<div class="trad on"><b>${TRADITIONS[k].name}</b> <small>${yearStr(c.trad[k])} 형성</small><small>${TRADITIONS[k].desc}</small><small class="pos">${fxText(TRADITIONS[k].fx)}${TRADITIONS[k].legit ? ` · 정당성 +${TRADITIONS[k].legit}` : ''}</small></div>`).join('')}
@@ -917,7 +918,8 @@ const UI = {
     const why = t => ({ done: '습득', future: '향후 확장', stage: `${STAGES[t.stage].name} 필요`, req: '선행: ' + t.req.filter(x => !hasTech(f, x)).map(x => TECH_BY[x].name).join(', '), cond: '조건: ' + techCond(f, t), open: techCost(f, t) < t.cost ? `${techCost(f, t)} RP (교류로 할인, 원래 ${t.cost})` : `${t.cost} RP` }[techState(f, t)]);
     return `<h3>기술 <button class="btn sm" onclick="UI.techMap()">기술체계 보기</button></h3><div class="kv"><span>보유 기술</span><b>${f.techs.length} / ${TECHS.filter(t => !t.future).length}</b></div><div class="kv"><span>연구 속도</span><b>${fmt(f.last.rp, 1)}/년</b></div>
       ${cur ? `<div class="prog"><span>연구 중: <b>${cur.name}${this.techVarLabel(f, cur) ? ` — ${this.techVarLabel(f, cur)}` : ''}</b> (${fmt(f.research.prog)}/${techCost(f, cur)}, 약 ${Math.max(1, Math.ceil((techCost(f, cur) - f.research.prog) / Math.max(0.1, f.last.rp)))}년)</span>${bar(f.research.prog, techCost(f, cur))}</div>` : '<p class="warn-text small">연구 중인 기술이 없습니다. 연구 포인트가 낭비됩니다!</p>'}
-      ${Object.entries(TECH_BRANCHES).map(([br, bn]) => `<h4>${bn}</h4>` + TECHS.filter(t => t.br === br).map(t => { const s = techState(f, t); return `<button class="tech ${s} ${f.research.cur === t.id ? 'on' : ''}" ${s === 'open' ? '' : 'disabled'} onclick="UI.techPick('${t.id}')"><b>${t.name}${TECH_ROUTES[t.id] ? ' ◇' : ''}${this.techVarLabel(f, t) ? ` <small class="pos">· ${this.techVarLabel(f, t)}</small>` : ''}</b><small>${t.desc}</small><span>${why(t)}</span></button>`; }).join('')).join('')}`;
+      ${this.techCivBlock(f)}
+      ${Object.entries(TECH_BRANCHES).map(([br, bn]) => `<h4>${bn}</h4>` + TECHS.filter(t => t.br === br).map(t => { const s = techState(f, t); return `<button class="tech ${s} ${f.research.cur === t.id ? 'on' : ''}" ${s === 'open' ? '' : 'disabled'} onclick="UI.techPick('${t.id}')"><b>${t.name}${TECH_ROUTES[t.id] ? ' ◇' : ''}${this.techVarLabel(f, t) ? ` <small class="pos">· ${this.techVarLabel(f, t)}</small>` : ''}</b><small>${t.desc}</small><span>${why(t)}</span>${this.techCivTag(f, t)}</button>`; }).join('')).join('')}`;
   },
   renderRight() {
     const r = G.regions[this.sel];
