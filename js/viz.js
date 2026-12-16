@@ -550,7 +550,7 @@ Object.assign(VIZ, {
         <circle cx="${x}" cy="128" r="15" class="sc-seal"/><text x="${x}" y="134" class="sc-ic">${this.memIcon(m.k)}</text>
         ${wrap(m.title, 11).map((t, j) => `<text x="${x}" y="${56 + j * 15}" class="sc-t">${VIZ.esc(t)}</text>`).join('')}
         ${m.legit ? `<text x="${x}" y="164" class="sc-lg ${lg > 0 ? 'pos' : 'neg'}">정당성 ${lg > 0 ? '+' : ''}${lg}</text>` : ''}
-        ${sd.badges ? `<text x="${x}" y="180" class="sc-src">${(String(m.text).match(/\[(기록|고고|가설)/g) || []).map(s => s.slice(1)).join('·')}</text>` : ''}</g>`);
+        ${sd.badges ? `<text x="${x + 20}" y="133" class="sc-src" text-anchor="start">${(String(m.text).match(/\[(기록|고고|가설)/g) || []).map(s => s.slice(1)).join('·')}</text>` : ''}</g>`);
     });
     if (forming.length) {
       const xs = X0 + mem.length * SP - SP * 0.2;
