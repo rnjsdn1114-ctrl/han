@@ -132,7 +132,7 @@ var SIM = (function () {
     step() {
       try {
         G.over = null; endTurn(); G.over = null;
-        for (const e of G.events.splice(0)) { const E = EVENT_DEFS.find(d => d.id === e.id), f = G.factions[G.player], r = G.regions[e.rid]; evc[E.id] = (evc[E.id] || 0) + 1; EVENTS.resolve(e, typeof aiEventChoice === 'function' ? aiEventChoice(f, E, r) : Math.floor(rnd() * E.opts.length)); }
+        for (const e of G.events.splice(0)) { const E = (typeof eventDef === 'function' ? eventDef(e) : EVENT_DEFS.find(d => d.id === e.id)), f = G.factions[G.player], r = G.regions[e.rid]; if (!E) continue; evc[E.id] = (evc[E.id] || 0) + 1; EVENTS.resolve(e, typeof aiEventChoice === 'function' ? aiEventChoice(f, E, r) : Math.floor(rnd() * E.opts.length)); }
         for (const pd of G.pending.splice(0)) answerPending(pd, rnd() < 0.5);
       } catch (e) { if (errors.length < 20) errors.push(`${G.year}: ${String(e.stack || e).split('\n').slice(0, 4).join(' | ')}`); }
       years++; record(); trackShares();
