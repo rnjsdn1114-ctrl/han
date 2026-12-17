@@ -212,15 +212,49 @@ Object.assign(UI, {
   pixOn() { if (typeof PIX === 'undefined') return false; let v = null; try { v = localStorage.getItem('han_pixel'); } catch (e) {} return v !== '0'; },
   setPixel(on) { try { localStorage.setItem('han_pixel', on ? '1' : '0'); } catch (e) {} this.renderMap(); },
   pixMode() { return this.mapMode === 'nature' ? 'nature' : this.mapMode === 'political' || this.mapMode === 'war' ? 'political' : 'life'; },
+  // 그림이 바뀐 까닭을 우리 땅 위에 잠깐 띄운다 (집 +2 · 논밭 +3 · 숲 개간 …)
+  pixMarks(list) {
+    const svg = MapView.svg; let g = svg.querySelector('#pixMarks');
+    if (!g) g = svgEl('g', { id: 'pixMarks' }, svg); else svg.appendChild(g);
+    if (!list || !list.length || !G || !G.player) return;
+    const mine = list.filter(d => { const r = G.regions[d.id]; return r && ctlOf(r) === G.player; }).slice(0, 12);
+    if (!mine.length) return;
+    g.innerHTML = ''; clearTimeout(this.pixMarkT);
+    const rc = svg.getBoundingClientRect(), sc = rc.width ? Math.min(rc.width / MapView.vb[2], rc.height / MapView.vb[3]) : 1, fs = 12 / sc;   // 화면에서 늘 12px
+    for (const d of mine) { const c = GEO.center[d.id]; if (!c) continue;
+      const t = svgEl('text', { x: c[0], y: c[1] + Math.max(9, fs * 2.2), class: 'pm-mark', 'font-size': fs.toFixed(2), 'stroke-width': (fs * 0.25).toFixed(2) }, g);
+      d.parts.slice(0, 3).forEach((p, j) => { const s = svgEl('tspan', { class: p.up ? 'up' : 'down' }, t); s.textContent = (j ? ' · ' : '') + p.t; });
+      const ti = svgEl('title', {}, t); ti.textContent = `${G.regions[d.id].name}: 그림 지도가 바뀐 까닭 — ${d.parts.map(p => p.t).join(', ')}`; }
+    this.pixMarkT = setTimeout(() => { g.innerHTML = ''; }, 9000);
+  },
+  pixGuide() {
+    let el = $('#pixGuideBox'); if (el) { el.remove(); return; }
+    el = document.createElement('div'); el.id = 'pixGuideBox';
+    const I = n => `<img src="${PIX.icon(n)}" alt="">`;
+    const sw = (c, extra = '') => `<i class="pg-sw" style="background:${c};${extra}"></i>`;
+    el.innerHTML = `<b>그림 지도 읽는 법</b><button class="btn xs" id="pixGuideX">닫기</button>
+      <p>그림은 규칙이 정한 수치를 그대로 그린다. 해가 바뀌어 수치가 달라지면 그 칸만 다시 그리고, 우리 땅에는 바뀐 까닭이 잠깐 뜬다.</p>
+      <dl>
+      <dt>${I('pit')}${I('hut')}${I('tile')}</dt><dd><b>집</b> 수 = 인구 (√인구 ÷ 7.5, 2,500명이면 7채·1만 명이면 13채). 움집 → 초가 → 기와는 취락 크기와 나라 단계(5단계·군현)</dd>
+      <dt>${I('hall')}${I('palace')}</dt><dd><b>큰 집·궁궐</b> = 큰 취락(5,000명↑)이나 도읍</dd>
+      <dt>${I('granary')}${I('kiln')}${I('stall')}</dt><dd><b>시설</b>: 창고·가마·장터 등 지은 건물이 그대로 서고, 성벽은 목책 → 토성 고리로 두른다</dd>
+      <dt>${sw('#70a244')}${sw('#8d7750')}</dt><dd><b>논밭</b> 넓이 = 칸의 농지 × 인구. 강가·관개가 있으면 논(물빛), 아니면 밭. 가뭄엔 누렇게, 큰물엔 잠긴다</dd>
+      <dt>${sw('#2f4a29')}</dt><dd><b>숲</b> 밀도 = 칸의 산림 비중. 개간하면 나무가 사라지고 버려두면 돌아온다</dd>
+      <dt>${sw('#9a958c')}</dt><dd><b>굴뚝 연기</b> = 밥 짓는 집. 굶주리는 나라에서는 연기가 끊긴다</dd>
+      <dt>${I('burnt')}${sw('#3a2c20', 'background-image:repeating-linear-gradient(45deg,#22180f 0 2px,#5a4430 2px 4px)')}</dt><dd><b>전쟁의 흔적</b>: 불탄 마을은 잿더미와 검은 기둥(그해엔 불씨, 2년까지 연기), 망친 들은 검게 탄 논밭. ${typeof WARMAP !== 'undefined' ? WARMAP.scarYears : 8}년에 걸쳐 풀이 덮는다</dd>
+      <dt>${I('rubble')}${I('rubble2')}</dt><dd><b>무너진 집터</b> = 함락 뒤 잃은 인구만큼. 옛 인구를 되찾으면 사라진다</dd>
+      </dl><small>새 취락은 빈 땅에 저절로 생기지 않는다: 마을(작은 움집 무리)이 붙고 커지는 것만 그린다.</small>`;
+    $('#center').appendChild(el); $('#pixGuideX').onclick = () => el.remove();
+  },
   pixSeason() { return this.pixSea != null ? this.pixSea : (G && G.season) || 0; },
   pixUpdate(season) {
     const on = this.pixOn(), svg = MapView.svg, base = ['terrain', 'nature', 'political', 'relation'].includes(this.mapMode);
     svg.classList.toggle('pix', on); svg.classList.toggle('pix-base', on && base); svg.classList.toggle('pix-data', on && !base);
     svg.classList.toggle('m-nature', this.mapMode === 'nature'); svg.classList.toggle('m-terrain', this.mapMode === 'terrain'); svg.classList.toggle('m-land', this.mapMode === 'land');
     document.body.classList.toggle('pix', on);
-    { const b = $('#pixel'); if (b) b.classList.toggle('on', on); const ss = $('#pixSeason'); if (ss) ss.style.display = on ? '' : 'none'; }
+    { const b = $('#pixel'); if (b) b.classList.toggle('on', on); const ss = $('#pixSeason'); if (ss) ss.style.display = on ? '' : 'none'; const hb = $('#pixHelp'); if (hb) hb.style.display = on ? '' : 'none'; }
     if (!on) return;
-    const go = () => { PIX.update({ season: season != null ? season : this.pixSeason(), mode: this.pixMode() }); PIX.place(MapView.vb, svg.getBoundingClientRect()); for (let s = 0; s < 4; s++) PIX.warm(s); };
+    const go = () => { PIX.update({ season: season != null ? season : this.pixSeason(), mode: this.pixMode() }); PIX.place(MapView.vb, svg.getBoundingClientRect()); this.pixMarks(PIX.diff); for (let s = 0; s < 4; s++) PIX.warm(s); };
     if (PIX.S) return go();
     // 처음 한 번은 지형 계산에 1초 남짓 걸린다: 화면을 먼저 띄우고 그린다
     if (this.pixWait) return; this.pixWait = true;

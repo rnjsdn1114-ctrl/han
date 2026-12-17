@@ -157,6 +157,9 @@ const WarMap = {
   scars(g, full) {
     const k = this.k() * 1.7, Y = WARMAP.scarYears, seen = {}, P = G.player;
     const list = (G.scars || []).slice().reverse();
+    // 그림 지도가 켜져 있으면 불탄 마을·망친 들·무너진 집은 캔버스에 도트로 그려진다: 여기서는 설명용 투명 영역만 둔다
+    const pix = UI.pixOn && UI.pixOn() && typeof PIX !== 'undefined' && PIX.S;
+    const hit = (grp, x, y, r) => svgEl('circle', { cx: x, cy: y, r, class: 'wm-hit' }, grp);
     for (const e of list) {
       const age = G.year - e.yr; if (age > Y) continue;
       const key = e.k + e.rid + (e.to || '') + (e.px || ''); if (seen[key]) continue; seen[key] = 1;
@@ -166,12 +169,14 @@ const WarMap = {
       const grp = svgEl('g', { class: 'wm-scar ' + e.k, opacity: op.toFixed(2) }, g);
       if (e.k === 'burn') {
         const x = e.px != null ? e.px : c[0] + 5, y = e.py != null ? e.py : c[1] + 4;
+        if (pix) hit(grp, x, y, 3.2 * k); else {
         svgEl('circle', { cx: x, cy: y, r: 2.2 * k, class: 'wm-ash' }, grp);
         svgEl('path', { d: `M${(x - 1.6 * k).toFixed(1)},${(y + 0.8 * k).toFixed(1)}l${(1.6 * k).toFixed(1)},${(-2 * k).toFixed(1)}l${(1.6 * k).toFixed(1)},${(2 * k).toFixed(1)}`, class: 'wm-roof' }, grp);
-        if (age < 2) svgEl('circle', { cx: x, cy: y - 3 * k, r: 1.6 * k, class: 'wm-smoke' }, grp);
+        if (age < 2) svgEl('circle', { cx: x, cy: y - 3 * k, r: 1.6 * k, class: 'wm-smoke' }, grp); }
         this.tip(grp, `${when} 불탄 마을${e.name ? ' ' + e.name : ''} (${G.regions[e.rid].name})`);
       } else if (e.k === 'field') {
         const x = c[0] - 8 * k, y = c[1] + 5 * k;
+        if (pix) { hit(grp, c[0], c[1] + 4 * k, 7 * k); this.tip(grp, `${when} 가을걷이를 망친 들 — 검게 탄 논밭 (${G.regions[e.rid].name}${e.by && G.factions[e.by] ? ` · ${G.factions[e.by].name} 군대` : ''})`); continue; }
         const r = svgEl('g', { transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(-12)` }, grp);
         svgEl('rect', { x: -5 * k, y: -2.6 * k, width: 10 * k, height: 5.2 * k, rx: 1, class: 'wm-field' }, r);
         for (let i = -1; i <= 1; i++) svgEl('line', { x1: (i * 3 - 1) * k, y1: -2.2 * k, x2: (i * 3 + 1) * k, y2: 2.2 * k, class: 'wm-furrow' }, r);
@@ -191,14 +196,17 @@ const WarMap = {
       if (!r.ruin || r.wild) continue;
       if (!full && ctlOf(r) !== P) continue;
       const c = this.C(r.id), age = G.year - r.ruin.y; if (!c) continue;
-      const t = svgEl('text', { x: c[0] - 8 * k, y: c[1] - 3 * k, class: 'wm-ruin', 'font-size': 4.6 * k, opacity: full ? 0.95 : 0.7 }, g); t.textContent = '🏚';
+      let t;
+      if (pix) t = svgEl('circle', { cx: c[0], cy: c[1], r: 6 * k, class: 'wm-hit' }, g);
+      else { t = svgEl('g', { class: 'wm-ruin', opacity: full ? 0.95 : 0.7, transform: `translate(${(c[0] - 8 * k).toFixed(1)},${(c[1] - 4 * k).toFixed(1)}) scale(${k.toFixed(2)})` }, g);
+        svgEl('path', { d: 'M-2.4,1.4h4.8M-2,1.4v-2l1.3,-1.2M1.8,1.4v-1.3M0.2,-1.2l1.6,0.6', class: 'wm-ruin-line' }, t); }
       this.tip(t, `무너진 취락: ${age}년 전 함락 (옛 인구 ${fmt(r.ruin.pop0)}명, 지금 ${fmt(r.pop)}명)`);
     }
   },
   legend() {
     return `<b>전쟁</b><span><i class="lg-front"></i>전선 (싸우는 두 나라의 경계)</span><span><i class="lg-supply"></i>보급선 (초록 강함 · 노랑 약함 · 붉은 ✂ 끊김)</span>`
       + `<span><i class="lg-intent"></i>적의 노림수 (보이는 적의 진군로)</span><span>⊣ 포위망 (끊긴 길)</span>`
-      + `<span>⚫ 불탄 마을</span><span><i class="lg-field"></i>망친 들</span><span><i class="lg-trek"></i>피란·포로 행렬</span><span>◌ 바뀐 국경 (옛 주인 색)</span><span>🏚 무너진 취락</span>`
+      + `<span><i class="lg-burn"></i>불탄 마을 (잿더미·검은 기둥)</span><span><i class="lg-field"></i>망친 들 (검게 탄 논밭)</span><span><i class="lg-trek"></i>피란·포로 행렬</span><span>◌ 바뀐 국경 (옛 주인 색)</span><span><i class="lg-ruin"></i>무너진 집터 (잃은 인구만큼, 되찾으면 사라짐)</span>`
       + `<small>흔적은 ${WARMAP.scarYears}년에 걸쳐 옅어진다 · 해를 넘길 때 실제로 지난 진군로가 계절마다 그려진다 · 세력권 보기에서는 우리 전쟁만 옅게</small>`;
   },
 };

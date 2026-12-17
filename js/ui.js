@@ -34,6 +34,7 @@ const UI = {
     $('#motion').onclick = () => this.setMotion(!this.motion());
     if (typeof PIX !== 'undefined') PIX.attach($('#center'));
     $('#pixel').onclick = () => this.setPixel(!this.pixOn());
+    { const b = $('#pixHelp'); if (b) b.onclick = () => this.pixGuide(); }
     $('#pixSeason').onchange = e => { this.pixSea = e.target.value === 'auto' ? null : +e.target.value; this.renderMap(); };
     $('#zoomHome').onclick = () => { const f = G && G.factions[G.player]; if (f && f.capital) MapView.focus(f.capital, 300); };
     document.addEventListener('keydown', e => {

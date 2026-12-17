@@ -632,3 +632,21 @@ svg.still .bfx * { animation: none !important; }
 @keyframes bsPop { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bsDraw { from { stroke-dashoffset: 60; opacity: 0; } to { stroke-dashoffset: 0; opacity: .9; } }
 .bsvg.instant .bs-tlabel, .bsvg.instant .bs-hammer { animation: none; }
+/* 그림 지도: 전쟁 흔적 도트(설명용 투명 영역)·변화 표시·읽는 법 */
+.wm-hit { fill: transparent; stroke: none; }
+.wm-ruin-line { fill: none; stroke: #8b877c; stroke-width: .7; stroke-linecap: square; }
+#mapLegend i.lg-burn { background: repeating-conic-gradient(#22180f 0 25%, #4a3f36 0 50%) 0 0 / 4px 4px; }
+#mapLegend i.lg-field { background: repeating-linear-gradient(45deg, #22180f 0 2px, #5a4430 2px 4px); }
+#mapLegend i.lg-ruin { background: repeating-conic-gradient(#8b877c 0 25%, #2c2219 0 50%) 0 0 / 4px 4px; }
+.pm-mark { text-anchor: middle; font-weight: 700; paint-order: stroke; stroke: rgba(20, 14, 8, .85); pointer-events: visiblePainted; animation: pmFade 9s ease-out forwards; }
+.pm-mark .up { fill: #c8f0a0; } .pm-mark .down { fill: #ff9a7a; }
+@keyframes pmFade { 0% { opacity: 0; } 6% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+#pixGuideBox { position: absolute; right: 12px; top: 52px; width: 360px; max-height: 70%; overflow: auto; z-index: 30; background: rgba(24, 18, 12, .95); border: 1px solid #6a5232; border-radius: 6px; padding: 10px 12px; color: #e8dcc0; font-size: 12px; line-height: 1.45; }
+#pixGuideBox #pixGuideX { float: right; }
+#pixGuideBox p { margin: 6px 0; color: #cbbd9a; }
+#pixGuideBox dl { display: grid; grid-template-columns: 76px 1fr; gap: 6px 8px; margin: 6px 0; align-items: center; }
+#pixGuideBox dt { display: flex; gap: 3px; align-items: flex-end; flex-wrap: wrap; }
+#pixGuideBox dd { margin: 0; }
+#pixGuideBox img { image-rendering: pixelated; }
+#pixGuideBox .pg-sw { display: inline-block; width: 15px; height: 12px; border: 1px solid #000; }
+#pixGuideBox small { color: #a8987a; }
