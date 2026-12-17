@@ -215,11 +215,33 @@ const BattleFX = {
     const [fx_, fy] = GEO.center[e.from], dx = x - fx_, dy = y - fy, d = Math.hypot(dx, dy) || 1, t = 0.62;
     return { x: fx_ + dx * t, y: fy + dy * t, ang: Math.atan2(dy, dx), len: Math.min(16, d * 0.45) };
   },
-  drawSeason(s) {
+  drawSeason(s, marches) {
     const g = this.layer(); if (!g) return; g.innerHTML = '';
     const last = this.list.length ? this.list[this.list.length - 1].t : -1, anim = UI.motion();
     const seen = {};
     for (const e of this.list) if (e.t === last && e.s === s) { const k = e.kind + e.rid; if (seen[k]) continue; seen[k] = 1; this.draw(g, e, anim, true); }
+    this.drawMarches(g, marches, anim);
+  },
+  // 한 해의 계절 재생에서 실제로 이동한 경계만 그린다. 게임 상태·규칙은 읽거나 바꾸지 않는다.
+  drawMarches(g, marches, anim) {
+    if (!Array.isArray(marches) || !marches.length) return;
+    let count = 0;
+    for (let si = 0; si < marches.length; si++) {
+      for (const m of marches[si] || []) {
+        if (count++ >= 96) return; // 대규모 전쟁에서도 화면 효과 수를 제한
+        const f = G.factions[m.fid], A = GEO.center[m.from], B = GEO.center[m.to];
+        if (!f || !A || !B) continue;
+        const d = `M${A[0].toFixed(1)},${A[1].toFixed(1)}L${B[0].toFixed(1)},${B[1].toFixed(1)}`;
+        svgEl('path', { d, class: 'bfx-march-route', stroke: f.color }, g);
+        const unitAttrs = { class: 'bfx-march-unit' };
+        if (!anim) unitAttrs.transform = `translate(${B[0].toFixed(1)},${B[1].toFixed(1)})`;
+        const unit = svgEl('g', unitAttrs, g);
+        svgEl('path', { d: 'M-1.7,-1.4H1.7V1.2L0,2.3L-1.7,1.2Z', fill: f.color, stroke: '#241b12', 'stroke-width': 0.45 }, unit);
+        svgEl('line', { x1: 0, y1: 1.5, x2: 0, y2: 4.2, stroke: '#241b12', 'stroke-width': 0.55 }, unit);
+        svgEl('circle', { cx: 0, cy: -0.1, r: 0.55, fill: '#f4e6c4' }, unit);
+        if (anim) svgEl('animateMotion', { path: d, dur: '0.58s', begin: `${(si * 0.62).toFixed(2)}s`, fill: 'freeze', rotate: 'auto' }, unit);
+      }
+    }
   },
   drawStatic() {
     const g = this.layer(); if (!g || !G) return; g.innerHTML = '';

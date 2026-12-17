@@ -585,3 +585,20 @@ svg.still .bfx * { animation: none !important; }
 .bstory li.k-season { list-style: none; margin-left: -18px; color: #b8a678; }
 .bnums summary { cursor: pointer; color: #b8a678; font-size: 12px; margin: 4px 0; }
 .bfx-card h2 { margin-top: 2px; }
+
+
+/* ===== 계절 재생 중 실제 군대의 진군 경로 ===== */
+.bfx-march-route {
+  fill: none;
+  stroke-width: 1.15;
+  stroke-dasharray: 2.2 1.7;
+  stroke-linecap: round;
+  opacity: .42;
+  filter: drop-shadow(0 0 .45px rgba(20, 14, 8, .8));
+}
+.bfx-march-unit {
+  pointer-events: none;
+  filter: drop-shadow(0 0 .7px rgba(20, 14, 8, .9));
+}
+.bfx-march-unit path { stroke-linejoin: round; }
+.bfx-march-unit line { stroke-linecap: round; }
