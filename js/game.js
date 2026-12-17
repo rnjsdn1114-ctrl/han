@@ -473,6 +473,9 @@ function calcFaction(f) {
     for (const u in UNITS) t.armyWealth += a.units[u] / 100 * UNITS[u].upkeep * (1 + fx(f, 'upkeep'));
     t.armyFood += armySize(a) / 100 * ARMY_FOOD;
   }
+  // 유지비 배율은 지금 병력·인구로 셈한다 (예전에는 지난번 집계 값을 써서, 모집 직후 화면의 순수입이 실제보다 좋게 보였다)
+  f.troops = armiesOf(f.id).reduce((s, a) => s + armySize(a), 0);
+  f.pop = regs.reduce((s, r) => s + r.pop, 0); f.subPop = subs.reduce((s, r) => s + r.pop, 0);
   if (f.commandery) t.upkeep += cmdFarUpkeep(f); // 치소에서 먼 땅의 유지비 (north.js)
   t.armyWealth *= armyUpkeepMul(f); // 상비군이 크면 유지비가 가파르게 는다 (economy.js)
   t.food *= levyFoodMul(f);         // 많이 동원하면 농사짓는 손이 준다 (economy.js)
