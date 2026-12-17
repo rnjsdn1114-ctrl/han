@@ -469,6 +469,8 @@ const UI = {
       if (showOv || this.mapMode === 'province' || this.mapMode === 'nature') { b.el.setAttribute('class', cls); continue; }
       if (ca !== cb && (ca || cb)) cls = play && (ca === G.player || cb === G.player) ? 'bd-player' : 'bd-faction';
       else if (ca && ca === cb && (G.regions[b.a].owner !== G.regions[b.b].owner)) cls = 'bd-sub';
+      // 자연국경: 세력 경계가 강·산줄기에 걸린 구간은 무늬로 구분한다 (GEO.edgeKind)
+      if (cls === 'bd-faction' || cls === 'bd-player') { const k = GEO.edgeKind && GEO.edgeKind[b.a + '|' + b.b]; if (k && k.kind !== 'open') cls += ' nk-' + k.kind; }
       b.el.setAttribute('class', cls);
     }
     this.renderArmies();

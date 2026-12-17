@@ -518,3 +518,8 @@ svg.tv { display: block; font-family: inherit; }
 .zonetxt { opacity: .85; }
 .zonelines { display: none; fill: none; stroke: rgba(255,248,225,.45); stroke-width: .35; stroke-dasharray: .9 1.1; }
 svg.m-terrain.z-near .zonelines { display: inline; }
+/* 자연국경: 세력 경계 중 강·산줄기에 걸린 구간 (가까이 볼 때만 무늬) */
+#map.z-near .bd-faction.nk-river, #map.z-near .bd-player.nk-river { stroke-width: 2.2; filter: drop-shadow(0 0 1.2px #5fb4e6); }
+#map.z-near .bd-faction.nk-river { stroke: #1d3f5c; }
+#map.z-near .bd-faction.nk-ridge, #map.z-near .bd-player.nk-ridge { stroke-dasharray: 1.6 .5 .4 .5; stroke-width: 1.9; }
+#map.z-near .bd-faction.nk-ridge { stroke: #4a2e17; }

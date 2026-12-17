@@ -350,6 +350,11 @@
 - **조건으로 늦춘 발전**: 사회의 수용 능력이 기술 습득을 정하고, 개척은 철·도구와 모촌의 사람이 있어야 한다.
 - 지도 보기: 교역, 변화(최근 30년), 신앙. 테스트: `node tools/test_annals.js`.
 
+## 자연국경 (`js/terrain.js`·`js/geo.js`·`js/natborder.js`, 설계: `docs/DESIGN_natural_borders.md`)
+- 칸 경계는 고도장 위 비용 거리 보로노이로 정해져 산줄기 마루와 강줄기를 따라간다. 경계마다 강·산줄기·트인 땅 성격과 길이(`GEO.edgeKind`)가 있고, 도하·고개 판정이 여기서 나온다. 전후 비교: `docs/NATBORDER_diff.md`.
+- 칸 안은 강변 들·들·구릉·산지·습지·해안 띠 구역으로 나뉜다(`NATURE.zones`, 정보 패널 막대). 초기 토지, 경계 조우전 지형, 마을 자리, AI 목표가 이를 쓴다(`BAL.natborder`).
+- 검사: `node tools/test_geo.js`. 저장 키 `han_save_v5`.
+
 ## 턴 순서
 생산 → 인구 → 성장·연구 → 건설 → 정치(영향력·안정도) → 국가 문명(civYear) → 결속·계승(dynastyYear) → 호족·분열(gentryYear) → 기술과 나라(techCivYear) → 기술 유지(techKeepYear) → 북방(northYear: 중원의 정세·낙랑·요동·고구려) → AI → 외교 → 군사(보급·이동·조우 전투) → 사건(모든 세력) → 다음 해
 
