@@ -35,7 +35,7 @@ const DEMANDS = [
     when: (f, c) => typeof tcRegs === 'function' && tcRegs(f).pasture >= 0.18 && (c.pol.frontier || c.pol.agri || c.pol.assimilate) && !c.pol.tolerate ? clamp(tcRegs(f).pasture * 2, 0, 1) : 0, why: f => `직할 땅의 초지 ${Math.round(tcRegs(f).pasture * 100)}% — 농지를 넓히는 정책과 부딪친다` },
 ];
 const DEM_BY = {}; DEMANDS.forEach(d => DEM_BY[d.id] = d);
-const SOCY = { minShare: 0.05, escalate: 8, metYears: 10, metAtt: 8, waitAtt: -6 };
+const SOCY = { minShare: 0.05, escalate: 8, metYears: 10, metAtt: 8, waitAtt: -6, secedeAfter: 2, secedeP: 0.35 };
 // 군사 집단의 목소리 0~1: 병력 비율·승전·장수의 공적·상비 직업군 [가설]
 function milVoice(f) {
   const c = f.civ || {}, ratio = (f.troops || 0) / Math.max(1, totalPop(f));
@@ -98,6 +98,11 @@ function societyYear(f) {
     if (G.year - d.since >= SOCY.escalate && !demandPending(f, D)) {
       d.since = G.year; d.n = (d.n || 0) + 1;
       if (SOC[D.g]) conflictEvent(f, D.g, d.aid);
+      // 지방의 자치 요구를 거듭 묵살하면, 먼 곳의 힘센 호족이 읍락들을 데리고 떨어져 나간다 (사회 → 분열) [가설]
+      if (D.id === 'localAutonomy' && d.n >= SOCY.secedeAfter && BAL.gentry && typeof splitOff === 'function' && rnd() < SOCY.secedeP) {
+        const dist = capDist(f), cand = gentryRegions(f).filter(r => r.hj >= GENTRY.splitAt - 15 && (dist[r.id] || 9) >= 2).sort((a, b) => b.hj - a.hj)[0];
+        if (cand) { const nf = splitOff(f, cand, '거듭 묵살된 지방의 자치 요구'); if (nf) { c.demand = null; return; } }
+      }
       else { addMod(f, `${socName(D.g)}의 불만`, -4, 3); if (D.g === 'mil') f.elite = clamp(f.elite - 5, 0, 100); annal('conflict', { f: f.id, t: `${f.name}: 받아들여지지 않은 ${socName(D.g)}이(가) 불만을 드러냈다 — 안정도 −4 (3년).`, c: [d.aid], w: 2 }); if (f.isPlayer) log(`🔥 ${socName(D.g)}의 불만이 터졌다 — 안정도 −4 (3년).`, 'bad', null, 'civ'); }
     }
     return;
@@ -116,7 +121,7 @@ function societyYear(f) {
   const cause = D.g === 'farmer' && f.famine ? lastOf(f.id, ['famine'], 3) : D.g === 'mil' ? lastOf(f.id, ['peace', 'war', 'battle'], 15) : D.g === 'bonded' ? lastOf(f.id, ['peace', 'conquest'], 20) : D.g === 'official' ? lastOf(f.id, ['tech'], 30) : D.g === 'merchant' ? lastOf(f.id, ['diplo', 'tech'], 30) : lastOf(f.id, ['law', 'cult', 'union'], 30);
   const aid = annal('demand', { f: f.id, t: `${f.name}의 ${socName(D.g)}이(가) 요구한다: "${D.t}" — ${why}.`, c: [idOf(cause)], w: 2, d: { id: D.id, g: D.g } });
   c.demand = { id: D.id, g: D.g, since: G.year, aid };
-  if (f.isPlayer) log(`📣 ${socName(D.g)}의 요구: "${D.t}" (${why}). 받아들이려면 ${demandWantText(D)}. ${SOCY.escalate}년 넘게 미루면 갈등이 터진다.`, 'warn', null, 'civ');
+  if (f.isPlayer) log(`📣 ${socName(D.g)}의 요구: "${D.t}" (${why}). 받아들이려면 ${demandWantText(D)}. ${SOCY.escalate}년 넘게 미루면 갈등이 터진다${D.id === 'localAutonomy' ? ' (거듭 미루면 먼 곳의 호족이 떨어져 나갈 수 있다)' : ''}.`, 'warn', null, 'civ');
 }
 // AI: 요구를 낸 집단의 무게와, 그 응답에 반발할 집단의 무게를 견준다. 군사 성향은 덜 들어준다
 function societyAI(f) {

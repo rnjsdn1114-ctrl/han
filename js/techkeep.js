@@ -36,7 +36,7 @@ function techDiffMul(f, t) {
 // 기술은 시간만으로 쌓이지 않는다. 새 앎을 쓰고 이어 갈 사람(장인·상인·관리), 일손과 생산 기반, 바깥과의 교류,
 // 정치적 안정, 경쟁하는 이웃이 있어야 사회가 받아들인다. 한도를 넘는 앎은 몹시 비싸고, 한도를 크게 넘으면 이어지지 못한다.
 // 정체(한도가 자라지 않음)·발전(한도가 자람)·쇠퇴(인구·안정이 무너져 한도가 줄면 앎이 흩어짐)가 모두 같은 규칙에서 나온다. 수치는 [가설].
-const CAP = { base: 1, stage: 1.4, spec: 15, popK: 1.0, popUnit: 8000, foreign: 30, trade: 0.4, tradeMax: 2, stabHi: 55, stabLo: 35, rival: 0.5, overK: 0.8, overExp: 1.3, dropOver: 4, dropYears: 6 };
+const CAP = { base: 1, stage: 1.4, spec: 15, popK: 1.0, popUnit: 8000, foreign: 30, trade: 0.4, tradeMax: 2, stabHi: 55, stabLo: 35, rival: 1.5, overK: 0.8, overExp: 1.3, dropOver: 4, dropYears: 6 };
 function capacityParts(f) {
   const c = f.civ || { soc: {}, foreign: 0 }, s = c.soc || {};
   const spec = (s.artisan || 0) + (s.merchant || 0) + (s.official || 0);
