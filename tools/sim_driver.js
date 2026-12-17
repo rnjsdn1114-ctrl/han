@@ -12,7 +12,7 @@ var SIM = (function () {
     // 화면용 계산 끄기: 저장(JSON 직렬화)과 로그 숫자 서식(toLocaleString)은 결과와 무관하고 느리다
     globalThis.saveGame = () => true;
     Number.prototype.toLocaleString = function () { return String(Math.round(this)); };
-    wrap('declareWar', a => { ev.declare++; const f = G.factions[a]; const k = (f && f.warCause) || (f && f.isPlayer ? 'player' : 'other'); causes[k] = (causes[k] || 0) + 1; if (f) f.warCause = null; });
+    wrap('declareWar', a => { ev.declare++; const f = G.factions[a]; const k = (f && f.warCause) || (f && f.isPlayer ? 'player' : 'other'); causes[k] = (causes[k] || 0) + 1; });
     if (typeof splitOff === 'function') wrap('splitOff', (f, r) => { splitSizes.push(1 + GEO.adj[r.id].filter(n => G.regions[n].owner === f.id).length); });
     if (typeof reformForm === 'function') wrap('reformForm', (fid, id, k) => { reforms.push(k); });
     wrap('makePeace', () => ev.peace++);
@@ -80,6 +80,9 @@ var SIM = (function () {
         wealthMean: Math.round(mean(fs.map(f => f.stock.wealth))), foodMean: Math.round(mean(fs.map(f => f.stock.food))),
         netWealthMean: +mean(fs.map(f => f.last.netWealth || 0)).toFixed(1), netFoodMean: +mean(fs.map(f => f.last.netFood || 0)).toFixed(1),
         regMean: +mean(fs.map(f => owned(f.id).length)).toFixed(1), regMax: Math.max(0, ...fs.map(f => owned(f.id).length)),
+        wild: regionList().filter(r => r.wild).length, free: regionList().filter(r => isFree(r)).length, subs: regionList().filter(r => r.subOf).length, settled: regionList().filter(r => !r.wild).length,
+        techShare: +(mean(techs) / Math.max(1, nTech)).toFixed(3), states: liveF().filter(f => f.isState).length, stageMean: +mean(fs.map(f => f.stage)).toFixed(2),
+        annals: G.annals ? G.annals.n - 1 : 0, annalKept: G.annals ? G.annals.list.length : 0, annalLinked: G.annals ? +(G.annals.list.filter(a => a.c.length).length / Math.max(1, G.annals.list.length)).toFixed(2) : 0, polities: Object.values(G.factions).filter(f => f.emerged).length,
         wars, topShare: +share.toFixed(3), topId: top && top.id, hhi: +pops.reduce((s, p) => s + (p / tot) ** 2, 0).toFixed(4),
         orgForms: (() => { const o = {}; for (const f of liveF()) { const k = f.techForm && f.techForm.org; if (k) o[k] = (o[k] || 0) + 1; } return o; })(),
       reforms: reforms.filter(k => true).length, reformTo: reforms.reduce((o, k) => (o[k] = (o[k] || 0) + 1, o), {}),
@@ -106,7 +109,13 @@ var SIM = (function () {
     const at400 = series.find(s => s.t === 400) || series[series.length - 1];
     const techMedYear = {}; for (const T of TECHS.filter(t => !t.future)) { const ys = Object.keys(techYear).filter(k => k.endsWith('|' + T.id)).map(k => techYear[k]); techMedYear[T.id] = ys.length ? q(ys, 0.5) : null; }
     const splits = fsAll.filter(id => born[id] > 0).length;
+    const firstT = pred => { const x = series.find(pred); return x ? x.t : null; };
+    const atT = (t, k) => { const x = series.find(s => s.t === t); return x ? x[k] : null; };
     return {
+      techHalfT: firstT(s => s.techShare >= 0.5), tech80T: firstT(s => s.techShare >= 0.8), firstStateT: firstT(s => s.states > 0),
+      wild0: series[0].wild, wild100: atT(100, 'wild'), wild200: atT(200, 'wild'), wild300: atT(300, 'wild'),
+      free0: series[0].free, free50: atT(50, 'free'), free100: atT(100, 'free'), free200: atT(200, 'free'), free300: atT(300, 'free'),
+      emerged: fsAll.filter(id => born[id] > 0 && !(G.factions[id] && G.factions[id].origin)).length, topShare300: atT(300, 'topShare'),
       hegemonyChanges: heg, rebounds, topSharePeak: +peak.share.toFixed(3), topPeakT: peak.t, topDrawdown: +dd.toFixed(3),
       hhiEnd: series[series.length - 1].hhi, splits, lifespans, stagnantShare: +(stagnant.size / Math.max(1, fsAll.length)).toFixed(3),
       allTechAt400: at400.allTech, aliveEnd: liveF().length, aliveMin: Math.min(...counts), techMedYear,

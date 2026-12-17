@@ -56,6 +56,7 @@ function waterYear() {
   // 수계 단위로 기록 (새로 시작된 큰물·가뭄만)
   const fl = [], dr = [];
   for (const k of keys) { const now = waterKind(W[k]); if (k.startsWith('기후:')) continue; if (now === 'flood' && before[k] !== 'flood') fl.push(k); if (now === 'drought' && before[k] !== 'drought') dr.push(k); }
+  fl.forEach(k => annalWater('flood', k)); dr.forEach(k => annalWater('drought', k)); // 연대기
   if (G.player && (fl.length || dr.length)) {
     const mine = new Set(regionList().filter(r => ctlOf(r) === G.player).map(waterKey));
     const tag = k => mine.has(k) ? `${k}(우리 땅)` : k;

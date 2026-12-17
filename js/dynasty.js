@@ -4,7 +4,7 @@
 // 수치는 모두 [가설]이며 tools/sim.js 로 조정한다. 새 필드(f.coh, f.ruler)는 처음 필요할 때 만든다(옛 저장 호환).
 
 // 단계별 규칙 스위치: 시뮬레이션에서 하나씩 끄고 켜서 각 규칙의 효과를 따로 잰다 (node tools/sim.js --set cohesion=0)
-const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true };
+const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true }; // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
 const COH = {
   start: 72, commandery: 45,
   revert: 0.05,                // 해마다 50 쪽으로 돌아가는 비율
@@ -105,6 +105,7 @@ function succession(f) {
   f.ruler = newRuler(f, hl); f.renewY = G.year;   // 새 우두머리는 기강을 새로 세운다
   f.coh = clamp(cohOf(f) - COH.succession, 0, 100);
   f.crisis = { y: G.year, s: +S.toFixed(2), old: old.name };
+  annalRuler(f, old, S); politySuccession(f, S); // 연대기: 우두머리의 교체 (모든 세력) · 세습의 바탕
   if (S > 0.15) addMod(f, '계승 다툼', -Math.round(25 * S), 6);
   if (S > 0.5) f.elite = clamp(f.elite - Math.round(15 * S), 0, 100);
   const msg = `${f.name}: ${old.name}이(가) ${old.age}세로 세상을 떠나고 ${f.ruler.name}이(가) 뒤를 이었다` + (S > 0.5 ? ' — 계승을 두고 유력자들이 갈라섰다.' : S > 0.15 ? ' — 계승에 불만이 있다.' : '.');
@@ -215,6 +216,7 @@ function splitOff(f, r, why) {
   civOf(nf); nf.ruler = newRuler(nf, 70);
   const rl = rel(f.id, id); rl.op = -45;
   calcFaction(nf); calcFaction(f);
+  annalSplit(f, nf, r, why, regs); for (const x of regs) x.ownSince = G.year;
   remember(f, 'split', `${name}의 이탈`, `${why}을(를) 틈타 ${r.name}의 호족이 ${regs.map(x => x.name).join('·')}을(를) 데리고 떨어져 나갔다. 되찾아야 할 땅이다.`, { legit: -4 });
   const mine = f.id === G.player;
   log(`💔 ${f.name}에서 ${r.name}의 호족이 ${regs.length}곳을 데리고 떨어져 나가 ${name}을(를) 세웠다 (${why}).`, mine ? 'bad' : 'info');

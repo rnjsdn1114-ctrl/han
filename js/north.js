@@ -38,6 +38,7 @@ function hanYear() {
   let v = G.han + (hanTarget(G.year) - G.han) * NORTH.hanPull + rand(-NORTH.hanNoise, NORTH.hanNoise);
   if (!G.hanShock && G.year >= NORTH.shockFrom && G.year <= NORTH.shockTo && rnd() < NORTH.shockP) {
     G.hanShock = G.year; v -= rand(NORTH.shockAmt[0], NORTH.shockAmt[1]);
+    if (commanderyOf()) annal('north', { f: commanderyOf().id, t: '중원이 크게 흔들려 군현에 오던 사람과 물자가 끊겼다. [기록: 왕망 때의 혼란]', w: 2 });
     if (commanderyOf()) log('🌪 중원이 크게 흔들린다. 본국의 혼란으로 낙랑군에 오던 사람과 물자가 끊겼다. [기록: 왕망 때의 혼란]', 'warn');
   }
   G.han = clamp(v, 0, 100);
@@ -104,6 +105,7 @@ function commanderyYear(f) {
       const r = drop.r;
       r.owner = null; r.integ = 0; r.garrison = Math.round(r.pop * 0.05); r.op[f.id] = 10; r.infl[f.id] = 30; r.queue = [];
       for (const a of armiesOf(f.id).filter(a => a.loc === r.id)) setDest(a.id, f.capital);
+      annal('north', { f: f.id, r: r.id, t: `본국의 사정이 어려운 ${f.name}이(가) 먼 땅 ${r.name}을(를) 포기했다. 그 땅에 토착 수장이 섰다.`, c: [idOf(annalFind(e => e.k === 'north', 80))], w: 2 });
       log(`🏯 본국의 사정이 어려운 ${f.name}이(가) 먼 땅 ${r.name}을(를) 포기했다. 그 땅에 토착 수장이 섰다. [기록과 닮은 흐름: 기원전 75년 현도군 후퇴, 30년 영동 7현 포기]`, GEO.adj[r.id].some(x => ctlOf(G.regions[x]) === G.player) ? 'warn' : 'info');
     }
   }
@@ -156,6 +158,7 @@ function gogYear(f) {
     remember(f, 'hyeondo', '현도를 몰아내다', `${f.name}이(가) 현도의 땅을 차지했다. 군현을 몰아낸 일이 나라의 자랑이 된다. [기록: 고구려가 현도군을 서북쪽으로 밀어냄]`, { legit: 8, keep: true });
     addMod(f, '현도를 몰아냄', 6, 5); f.prestige += 15;
     for (const a of armiesOf(f.id)) a.morale = Math.min(moraleCap(f), a.morale + 15);
+    annal('north', { f: f.id, r: 'xinbin', t: `${f.name}이(가) 현도의 땅을 차지해 군현을 몰아냈다.`, c: [idOf(lastAt('xinbin', ['conquest', 'north'], 10))], w: 3 });
     log(`⚔ ${f.name}이(가) 현도를 몰아냈다! 정당성과 사기가 크게 오른다.`, f.isPlayer ? 'great' : 'info');
   }
   if (f.isPlayer) return;

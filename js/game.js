@@ -47,7 +47,7 @@ function newFaction(id, name, color, capital, personality) {
 }
 function claim(fid, rid, integ) {
   const r = G.regions[rid];
-  r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null;
+  r.owner = fid; r.subOf = null; r.integ = integ; r.infl[fid] = 100; r.ties = {}; r.colonize = null; r.ownSince = G.year;
 }
 function newGame(startId, seed) {
   G = { v: SAVE_VER, rng: (seed != null ? seed : Math.floor(Math.random() * 2 ** 31)) | 0, year: -100, turn: 0, season: 0, regions: {}, factions: {}, rel: {}, armies: {}, nextArmy: 1, chars: {}, nextChar: 1, fights: {}, water: {}, phist: {}, han: NORTH.hanStart, battles: [], reportQueue: [], log: [], pending: [], events: [], over: null, player: null, takenNames: [] };
@@ -206,9 +206,12 @@ function crowding(r) { return r.wild ? 0 : r.pop / popCap(r); }
 function migrationLoad(r) { return r.wild ? 0 : r.pop / (popCap(r) * (r.owner ? 1 : 0.75)); }
 // 이주민이 향할 땅: 이웃 미개척지 가운데 수용력이 가장 큰 곳 (산악·개척 중·군대 있는 곳 제외)
 function migrationTarget(r) {
-  const opts = GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.wild && !x.colonize && x.terrain !== 'mountain' && !armiesAt(x.id).length);
+  const f = ctlOf(r) && G.factions[ctlOf(r)];
+  const opts = GEO.adj[r.id].map(n => G.regions[n]).filter(x => x.wild && !x.colonize && x.terrain !== 'mountain' && !armiesAt(x.id).length && (!BAL.frontier || clearable(x, f)));
   return opts.length ? opts.sort((a, b) => popCap(b) - popCap(a))[0] : null;
 }
+// 개간의 조건 (3차): 숲은 쇠도끼, 습지는 물 다스리기가 있어야 사람이 들어가 살 수 있다. 독립 취락의 이주민도 같다 [고고: 철제 농공구 보급과 개간]
+function clearable(x, f) { if (x.terrain === 'forest') return !!f && (hasTech(f, 'iron') || hasTech(f, 'tools')); if (x.terrain === 'marsh') return !!f && hasTech(f, 'irrig'); return true; }
 // 취락의 현재 압력 상태 — 곧 일어날 정착 변화
 function pressureOf(r) {
   if (r.wild) return { k: 'none' };
@@ -397,7 +400,7 @@ function disband(aid) {
 function recordBattle(rep) {
   G.battles.unshift(rep); if (G.battles.length > 40) G.battles.length = 40;
   techXpBattle(rep);
-  civBattle(rep);
+  civBattle(rep); annalBattle(rep);
   const mine = rep.att.fid === G.player || rep.def.fid === G.player;
   const t = `⚔ ${rep.region} 전투: ${rep.att.name} ${fmt(uTot(rep.att.start))}명 vs ${rep.def.name} ${fmt(uTot(rep.def.start) + rep.def.garrison[0])}명 → ${rep.attWin ? '공격측 승리' : '방어측 승리'}${rep.occupied ? ' · 점령' : ''} (손실 ${fmt(rep.lossA)} / ${fmt(rep.lossD)})`;
   if (mine) { log(t, (rep.attWin === (rep.att.fid === G.player)) ? 'good' : 'bad', null, 'battle', rep.id); G.reportQueue.push(rep.id); }
@@ -414,6 +417,7 @@ function occupy(r, fid, quiet) {
   const f = G.factions[fid];
   if (pf) { const rw = rel(fid, prev); rw.gain = rw.gain || {}; rw.gain[fid] = (rw.gain[fid] || 0) + 1; }
   if (f) civConquest(r, fid, prev);
+  r.ownSince = G.year; annalConquest(r, fid, prev); // 연대기 (annals.js)
   lootOnOccupy(r, fid, prev); // 점령지 몫의 재물 (economy.js)
   if (!quiet) {
     if (fid === G.player) log(`🏴 ${r.name}을(를) 점령했다. (${wasIndep ? '독립 취락' : pf.name + '의 땅'})`, 'good');
@@ -439,6 +443,7 @@ function checkFactions() {
   }
 }
 function eliminate(f, why) {
+  annalFall(f, why); // 연대기: 멸망과 그 까닭
   f.alive = false;
   for (const k in G.rel) if (k.split('|').includes(f.id)) delete G.rel[k];
   for (const a of armiesOf(f.id)) delete G.armies[a.id];
@@ -535,11 +540,11 @@ function phaseStability(f) {
   f.prestige *= 0.92;
   // 낮은 안정도의 결과
   if (f.stab < 40) for (const r of subjects(f.id)) if ((r.op[f.id] || 0) < 20 && rnd() < 0.15) {
-    r.subOf = null; r.op[f.id] = (r.op[f.id] || 0) - 15; r.infl[f.id] = (r.infl[f.id] || 0) * 0.6;
+    r.subOf = null; r.op[f.id] = (r.op[f.id] || 0) - 15; r.infl[f.id] = (r.infl[f.id] || 0) * 0.6; annalSecede(r, f.id, '중심의 혼란을 틈타 복속을 끊었다');
     log(`${r.name}이(가) ${f.name}의 혼란을 틈타 복속 관계를 끊고 독립했다.`, f.isPlayer ? 'bad' : 'info');
   }
   if (f.stab < 30 && !f.isPlayer) for (const r of owned(f.id)) if (r.id !== f.capital && (r.integ < 50 || f.stab < 15) && rnd() < (r.integ < 50 ? 0.1 : 0.05)) {
-    r.owner = null; r.integ = 0; r.garrison = Math.round(r.pop * 0.06); r.op[f.id] = -40;
+    r.owner = null; r.integ = 0; r.garrison = Math.round(r.pop * 0.06); r.op[f.id] = -40; annalSecede(r, f.id, '낮은 안정도 속에 반기를 들었다');
     log(`${r.name}이(가) ${f.name}에 반기를 들고 독립했다.`, 'info');
   }
 }
@@ -620,6 +625,12 @@ function integBlock(fid, rid, act) {
     if (!r.wild) return '미개척지만 개척할 수 있음';
     if (r.colonize) return '이미 개척 중';
     if (!owned(fid).some(x => GEO.adj[rid].includes(x.id))) return '직접 지배 지역과 인접해야 함';
+    if (BAL.frontier && r.terrain === 'mountain' && !(hasTech(f, 'tools') && hasTech(f, 'iron'))) return '산지는 쇠 연장(철기와 농기구) 없이 일구기 어렵다';
+    if (BAL.frontier && r.terrain === 'forest' && !hasTech(f, 'iron') && !hasTech(f, 'tools')) return '숲은 쇠도끼(철기 또는 농기구) 없이 개간하기 어렵다 [고고: 철제 농공구와 개간]';
+    if (BAL.frontier && regionList().some(x => x.colonize && x.colonize.fid === fid)) return '이미 다른 곳을 개척하는 중';
+    if (BAL.frontier && f.colonyY != null && G.year - f.colonyY < FRONT.colonyGap) return `개척민을 다시 모으려면 ${FRONT.colonyGap - (G.year - f.colonyY)}년`;
+    if (BAL.frontier && !owned(fid).some(x => GEO.adj[rid].includes(x.id) && x.pop >= 1500)) return '이웃한 우리 취락에 사람이 1,500명 이상 있어야 개척민을 보낼 수 있다';
+    if (BAL.frontier && r.terrain === 'marsh' && !hasTech(f, 'irrig')) return '습지는 물을 다스리는 기술(관개) 없이 일구기 어렵다';
     if (armiesAt(rid).some(a => atWar(fid, a.fid))) return '적군이 있음';
     return null;
   }
@@ -640,9 +651,9 @@ function integBlock(fid, rid, act) {
     case 'trade': if (!dist2) return '너무 멀다 (2칸 이내)'; if (ti.trade) return '이미 교역 중'; if (op < 5) return `호감 5 필요 (현재 ${fmt(op)})`; break;
     case 'marriage': if (!near) return '인접해야 함'; if (ti.marriage) return '이미 혼인 관계'; if (op < 25) return `호감 25 필요 (현재 ${fmt(op)})`; break;
     case 'protect': if (!near) return '인접해야 함'; if (ti.protect) return '이미 보호 중'; if (prot) return `${G.factions[prot].name}이(가) 보호 중`; if (infl < 25) return `영향력(지역) 25 필요 (현재 ${fmt(infl)})`; if (op < 15) return `호감 15 필요 (현재 ${fmt(op)})`; break;
-    case 'tribute': if (!near) return '인접해야 함'; if (ti.tribute || r.subOf) return '이미 종속 관계'; if (infl < 35) return `영향력(지역) 35 필요 (현재 ${fmt(infl)})`; if (op < 10) return `호감 10 필요 (현재 ${fmt(op)})`; break;
-    case 'subjugate': if (!near) return '인접해야 함'; if (r.subOf) return '이미 복속'; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; if (infl < 55) return `영향력(지역) 55 필요 (현재 ${fmt(infl)})`; if (op < (ti.marriage ? 10 : 20)) return `호감 ${ti.marriage ? 10 : 20} 필요 (현재 ${fmt(op)})`; break;
-    case 'coerce': { if (r.subOf) return '이미 복속'; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; const need = settlementDefense(r) * 2.5, have = nearArmyPower(fid, rid); if (have < need) return `주변 군세 ${fmt(have)} / 필요 ${fmt(need)}`; if (op < -40) return '적대감이 너무 큼'; break; }
+    case 'tribute': if (!near) return '인접해야 함'; if (ti.tribute || r.subOf) return '이미 종속 관계'; { const need = 35 + Math.round(autonomyOf(r, fid) / 2); if (infl < need) return `영향력(지역) ${need} 필요 (현재 ${fmt(infl)})`; } if (op < 10) return `호감 10 필요 (현재 ${fmt(op)})`; break;
+    case 'subjugate': if (!near) return '인접해야 함'; if (r.subOf) return '이미 복속'; if (BAL.polity && subjects(fid).length >= subCap(f)) return `통치 범위가 찼다 (복속 취락 ${subCap(f)}곳까지 — 정치 단계·통치 체계가 오르면 늘어난다)`; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; { const need = 55 + autonomyOf(r, fid); if (infl < need) return `영향력(지역) ${need} 필요 (현재 ${fmt(infl)})${need > 55 ? ' — 자율 의지가 강하다' : ''}`; } if (op < (ti.marriage ? 10 : 20)) return `호감 ${ti.marriage ? 10 : 20} 필요 (현재 ${fmt(op)})`; break;
+    case 'coerce': { if (r.subOf) return '이미 복속'; if (BAL.polity && subjects(fid).length >= subCap(f)) return `통치 범위가 찼다 (복속 취락 ${subCap(f)}곳까지)`; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; const need = settlementDefense(r) * 2.5 * (1 + autonomyOf(r, fid) / 60), have = nearArmyPower(fid, rid); if (have < need) return `주변 군세 ${fmt(have)} / 필요 ${fmt(need)}`; if (op < -40) return '적대감이 너무 큼'; break; }
   }
   return null;
 }
@@ -655,6 +666,8 @@ function integrate(fid, rid, act) {
   const ti = r.ties[fid] = r.ties[fid] || {};
   const addI = v => r.infl[fid] = clamp((r.infl[fid] || 0) + v, 0, 100), addO = v => r.op[fid] = clamp((r.op[fid] || 0) + v, -100, 100);
   let msg = '';
+  if ((act === 'subjugate' || act === 'coerce') && isChief(r)) f.chiefsJoined = (f.chiefsJoined || 0) + 1; // 맹주를 끌어들임 (형성의 바탕)
+  annalUnion(fid, r, act); // 연대기: 독립 취락의 통합 (따르던 취락은 복속 전에 센다)
   switch (act) {
     case 'envoy': addO(12 * (1 - Math.max(0, r.op[fid] || 0) / 150)); addI(8); msg = `${r.name}에 사절과 선물을 보냈다.`; break;
     case 'trade': ti.trade = true; addO(5); addI(5); msg = `${r.name}과(와) 교역을 시작했다.`; break;
@@ -664,7 +677,7 @@ function integrate(fid, rid, act) {
     case 'subjugate': followerSway(r, fid, 10); makeSubject(r, fid); addO(-3); msg = `${r.name}이(가) ${f.name}에 복속했다.`; break;
     case 'coerce': followerSway(r, fid, 5); makeSubject(r, fid); addO(-20); msg = `무력 시위에 굴복한 ${r.name}이(가) 복속했다.`; break;
     case 'annex': claim(fid, rid, 50); r.op[fid] = (r.op[fid] || 0); msg = `${r.name}을(를) 직접 지배 지역으로 편입했다.`; break;
-    case 'colonize': r.colonize = { fid, left: 2 }; msg = `${r.name} 개척을 시작했다. (2년)`; break;
+    case 'colonize': r.colonize = { fid, left: 2 }; f.colonyY = G.year; msg = `${r.name} 개척을 시작했다. (2년)`; break;
   }
   if (fid === G.player) log(msg, 'good');
   else if (['subjugate', 'coerce', 'annex'].includes(act) && (r.infl[G.player] || 0) > 10) log(`${f.name}: ${msg}`, 'warn');
@@ -771,8 +784,9 @@ function applyDiplo(a, b, act) {
     case 'war': declareWar(a, b); msg = `${fa.name}이(가) ${fb.name}에 전쟁을 선포했다!`; break;
     case 'peace': makePeace(a, b); msg = `${fa.name}과(와) ${fb.name}이(가) 휴전하였다. (5년)`; break;
     case 'seal': msg = applySeal(a, b); break;
-    case 'surrender': makePeace(a, b); r.vassal = b; r.tribute = b; r.since = G.year; r.op = 10; msg = `${fb.name}이(가) 항복하여 ${fa.name}의 속국이 되었다.`; break;
+    case 'surrender': G.peaceHow = '항복'; makePeace(a, b); G.peaceHow = null; r.vassal = b; r.tribute = b; r.since = G.year; r.op = 10; msg = `${fb.name}이(가) 항복하여 ${fa.name}의 속국이 되었다.`; break;
   }
+  if (act === 'annex') annalAbsorb(a, b, controlled(a).length); else annalDiplo(a, b, act);
   if (G.rel[relKey(a, b)]) r.op = clamp(r.op, -100, 100);
   if ((isPlayerRel(a, b) && !(act === 'envoy' && a !== G.player)) || ['annex', 'vassalize', 'surrender'].includes(act)) log(msg, a === G.player ? 'good' : (b === G.player ? (['demandTribute', 'war', 'vassalize', 'surrender'].includes(act) ? 'bad' : 'good') : 'info'), a);
   return { ok: true, msg };
@@ -781,10 +795,12 @@ function declareWar(a, b) {
   const r = rel(a, b), fa = G.factions[a];
   if (r.alliance || r.marriage) { addMod(fa, '맹약 파기', -10, 3); fa.elite -= 10; }
   Object.assign(r, { war: true, trade: false, access: false, alliance: false, marriage: false, tribute: null, vassal: null, op: Math.min(r.op, -60), warStart: G.year, gain: {} });
+  annalWarStart(a, b); // 연대기: 전쟁의 배경
   if (!isPlayerRel(a, b)) log(`${fa.name}이(가) ${G.factions[b].name}에 전쟁을 선포했다.`, 'warn');
   else if (b === G.player) log(`⚠ ${fa.name}이(가) 우리에게 전쟁을 선포했다!`, 'bad');
 }
 function makePeace(a, b) {
+  annalWarEnd(a, b, G.peaceHow || '휴전'); // 연대기: 전쟁의 결과와 뒤끝
   const r = rel(a, b);
   r.war = false; r.truce = G.year + 5; r.op = Math.max(r.op, -40);
   // 두 세력 사이의 진행 중인 전투를 끝낸다
@@ -808,6 +824,7 @@ function stageChecks(f) {
   if (q.techs) out.push({ t: `기술 ${q.techs}개 이상`, ok: f.techs.length >= q.techs, v: f.techs.length });
   if (q.tech) out.push({ t: `기술: ${TECH_BY[q.tech].name}`, ok: hasTech(f, q.tech), v: hasTech(f, q.tech) ? '보유' : '없음' });
   if (q.influence) out.push({ t: `영향력 ${q.influence} 이상`, ok: f.influence >= q.influence, v: fmt(f.influence) });
+  if (next.id >= 2 && FORM_NEED[next.id]) out.push(formCheck(f, FORM_NEED[next.id])); // 정치적 결속 (polity.js)
   if (q.stateYears) out.push({ t: `국가 선포 후 ${q.stateYears}년`, ok: f.isState && G.year - f.stateYear >= q.stateYears, v: f.isState ? `${G.year - f.stateYear}년` : '-' });
   return out;
 }
@@ -817,6 +834,7 @@ function advanceStage(fid) {
   const cost = STAGES[f.stage + 1].cost;
   if (f.influence < cost) return { ok: false, msg: `영향력 ${cost} 필요` };
   f.influence -= cost; f.stage++;
+  annalStage(f, typeof formWhy === 'function' ? formWhy(f) : ''); // 연대기 (annals.js) · 형성의 길 (polity.js)
   log(`${f.name}이(가) '${STAGES[f.stage].name}' 단계로 발전했다.`, f.isPlayer ? 'great' : 'info', fid);
   return { ok: true, msg: `${STAGES[f.stage].name} 단계로 발전! 직접 지배 한도 ${adminCap(f)}, 새 기술·시설·외교가 열렸습니다.` };
 }
@@ -829,6 +847,7 @@ function stateChecks(f) {
     { t: `영향력 ${q.influence} 이상`, ok: f.influence >= q.influence, v: fmt(f.influence) },
     { t: `통치 체계 (${TECH_BY[q.tech].name})`, ok: hasTech(f, q.tech), v: hasTech(f, q.tech) ? '보유' : '없음' },
     { t: `안정도 ${q.stab} 이상`, ok: f.stab >= q.stab, v: fmt(f.stab) },
+    formCheck(f, FORM_NEED.state), // 정치적 결속: 인구·땅만으로는 나라가 서지 않는다 (polity.js)
   ];
 }
 function historicStatus(f, H) {
@@ -851,6 +870,7 @@ function declareState(fid, name, flag) {
   if (H) G.takenNames.push(name);
   addMod(f, '건국', 10, 5);
   armiesOf(fid).forEach(a => a.name = name + ' ' + a.name.split(' ').pop());
+  if (typeof stateFounding === 'function') stateFounding(f); annalState(f, f.formPath ? FORM_PATHS[f.formPath].state : ''); // 형성의 길에 따른 건국의 모습 (polity.js) · 연대기
   log(`👑 ${f.oldName}이(가) 국가 '${name}'을(를) 선포했다! (${yearStr(G.year)})`, f.isPlayer ? 'great' : 'warn', fid);
   return { ok: true, msg: `${name} 건국!` };
 }
@@ -884,6 +904,9 @@ function endTurn() {
   fs.forEach(phaseConstruction);             // 4. 건설 진행
   phasePolitics(fs);                         // 5. 정치: 영향력·세력권·안정도
   fs.forEach(civYear);                       // 5b. 문명: 사회·법·정책·신앙·문화·발전 경로·기억
+  fs.forEach(societyYear);                   // 5b1. 사회의 요구와 응답 (society.js)
+  fs.forEach(polityYear);                    // 5b2. 형성의 바탕 (polity.js)
+  polityWorld();                             // 5b3. 맹주와 따르는 취락이 소국을 이룬다 (polity.js)
   fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
   fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
   fs.forEach(techCivYear);                   // 5d2. 기술과 나라: 경험·정착·모습·공명 (techciv.js)
@@ -901,6 +924,7 @@ function endTurn() {
   for (const r of regionList()) if (r.occ > 0) r.occ--;
   calcAll();
   for (const f of Object.values(G.factions)) if (f.alive) f.labor = f.last.labor;
+  annalsYear();                              // 13a. 연대기: 기근·융성·쇠퇴 (annals.js)
   if (snap) chronicleYear(snap);             // 13. 나라의 걸음: 한 해 결산·성장 기록·이정표 (규칙과 무관)
   checkGameOver();
   saveGame();
@@ -941,10 +965,12 @@ function phasePopulation(fs) {
   for (const r of regionList()) {
     if (r.wild || r.owner) continue;
     const cap = popCap(r) * 0.75;
-    r.pop = Math.max(300, r.pop * (1 + (r.pop < cap ? 0.012 * TERRAIN[r.terrain].growth * (1 - r.pop / cap * 0.5) : -0.005)));
+    const wk = BAL.frontier ? waterKind(waterOf(r)) : 'normal'; // 독립 취락에는 곳간이 없다: 가뭄·큰물에 바로 준다 [가설]
+    r.pop = Math.max(300, r.pop * (1 + (r.pop < cap ? 0.012 * TERRAIN[r.terrain].growth * (1 - r.pop / cap * 0.5) : -0.005) - (wk === 'drought' ? 0.02 : wk === 'flood' ? 0.01 : 0)));
     r.culture = Math.min(6, r.culture + 0.008);
   }
   villageDrift();
+  frontierYear();
   settleDrift();
   landDrift();
   waterLand();
@@ -959,7 +985,7 @@ function settleDrift() {
     if (!t) continue;
     const mig = Math.min(500, r.pop * 0.12);
     r.pop -= mig; t.wild = false; t.pop = mig; t.vil = []; t.culture = Math.max(0.3, r.culture * 0.5); t.garrison = mig * 0.04; t.cg = Object.assign({}, cgOf(r));
-    t.founded = G.year; t.origin = r.id;
+    t.founded = G.year; t.origin = r.id; annalMigrate(r, t, mig);
     t.polity = t.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 마을';
     const fid = ctlOf(r);
     if (fid) { const fr = G.factions[fid].civ && G.factions[fid].civ.pol.frontier; t.infl[fid] = fr ? 70 : 45; t.op[fid] = fr ? 50 : 30; }
@@ -967,6 +993,34 @@ function settleDrift() {
     return;
   }
 }
+// ---------- 개척의 성패 (3차) ----------
+// 새 취락은 늘 살아남지 않는다. 갓 생긴 작은 취락은 가뭄·큰물에, 굶주림과 싸움에 시달린 작은 취락은 버려지고 다시 빈 땅이 된다.
+// 사람은 이웃 취락으로 옮겨 간다. 그래서 미개척지는 줄기만 하지 않고, 개척과 후퇴가 오간다 [가설; 고고: 취락 유적의 단절과 재점유].
+const FRONT = { colonyGap: 15, hardAge: 25, hardPop: 900, hardP: 0.025, youngAge: 40, youngPop: 700, youngP: 0.08, weakPop: 330, weakP: 0.12, tinyPop: 260, tinyP: 0.15 };
+function frontierYear() {
+  if (!BAL.frontier) return;
+  const caps = new Set(Object.values(G.factions).filter(f => f.alive && f.capital).map(f => f.capital));
+  for (const r of regionList()) {
+    if (r.wild || caps.has(r.id)) continue;
+    const wk = waterKind(waterOf(r)), c = ctlOf(r), f = c && G.factions[c], age = settleAge(r);
+    let p = 0, why = '';
+    if (isFree(r) && age != null && age < FRONT.youngAge && r.pop < FRONT.youngPop && (wk === 'drought' || wk === 'flood')) { p = FRONT.youngP; why = `갓 일군 땅이 ${wk === 'drought' ? '가뭄' : '큰물'}을 견디지 못했다`; }
+    else if (r.owner && age != null && age < 30 && r.pop < 600 && f && (f.famine || wk === 'drought' || wk === 'flood')) { p = FRONT.youngP * 0.75; why = `갓 일군 땅이 ${f.famine ? '굶주림' : wk === 'drought' ? '가뭄' : '큰물'}을 견디지 못했다`; }
+    else if (age != null && age < FRONT.hardAge && r.pop < FRONT.hardPop && ['forest', 'mountain', 'marsh'].includes(r.terrain)) { p = FRONT.hardP; why = '거친 땅을 일구던 개척민이 버티지 못하고 돌아갔다'; }
+    else if (r.owner && r.pop < FRONT.weakPop && f && (f.famine || r.occ > 0)) { p = FRONT.weakP; why = f.famine ? '굶주림에 사람들이 흩어졌다' : '싸움에 짓밟혀 사람들이 떠났다'; }
+    else if (r.pop < FRONT.tinyPop) { p = FRONT.tinyP; why = '사람이 너무 적어 마을을 지키지 못했다'; }
+    if (p && rnd() < p) abandonRegion(r, why);
+  }
+}
+function abandonRegion(r, why) {
+  annalAbandon(r, why);
+  const to = GEO.adj[r.id].map(n => G.regions[n]).filter(x => !x.wild).sort((a, b) => (ctlOf(b) === ctlOf(r) ? 1 : 0) - (ctlOf(a) === ctlOf(r) ? 1 : 0) || crowding(a) - crowding(b))[0];
+  if (to) to.pop += Math.round(r.pop * 0.7);
+  const was = ctlOf(r);
+  Object.assign(r, { wild: true, pop: 0, owner: null, subOf: null, integ: 0, occ: 0, garrison: 0, vil: [], chief: null, lead: null, ties: {}, op: {}, infl: {}, queue: [], colonize: null, founded: null, origin: null, hj: 0, hjOwner: null });
+  if (was === G.player) log(`🏚 ${r.name}의 취락이 버려졌다 — ${why}. 다시 빈 땅이 되었다.`, 'bad');
+}
+
 function phaseGrowth(f) {
   for (const r of owned(f.id)) {
     r.culture = Math.min(10, r.culture + 0.02 + 0.015 * bl(r, 'market') + 0.02 * bl(r, 'settlement') + 0.02 * bl(r, 'altar'));
@@ -977,7 +1031,7 @@ function phaseGrowth(f) {
   if (f.research.cur) {
     const T = TECH_BY[f.research.cur];
     if (f.research.prog >= techCost(f, T)) {
-      f.research.prog -= techCost(f, T); f.techs.push(T.id); f.research.cur = null;
+      f.research.prog -= techCost(f, T); f.techs.push(T.id); f.research.cur = null; annalTech(f, T.id);
       const V = varLearn(f, T.id); techCivLearn(f, T.id);
       if (f.isPlayer) log(`🔬 '${T.name}'${V ? `(${V.name})` : ''} 기술을 습득했다. (${T.desc})`, 'good');
     }
@@ -1002,7 +1056,7 @@ function phasePolitics(fs) {
     nearArmy[f.id] = new Set(); armiesOf(f.id).filter(a => armySize(a) >= 200).forEach(a => { nearArmy[f.id].add(a.loc); GEO.adj[a.loc].forEach(n => nearArmy[f.id].add(n)); });
   }
   for (const r of regionList()) {
-    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.founded = G.year; r.origin = colonySource(r, c.fid); if (r.origin) r.cg = Object.assign({}, cgOf(G.regions[r.origin])); r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
+    if (r.wild) { if (r.colonize) { const c = r.colonize, f = G.factions[c.fid]; if (!f || !f.alive) r.colonize = null; else if (--c.left <= 0) { r.wild = false; r.pop = 500; r.vil = []; r.culture = 0.5; r.founded = G.year; r.origin = colonySource(r, c.fid); if (BAL.frontier && r.origin) { const src = G.regions[r.origin], n = src.pop >= 2000 ? 400 : 250; src.pop -= n; r.pop = n; } /* 개척민은 모촌에서 나온다 (3차) */ if (r.origin) r.cg = Object.assign({}, cgOf(G.regions[r.origin])); r.polity = r.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '') + ' 신촌'; r.garrison = 20; claim(c.fid, r.id, 75); annalColony(r, c.fid); if (c.fid === G.player) log(`🏘 ${r.name} 개척 완료: 새 취락이 들어섰다.`, 'good'); } } continue; }
     if (r.owner) continue;
     for (const f of fs) {
       const d = dists[f.id][r.id]; const ti = r.ties[f.id] || {};
@@ -1012,6 +1066,7 @@ function phasePolitics(fs) {
       // 같은 수계를 따라 교류가 쉽다
       const ws = natureOf(r).watershed; if (ws && d === 1 && GEO.adj[r.id].some(n => ctlOf(G.regions[n]) === f.id && natureOf(G.regions[n]).watershed === ws)) g += 1.5;
       g *= 1 + fx(f, 'infl');
+      if (g > 0) g *= inflGainMul(r, f); // 독립 맹주를 따르는 취락·다른 문화는 더디게 기운다 (polity.js)
       if (f.stab < 35) g -= 2;
       const cur = r.infl[f.id] || 0;
       const nv = clamp(cur * 0.93 + g, 0, 100);
@@ -1052,7 +1107,7 @@ function localLeaders(quiet) {
   const near = r => !quiet && G.player && ((r.infl[G.player] || 0) > 10 || GEO.adj[r.id].some(n => ctlOf(G.regions[n]) === G.player));
   for (const r of regionList()) {
     const fol = cand.has(r.id) ? GEO.adj[r.id].filter(n => G.regions[n].lead === r.id).length : 0;
-    if (fol > 0) { if (r.chief == null) { r.chief = G.year; if (near(r)) log(`🚩 ${r.polity || r.name}이(가) 이웃 독립 취락 ${fol}곳을 이끄는 유력 취락이 되었다.`, 'info'); } }
+    if (fol > 0) { if (r.chief == null) { r.chief = G.year; if (!quiet) annalChief(r, GEO.adj[r.id].filter(n => G.regions[n].lead === r.id)); if (near(r)) log(`🚩 ${r.polity || r.name}이(가) 이웃 독립 취락 ${fol}곳을 이끄는 유력 취락이 되었다.`, 'info'); } }
     else if (r.chief != null) { if (was.has(r.id) && isFree(r) && near(r)) log(`${r.polity || r.name}을(를) 따르던 취락들이 흩어졌다.`, 'info'); r.chief = null; }
   }
 }
@@ -1074,12 +1129,13 @@ function phaseDiplomacy() {
     if (r.vassal && r.op < -20 && rnd() < 0.3) {
       const v = G.factions[r.vassal], o = G.factions[k.split('|').find(x => x !== r.vassal)];
       r.vassal = null; r.tribute = null;
+      if (v && o) annal('secede', { f: [v.id, o.id], r: v.capital, t: `${v.name}이(가) ${o.name}의 속국에서 벗어나 독립을 선언했다 — 쌓인 반감.`, c: [idOf(lastOf(o.id, ['war', 'ruler', 'decline'], 15))], w: 2 });
       if (v && o) log(`${v.name}이(가) ${o.name}의 지배에서 벗어나 독립을 선언했다.`, isPlayerRel(v.id, o.id) ? 'bad' : 'info');
     } else if (r.tribute && !r.vassal && r.op < -30 && rnd() < 0.3) r.tribute = null;
   }
   // 복속 취락 이탈 (호감이 매우 낮을 때)
   for (const r of regionList()) if (r.subOf && (r.op[r.subOf] || 0) < -30 && rnd() < 0.25) {
-    const f = G.factions[r.subOf]; r.subOf = null;
+    const f = G.factions[r.subOf]; r.subOf = null; annalSecede(r, f.id, '호감이 바닥나 복속을 거부했다');
     log(`${r.name}이(가) ${f.name}에 대한 복속을 거부하고 독립했다.`, f.isPlayer ? 'bad' : 'info');
   }
 }

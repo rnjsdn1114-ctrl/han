@@ -82,8 +82,10 @@ const AI = {
       }
     }
     // 개척
-    if (acts < 2 && f.personality !== 'military' && rnd() < 0.15) {
-      const w = regionList().find(r => r.wild && !integBlock(f.id, r.id, 'colonize'));
+    // 개척은 사람이 넘칠 때(가장 붐비는 직할 취락이 수용력의 82% 이상)나 개척 장려 정책이 있을 때만 한다 (3차)
+    const push = owned(f.id).reduce((m, r) => Math.max(m, crowding(r)), 0), fr = f.civ && f.civ.pol && f.civ.pol.frontier;
+    if (acts < 2 && (BAL.frontier ? (push >= 0.82 || fr) && rnd() < (fr ? 0.25 : 0.15) : f.personality !== 'military' && rnd() < 0.15)) {
+      const w = regionList().filter(r => r.wild && !integBlock(f.id, r.id, 'colonize')).sort((a, b) => popCap(b) - popCap(a))[0];
       if (w && f.stock.food > 80) integrate(f.id, w.id, 'colonize');
     }
   },
@@ -391,6 +393,7 @@ const EVENTS = {
     LOG_MUTE++;
     try { E.opts[optIdx].fx(f, r); } finally { LOG_MUTE--; }
     f.elite = clamp(f.elite, 0, 100);
+    if (E.id === 'rebellion' && wasOwner === f.id && r.owner !== f.id) annalSecede(r, f.id, '토착 세력이 들고일어났다');
     if (E.id === 'rebellion' && wasOwner === f.id && r.owner !== f.id) log(`🔥 ${r.name}의 토착 세력이 ${f.name}에 맞서 일어나 독립 취락이 되었다.`, 'info');
     else if (E.id === 'rebellion' && GEO.adj[r.id].some(n => ctlOf(G.regions[n]) === G.player)) log(`${f.name}의 ${r.name}에서 반란이 일어났다 (${E.opts[optIdx].l}).`, 'info');
   },

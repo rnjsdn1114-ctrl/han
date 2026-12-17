@@ -403,6 +403,8 @@ function riseWarlord(c, a, f) {
   // 우두머리는 그 장수다. 정당성은 낮고 능력은 장수의 재주를 따른다
   civOf(nf);
   nf.ruler = { name: c.name, abil: clamp(Math.round((c.mu + c.tac + c.mob) / 3), 1, 10), age: c.age, legit: WARLORD.legit, since: G.year, warlord: true };
+  nf.warCause = 'warlord'; nf.born = G.year; for (const x of regs) x.ownSince = G.year;
+  annal('split', { f: [f.id, id], r: regs.map(x => x.id), p: [c.name], t: `${f.name}의 장수 ${c.name}이(가) 군사 ${fmt(goN)}명을 이끌고 ${regs.map(x => x.name).join('·')}에서 자립해 ${nf.name}을(를) 세웠다.`, c: [idOf(lastOf(f.id, ['conflict', 'ruler', 'peace'], 10))], w: 3 });
   declareWar(id, f.id);
   const rl = rel(id, f.id); rl.op = -80;
   calcFaction(nf); calcFaction(f);

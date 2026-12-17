@@ -179,6 +179,7 @@ function remember(f, k, title, text, o = {}) {
   const c = f.civ; if (!c) return;
   c.mem.push({ y: G.year, k, title, text, legit: o.legit || 0, faith: o.faith || null, w: 1, keep: !!o.keep });
   if (c.mem.length > 40) { const i = c.mem.findIndex(m => !m.keep); if (i >= 0) c.mem.splice(i, 1); }
+  if (G.turn > 0) annalCiv(f, k, title, text, o.cause); // 연대기 (annals.js)
   if (f.isPlayer && G.turn > 0) log(`📜 역사의 기억: ${title}`, 'info', null, 'civ');
 }
 
@@ -369,7 +370,7 @@ function civYear(f) {
   for (const k in c.laws) addA(LAWS[k].opts[c.laws[k]].att);
   if (c.pending) addA(LAWS[c.pending.k].opts[c.pending.o].att, 0.5);
   for (const k in c.pol) addA(POLICY2[k].att);
-  addA(varAtt(f)); addA(techCivAtt(f));
+  addA(varAtt(f)); addA(techCivAtt(f)); addA(societyAtt(f)); // 사회의 요구를 기다리거나 받아들여진 집단 (society.js)
   addA({ farmer: f.famine ? -20 : 0, bonded: -10 - 40 * c.soc.bonded, clan: c.forced && G.year - c.forced.y < 10 ? -10 : 0, local: -c.central / 8 + 5, noble: c.legit / 10 - 5, merchant: Math.min(10, (f.last.trade || 0) / 4) - 3, official: c.central / 10 - 3 });
   if (c.faith.foreign > 0.15 && !c.trad.syncretism) addA({ clan: -6, noble: -3 });
   for (const k of SOC_KEYS) att[k] = clamp(Math.round(att[k]), -50, 50);
@@ -442,7 +443,7 @@ function civYear(f) {
     p.prog += Math.max(4, lawSpeed(f) - opp * 2);
     if (p.prog >= 100) {
       c.laws[p.k] = p.o; c.lawSince[p.k] = G.year; c.pending = null;
-      remember(f, 'law', `제도 확립: ${LAWS[p.k].name} — ${O.name}`, O.desc + (O.hist ? ' ' + O.hist : ''), { legit: O.legit ? 2 : 0 });
+      remember(f, 'law', `제도 확립: ${LAWS[p.k].name} — ${O.name}`, O.desc + (O.hist ? ' ' + O.hist : ''), { legit: O.legit ? 2 : 0, cause: lawCause(f, p.k, p.o) });
       if (f.isPlayer) log(`⚖ ${LAWS[p.k].name}: '${O.name}'이(가) 뿌리내렸다.`, 'good', null, 'civ');
     }
   }
@@ -489,7 +490,7 @@ function civYear(f) {
   c.why = why;
   civDirty(f);
 }
-function conflictEvent(f, g) {
+function conflictEvent(f, g, cause) {
   const c = f.civ, name = SOC[g].name;
   let t;
   if (g === 'noble' || g === 'local') {
@@ -505,6 +506,9 @@ function conflictEvent(f, g) {
     addMod(f, `${name}의 불만`, -3, 2);
     t = `${name}의 불만이 커졌다 — 안정도 −3 (2년)`;
   }
+  // 연대기: 갈등의 까닭 = 미뤄 둔 요구, 아니면 그 집단에 가장 불리한 현행 법·정책이 자리 잡은 기록
+  if (!cause) { const hurt = Object.keys(c.laws).map(k => [LAWS[k].opts[c.laws[k]], (LAWS[k].opts[c.laws[k]].att || {})[g] || 0]).concat(Object.keys(c.pol).map(k => [POLICY2[k], (POLICY2[k].att || {})[g] || 0])).sort((a, b) => a[1] - b[1])[0]; cause = idOf(hurt && hurt[1] < 0 ? annalFind(e => (e.k === 'law' || e.k === 'demand') && e.f.includes(f.id) && e.t.includes(hurt[0].name), 200) : null); }
+  annal('conflict', { f: f.id, t: `${f.name}: ${t}.`, c: [cause], w: 2, d: { g } });
   if (f.isPlayer) log(`🔥 사회 갈등: ${t}. (태도 ${c.att[g]})`, 'bad', null, 'civ');
 }
 
@@ -545,6 +549,7 @@ const AI_LAW = {
 };
 function civAI(f) {
   const c = civOf(f), pers = AI_POL[f.personality] ? f.personality : 'econ';
+  societyAI(f); // 사회의 요구에 먼저 답한다 (society.js)
   if (G.turn % 3 !== (f.id.length % 3)) return;
   // 정책: 상황 우선
   const want = [];
