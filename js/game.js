@@ -801,6 +801,7 @@ function declareWar(a, b) {
 }
 function makePeace(a, b) {
   annalWarEnd(a, b, G.peaceHow || '휴전'); // 연대기: 전쟁의 결과와 뒤끝
+  if (typeof siegeOnPeace === 'function') siegeOnPeace(a, b);   // 포위도 풀린다 (battlefx.js)
   const r = rel(a, b);
   r.war = false; r.truce = G.year + 5; r.op = Math.max(r.op, -40);
   // 두 세력 사이의 진행 중인 전투를 끝낸다

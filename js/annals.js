@@ -133,9 +133,9 @@ function annalBattle(rep) {
   const a = rep.att.fid, b = rep.def.fid, W = b && warRecOf(a, b);
   const dead = (rep.lossA || 0) + (rep.lossD || 0);
   if (W) { W.battles++; W.dead += dead; const g = rep.attWin ? rep.att.general : rep.def.general; if (g) W.gen[g] = (W.gen[g] || 0) + 1; }
-  if (dead < 1500 && !rep.occupied) return;
+  if (dead < 1500 && !rep.occupied && !rep.siegeStart) return;
   const win = rep.attWin ? rep.att : rep.def, lose = rep.attWin ? rep.def : rep.att;
-  annal('battle', { f: [a, b].filter(Boolean), r: rep.rid, t: `${rep.region} 싸움: ${win.name}${win.general ? `(${win.general})` : ''}이(가) ${lose.name}${lose.general ? `(${lose.general})` : ''}을(를) 이겼다. ${fmt(dead)}명이 쓰러졌다.`, c: [W && W.id], w: dead >= 3000 ? 2 : 1, p: [win.general, lose.general].filter(Boolean), d: { dead } });
+  annal('battle', { f: [a, b].filter(Boolean), r: rep.rid, t: `${rep.region} 싸움: ${win.name}${win.general ? `(${win.general})` : ''}이(가) ${lose.name}${lose.general ? `(${lose.general})` : ''}을(를) 이겼다. ${typeof battleTale === 'function' && battleTale(rep) ? battleTale(rep) + ' ' : ''}${fmt(dead)}명이 쓰러졌다.`, c: [W && W.id], w: dead >= 3000 ? 2 : 1, p: [win.general, lose.general].filter(Boolean), d: { dead } });
 }
 function annalConquest(r, fid, prev) {
   const f = G.factions[fid]; if (!f) return;

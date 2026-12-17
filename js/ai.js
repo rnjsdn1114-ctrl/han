@@ -172,6 +172,7 @@ const AI = {
     const myArmies = armiesOf(f.id);
     for (const a of myArmies) {
       if (!G.armies[a.id] || inCamp.has(a.id)) continue;
+      { const sg = typeof siegeAt === 'function' && siegeAt(a.loc); if (sg && sg.aFid === f.id) continue; }   // 포위 중인 군대는 진영을 지킨다 (battlefx.js)
       if (a.order && a.order.type !== 'defend' && rnd() < 0.7) continue;
       const str = armyStrength(a);
       // 1) 위협받는 자기 취락 방어

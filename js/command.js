@@ -110,6 +110,7 @@ const PURSUE_AT = { aggr: 1.0, mob: 1.0, reck: 0, caut: 2.5, def: 2.0, none: 1.5
 function afterVictory(winners, losers) {
   for (const w of winners) {
     if (!G.armies[w.id] || !w.order || w.order.type === 'retreat' || w.order.type === 'pursue' || latOf(w) === 'strict') continue;
+    { const sg = typeof siegeAt === 'function' && siegeAt(w.loc); if (sg && sg.aFid === w.fid) continue; }   // 성을 에워싼 군대는 쫓지 않는다 (battlefx.js)
     const pers = persOf(w), lat = latOf(w);
     let best = null;
     for (const l of losers) {

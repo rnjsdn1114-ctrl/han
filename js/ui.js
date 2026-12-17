@@ -194,7 +194,7 @@ const UI = {
       if (ended) return; ended = true; this.skipNow = null;
       for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
       for (const id in G.regions) MapView.els[id].sea.setAttribute('fill-opacity', 0);
-      ban.classList.remove('on'); this.playing = false; $('#btnEnd').classList.remove('playing'); MapView.svg.removeEventListener('click', skip);
+      ban.classList.remove('on'); this.playing = false; BattleFX.drawStatic(); $('#btnEnd').classList.remove('playing'); MapView.svg.removeEventListener('click', skip);
       done();
     };
     const step = () => {
@@ -206,8 +206,10 @@ const UI = {
       for (const a of Object.values(G.armies)) if (sn.locs[a.id]) a.loc = sn.locs[a.id];
       this.renderArmies();
       for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
-      ban.innerHTML = `<small>${yearStr(year)}</small> ${NAMES[sn.s]}${sn.raids.length ? ` <span class="raid">🔥 가을걷이 피해 ${sn.raids.length}곳</span>` : ''}`; ban.classList.add('on');
-      i++; timer = setTimeout(step, sn.s === 2 && sn.raids.length ? 520 : 340);
+      BattleFX.drawSeason(sn.s);   // 그 계절의 싸움·패주·포위 (battlefx.js)
+      const nfx = BattleFX.count(sn.s);
+      ban.innerHTML = `<small>${yearStr(year)}</small> ${NAMES[sn.s]}${sn.raids.length ? ` <span class="raid">🔥 가을걷이 피해 ${sn.raids.length}곳</span>` : ''}${BattleFX.banner(sn.s)}`; ban.classList.add('on');
+      i++; timer = setTimeout(step, nfx === 2 ? 1400 : nfx ? 650 : sn.s === 2 && sn.raids.length ? 520 : 340);
     };
     step();
   },
@@ -231,6 +233,7 @@ const UI = {
       $('#pN').onclick = () => { answerPending(p, false); this.close(); this.render(); this.queue(); };
       return;
     }
+    if (BattleFX.card(this)) return;   // 해를 넘기는 싸움·포위의 결단 (battlefx.js)
     const bid = G.reportQueue.shift();
     if (bid) { const rep = G.battles.find(b => b.id === bid); if (rep) return this.battleReport(rep, true); return this.queue(); }
     if (G.over) this.modal(`<h2>${G.over.win ? '천하 통일' : '멸망'}</h2><p>${G.over.text}</p><div class="row"><button class="btn" onclick="UI.setup()">새 게임</button><button class="btn ghost" onclick="UI.close()">지도 보기</button></div>`);
@@ -258,13 +261,16 @@ const UI = {
     this.modal(`<div class="ev battle"><div class="ev-tag">${yearStr(rep.year)} · 전투 보고</div>
       <h2>⚔ ${esc(rep.region)} 전투</h2>
       <p class="small">${rep.season ? `${esc(rep.season)}${rep.seasons ? ` · ${rep.seasons}계절에 걸친 전투` : ''} · ` : ''}지형: <b>${T.name}</b> (공격 ×${T.atk} · 방어 ×${T.def})${rep.edge ? ' · <b>경계 조우전</b> (마주 오다 맞닥뜨림)' : ''}${rep.crossing ? ` · <b class="neg">도하 공격: ${esc(rep.crossing)}</b>` : ''}${rep.pass ? ' · <b class="neg">고개 넘어 공격</b>' : ''}${rep.surprise ? ` · <b class="warn-text">${rep.surprise === 'att' ? '공격군' : '방어군'} 기습</b>` : ''}</p>
+      ${BattleScene.html(rep)}
+      <details class="bnums"><summary>숫자로 보기 (양군·보정·교전표)</summary>
       <div class="bgrid">${side(rep.att, true)}${side(rep.def, false)}</div>
       <h4>전투 경과</h4>
       <table class="eco rounds"><tr><th>단계</th><th>공격 전투력</th><th>방어 전투력</th><th>공격측 손실</th><th>방어측 손실</th><th>사기</th></tr>
-        ${(rep.phases || rep.rounds.map((x, i) => Object.assign({ l: (i + 1) + '합' }, x))).map(x => x.A === undefined ? `<tr class="pnote"><td>${esc(x.l)}</td><td colspan="5">${esc(x.note || '')}</td></tr>` : `<tr><td>${esc(x.l)}</td><td>${fmt(x.A)}</td><td>${fmt(x.D)}</td><td class="neg">${Math.round(x.lossA * 100)}%</td><td class="neg">${Math.round(x.lossD * 100)}%</td><td>${x.aM} / ${x.dM}</td></tr>`).join('')}</table>
+        ${(rep.phases || rep.rounds.map((x, i) => Object.assign({ l: (i + 1) + '합' }, x))).map(x => x.A === undefined ? `<tr class="pnote"><td>${esc(x.l)}</td><td colspan="5">${esc(x.note || '')}</td></tr>` : `<tr><td>${esc(x.l)}</td><td>${fmt(x.A)}</td><td>${fmt(x.D)}</td><td class="neg">${Math.round(x.lossA * 100)}%</td><td class="neg">${Math.round(x.lossD * 100)}%</td><td>${x.aM} / ${x.dM}</td></tr>`).join('')}</table></details>
       <div class="bres"><div><span>공격측 사상자</span><b>${fmt(rep.lossA)}</b></div><div><span>방어측 사상자</span><b>${fmt(rep.lossD)}</b></div><div><span>${rep.routed ? '패주' : '후퇴 중 이탈'}</span><b>${fmt(rep.scattered)}</b></div>${rep.pursuit !== undefined ? `<div><span>추격 손실 · 포로</span><b>${fmt(rep.pursuit)} · ${fmt(rep.captured)}</b></div>` : ''}</div>
-      <div class="bfinal ${mine ? (good ? 'good' : 'bad') : ''}">${rep.attWin ? '공격측 승리' : '방어측 승리'} — ${esc(won.name)}${rep.routed ? ` (${rep.routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}${rep.occupied ? ` · <b>${esc(rep.region)} 점령</b>` : rep.attWin ? '' : ' · 공격군은 출발지로 후퇴'}${rep.burned ? ` · 🔥 ${esc(rep.burned)} 소실` : ''}${rep.broken ? ` · 💀 ${esc(rep.broken.join(', '))} 와해` : ''}${rep.cmdKilled ? ` · ⚱ 지휘관 ${esc(rep.cmdKilled)} 전사` : ''}</div>
+      <div class="bfinal ${mine ? (good ? 'good' : 'bad') : ''}">${rep.attWin ? '공격측 승리' : '방어측 승리'} — ${esc(won.name)}${rep.routed ? ` (${rep.routed === 'att' ? '공격군' : '방어군'} 패주)` : ''}${rep.occupied ? ` · <b>${esc(rep.region)} ${rep.stormed ? '성벽을 넘어 ' : ''}점령</b>` : rep.siegeStart ? ` · 🏯 <b>${esc(rep.region)} 포위 시작</b>` : rep.attWin ? '' : ' · 공격군은 출발지로 후퇴'}${rep.burned ? ` · 🔥 ${esc(rep.burned)} 소실` : ''}${rep.broken ? ` · 💀 ${esc(rep.broken.join(', '))} 와해` : ''}${rep.cmdKilled ? ` · ⚱ 지휘관 ${esc(rep.cmdKilled)} 전사` : ''}</div>
       <div class="row"><button class="btn" onclick="UI.close();UI.queue()">확인</button>${more}</div></div>`);
+    BattleScene.mount(rep);
   },
   showBattle(id) { const rep = G.battles.find(b => b.id === id); if (rep) this.battleReport(rep, false); },
 
@@ -689,17 +695,19 @@ const UI = {
         // 깃발은 취락 이름(중심 위 5단위, 글자 크기 7·MapView.k)의 오른쪽 끝 옆에 둔다. 이름을 가리지 않도록
         const fs = 7 * MapView.k, nameShown = MapView.els[loc] && MapView.els[loc].name.style.display !== 'none';
         const half = nameShown ? (G.regions[loc].name.length * fs) / 2 : 0;
-        const w = 15 * k, h = 8 * k, base = cy, x = cx + Math.max(4 * k, half + 2 * k), y = cy - 5 - fs * 0.4 - h / 2 - i * (h + 1.5 * k);
+        const intel = BattleFX.intel(a);   // 첩보 안개: 적 병력은 범위로만 (battlefx.js)
+        const w = (intel ? 24 : 15) * k, h = 8 * k, base = cy, x = cx + Math.max(4 * k, half + 2 * k), y = cy - 5 - fs * 0.4 - h / 2 - i * (h + 1.5 * k);
         const enemy = this.mode === 'play' && a.fid !== G.player && atWar(G.player, a.fid);
         const g = svgEl('g', { class: 'army' + (a.id === this.selArmy ? ' sel' : '') + (enemy ? ' enemy' : '') + (a.fid === G.player ? ' mine' : '') }, L);
         svgEl('line', { x1: x, y1: y, x2: x, y2: base, class: 'pole' }, g);
         svgEl('rect', { x, y, width: w, height: h, rx: 1, fill: f.color, class: 'banner' }, g);
-        const t = svgEl('text', { x: x + w / 2, y: y + h * 0.75, class: 'atext', 'font-size': 5.6 * k }, g); t.textContent = kfmt(armySize(a));
+        const t = svgEl('text', { x: x + w / 2, y: y + h * 0.75, class: 'atext', 'font-size': 5.6 * k }, g); t.textContent = intel ? `${kfmt(intel[0])}~${kfmt(intel[1])}` : kfmt(armySize(a));
         if (a.supply < 30) svgEl('circle', { cx: x + w, cy: y, r: 1.8 * k, class: 'alert' }, g);
-        const tt = svgEl('title', {}, g); tt.textContent = `${a.name} (${f.name}) ${fmt(armySize(a))}명 · 사기 ${Math.round(a.morale)} · 보급 ${Math.round(a.supply)}`;
+        const tt = svgEl('title', {}, g); tt.textContent = intel ? `${a.name} (${f.name}) 약 ${fmt(intel[0])}~${fmt(intel[1])}명 (정찰이 닿지 않아 어림한 수)` : `${a.name} (${f.name}) ${fmt(armySize(a))}명 · 사기 ${Math.round(a.morale)} · 보급 ${Math.round(a.supply)}`;
         g.addEventListener('click', ev => { ev.stopPropagation(); if (!MapView.dragged) this.selectArmy(a.id); });
       });
     }
+    if (!this.playing && typeof BattleFX !== 'undefined') BattleFX.drawStatic();   // 싸움터·이어지는 싸움·포위 (battlefx.js)
   },
   renderLeft() {
     if (this.mode === 'setup') {
