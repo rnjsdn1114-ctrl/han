@@ -75,6 +75,7 @@ function phaseCommanders() {
     // 야망이 높을수록, 병사가 자기를 따를수록 마음이 나라에서 멀어진다. 봉토를 가진 장수는 조금씩 다가온다
     const ambPull = Math.max(0, ambOf(c) - 5) * 0.4 + (a && bondOf(a) >= BOND_LOYAL && ambOf(c) >= DEMAND_AMB ? 1 : 0) - (c.fief ? 1 : 0);
     c.loyalty = clamp(c.loyalty + (f.stock.wealth > 0 ? 1 : -5) + (f.stab < 35 ? -3 : f.stab > 65 ? 1 : 0) + (c.pers === 'reck' ? -1 : 0) + (warsOf(f.id).length && !a ? -1 : 0) - ambPull, 0, 100);
+    if (warlordReady(c, a) && rnd() < WARLORD.p && riseWarlord(c, a, f)) continue;   // 군벌 자립 (command.js)
     if (c.loyalty < 20 && a && rnd() < 0.15) { defect(c, a, f); continue; }
     maybeDemand(c, a, f);
   }
@@ -83,6 +84,7 @@ function phaseCommanders() {
 }
 // 이탈: 병사 가운데 유대만큼(30%~100%)이 장수를 따라간다. 나머지는 지휘관 없이 나라에 남는다
 function defect(c, a, f) {
+  if (warlordReady(c, a) && riseWarlord(c, a, f)) return;   // 병사가 장수를 따르면 투항 대신 자립한다
   const foes = warsOf(f.id), bond = bondOf(a), share = clamp(0.3 + bond / 100, 0.3, 1);
   const go = {}; for (const u in UNITS) go[u] = Math.round(a.units[u] * share);
   const goN = go.inf + go.arc + go.cav, stayN = armySize(a) - goN;

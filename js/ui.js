@@ -136,6 +136,7 @@ const UI = {
   disband(id) { this.confirm(`${G.armies[id].name}을(를) 해산하시겠습니까?`, () => { this.selArmy = null; this.act(disband(id)); }); },
   general(id) { this.act(appointGeneral(G.player, id)); },
   reward(id) { this.act(rewardCmd(G.player, id)); },
+  recall(id) { this.act(recallCmd(G.player, id)); },
   integ(act) {
     const r = G.regions[this.sel];
     if (act === 'annex') return this.confirm(`${r.name}을(를) 직접 지배로 편입하시겠습니까? 직접 지배 한도(${adminCap(G.factions[G.player])})를 넘으면 안정도가 떨어집니다.`, () => this.act(integrate(G.player, this.sel, act)));
@@ -751,7 +752,7 @@ const UI = {
       <p class="small muted">도읍에서 멀수록(4칸·7칸), 통합이 덜 될수록 호족이 빨리 크고, 중앙 통제력·관리 파견이 누른다. 힘 ${GENTRY.seatAt} 이상인 호족은 자리를 요구한다. 자리가 모자라면 안정도가 떨어지고, 힘 ${GENTRY.splitAt} 이상인 호족은 계승 위기나 낮은 안정도(40 미만)를 틈타 이웃 칸을 데리고 떨어져 나간다. 정복한 땅은 20년 동안 자리를 하나씩 준다.</p>
       <div class="grid2b">${Object.entries(GENTRY_ACTS).map(([k, A]) => { const c = A.cost(f), b = A.ok && A.ok(f); return `<button class="btn sm" ${b || f.used['g_' + k] === G.year ? 'disabled' : ''} onclick="UI.gentry('${k}')" title="${esc(A.desc)}">${A.name}<small>${Object.keys(c).length ? costText(c) : A.desc.split('.')[0]}</small></button>`; }).join('')}</div></details>`; }
     if (G.splitOffer && G.factions[G.splitOffer.id] && G.factions[G.splitOffer.id].alive && G.year - G.splitOffer.y < 5) { const nf = G.factions[G.splitOffer.id];
-      h += `<div class="civ"><b>갈라져 나간 ${esc(nf.name)}</b><p class="small">원한다면 이 나라를 버리고 ${esc(nf.name)}을(를) 이어서 다스릴 수 있다 (${G.splitOffer.y + 5 > G.year ? `${yearStr(G.splitOffer.y + 5)}까지` : ''}).</p><button class="btn sm" onclick="UI.switchTo('${nf.id}')">${esc(nf.name)}(으)로 옮겨 다스리기</button></div>`; }
+      h += `<div class="civ"><b>${G.splitOffer.warlord ? '👑 자립한 장수의 나라' : '갈라져 나간'} ${esc(nf.name)}</b><p class="small">원한다면 이 나라를 버리고 ${G.splitOffer.warlord ? '반기를 든 장수의 편에 서서 ' : ''}${esc(nf.name)}을(를) 이어서 다스릴 수 있다 (${G.splitOffer.y + 5 > G.year ? `${yearStr(G.splitOffer.y + 5)}까지` : ''}).</p><button class="btn sm" onclick="UI.switchTo('${nf.id}')">${esc(nf.name)}(으)로 옮겨 다스리기</button></div>`; }
     // 2. 변화의 원인
     h += `<details class="civ" open><summary>왜 이렇게 되었나 — 상호작용</summary>${c.why && c.why.length ? `<ul class="why">${c.why.map(w => `<li>${w}</li>`).join('')}</ul>` : '<p class="small muted">아직 뚜렷한 흐름이 없다. 한 해가 지나면 원인이 보인다.</p>'}
       <div class="small">안정도 영향: 사회 ${sg(c.parts.society || 0)} · 정당성 ${sg(c.parts.legit || 0)} · 문화 ${sg(c.parts.culture || 0)} · 신앙 ${sg(c.parts.faith || 0)}</div></details>`;
@@ -846,6 +847,8 @@ const UI = {
       <div class="small">${unitsText(a.units)} <b>(${fmt(armySize(a))})</b></div>
       <div class="ameters"><span>사기 ${Math.round(a.morale)}</span>${bar(a.morale, 100, a.morale < 30 ? 'low' : '')}<span>보급 ${Math.round(a.supply)}</span>${bar(a.supply, 100, a.supply < 30 ? 'low' : 'sup')}<span title="병사가 장수를 따르는 정도. 높으면 사기 상한 +${Math.round(bondOf(a) / 10)}, 패주가 줄지만 장수가 이탈하면 그만큼 함께 떠난다">유대 ${bondOf(a)}</span>${bar(bondOf(a), 100, bondOf(a) >= BOND_LOYAL ? 'low' : '')}</div>
       ${(() => { const c = cmdOf(a); if (!c || a.fid !== G.player) return ''; const risk = c.loyalty < 40 && bondOf(a) >= BOND_LOYAL; return bondOf(a) >= BOND_LOYAL || c.loyalty < 30 ? `<div class="small ${risk || c.loyalty < 20 ? 'neg' : 'muted'}">${risk ? '⚠ ' : ''}${bondText(a)}${c.loyalty < 20 ? ` — 충성 ${Math.round(c.loyalty)}: 해마다 15% 확률로 이탈, 병사 ${Math.round(clamp(0.3 + bondOf(a) / 100, 0.3, 1) * 100)}%가 따라간다` : ''}</div>` : ''; })()}
+      ${(() => { const c = cmdOf(a), w = a.fid === G.player && warlordRisk(c, a); if (!w || w.n < 3) return ''; const ready = warlordReady(c, a);
+        return `<div class="small ${ready || w.near ? 'neg' : 'warn-text'}">👑 ${ready ? `자립 직전 — 해마다 ${Math.round(WARLORD.p * 100)}% 확률로 ${esc(c.name)}이(가) 이 군대로 나라를 세운다` : '자립의 조짐'}: ${w.parts.map(p => p.ok ? `<b>${p.t}</b>` : `<span class="muted">${p.t}</span>`).join(' · ')}. 하사품으로 달래거나 지휘관을 소환해 막을 수 있다.</div>`; })()}
       ${(() => { const c = cmdOf(a); return c ? `<div class="small cmdline">🎖 <b>${esc(c.name)}</b> 무용 ${c.mu} · 전술 ${c.tac} · 기동 ${c.mob} · ${CPERS[c.pers].name} · 야망 ${ambOf(c)} · <span class="${c.loyalty < 40 ? 'neg' : ''}">충성 ${Math.round(c.loyalty)}</span> <small class="muted">(${c.age}세, ${c.wins}승 ${c.losses}패, 공적 ${c.merit || 0}${c.fief && G.regions[c.fief] ? `, 봉토 ${G.regions[c.fief].name}` : ''})</small></div>` : '<div class="small neg">지휘관 없음 — 전투력 ×0.85, 전술 무작위</div>'; })()}
       ${a.sup ? `<div class="small muted">보급선 ${a.sup.line}% · 현지 조달 ${a.sup.forage}% · 계절 변화 <span class="${a.sup.d < 0 ? 'neg' : 'pos'}">${a.sup.d > 0 ? '+' : ''}${a.sup.d}</span></div>` : ''}
       <div class="small muted">이동력 ${maxMp(a)}/년 · 숙련 ${Math.round(a.exp || 0)} · 피로 ${Math.round(a.fatigue || 0)}${a.fight ? ' · <b class="warn-text">⚔ 전투 중 (이동 불가)</b>' : ''}${a.zoc && a.path.length ? ` · <span class="warn-text">적 통제 지역(${esc(a.zoc)} 인접)에서 정지</span>` : ''}</div>
@@ -859,7 +862,7 @@ const UI = {
       <div class="row" onclick="event.stopPropagation()">
         ${a.dest ? `<button class="btn xs" onclick="UI.stopArmy('${a.id}')">정지</button>` : ''}
         <button class="btn xs" onclick="UI.split('${a.id}')">분할</button><button class="btn xs" onclick="UI.merge('${a.id}')">합치기</button>
-        ${cmdOf(a) ? `<button class="btn xs" onclick="UI.reward('${a.id}')" title="재화 20: 충성 +15">하사품</button>` : `<button class="btn xs" onclick="UI.general('${a.id}')">지휘관 임명</button>`}
+        ${cmdOf(a) ? `<button class="btn xs" onclick="UI.reward('${a.id}')" title="재화 20: 충성 +15">하사품</button><button class="btn xs" onclick="UI.recall('${a.id}')" title="지휘관을 도읍으로 불러들인다. 자립은 막지만 충성 −8, 새 지휘관과의 유대는 낮게 시작">소환</button>` : `<button class="btn xs" onclick="UI.general('${a.id}')">지휘관 임명</button>`}
         <button class="btn xs danger" onclick="UI.disband('${a.id}')">해산</button></div>` : ''}</div>`;
   },
   tab_military(f) {

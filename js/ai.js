@@ -11,6 +11,7 @@ const AI = {
     this.research(f);
     this.develop(f);
     civAI(f);
+    warlordAI(f);
     gentryAI(f);
     economyAI(f);
     this.integrate(f);
@@ -360,12 +361,13 @@ function aiEventChoice(f, E, r) {
     case 'agriTech': return W >= 20 ? 0 : 1;
     case 'festival': return Fd > 40 && P === 'diplo' ? 0 : 1;
     case 'popBoom': return f.stock.wood >= 10 ? 0 : 1;
+    case 'warlord': return 0;   // 대신 맡은 AI는 나라를 옮기지 않는다
   }
   { const n = northEventChoice(f, E); if (n != null) return n; } // 북방 사건 (north.js)
   return Math.floor(rnd() * E.opts.length);
 }
 // 사건 정의: 장수의 요구는 그때그때 만든다 (command.js)
-const eventDef = ev => ev.id === 'demand' ? demandEvent(ev) : EVENT_DEFS.find(e => e.id === ev.id);
+const eventDef = ev => ev.id === 'demand' ? demandEvent(ev) : ev.id === 'warlord' ? warlordEvent(ev) : EVENT_DEFS.find(e => e.id === ev.id);
 const EVENTS = {
   // 모든 살아 있는 세력이 같은 확률로 사건을 겪는다. 플레이어는 선택창으로, AI는 aiEventChoice로 고른다.
   roll() {
@@ -394,7 +396,7 @@ const EVENTS = {
   },
   resolve(ev, optIdx) {
     const E = eventDef(ev), f = G.factions[G.player], r = G.regions[ev.rid];
-    if (!E || !r || (ev.id !== 'demand' && r.owner !== G.player)) return;
+    if (!E || !r || (ev.id !== 'demand' && ev.id !== 'warlord' && r.owner !== G.player)) return;
     E.opts[optIdx].fx(f, r);
     f.elite = clamp(f.elite, 0, 100);
     log(`📜 ${E.title}: ${E.opts[optIdx].l}`, 'info', null, 'event');
