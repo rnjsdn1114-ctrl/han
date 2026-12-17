@@ -206,10 +206,13 @@ const UI = {
       for (const a of Object.values(G.armies)) if (sn.locs[a.id]) a.loc = sn.locs[a.id];
       this.renderArmies();
       for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
-      BattleFX.drawSeason(sn.s);   // 그 계절의 싸움·패주·포위 (battlefx.js)
+      BattleFX.drawSeason(sn.s, sn.marches);   // 그 계절의 진군 경로·이동·교전·포위 (battlefx.js)
       const nfx = BattleFX.count(sn.s);
       ban.innerHTML = `<small>${yearStr(year)}</small> ${NAMES[sn.s]}${sn.raids.length ? ` <span class="raid">🔥 가을걷이 피해 ${sn.raids.length}곳</span>` : ''}${BattleFX.banner(sn.s)}`; ban.classList.add('on');
-      i++; timer = setTimeout(step, nfx === 2 ? 1400 : nfx ? 650 : sn.s === 2 && sn.raids.length ? 520 : 340);
+      i++;
+      const baseDelay = nfx === 2 ? 1400 : nfx ? 650 : sn.s === 2 && sn.raids.length ? 520 : 340;
+      const marchDelay = sn.marches && sn.marches.length ? sn.marches.length * 620 + 300 : 0;
+      timer = setTimeout(step, Math.max(baseDelay, marchDelay));
     };
     step();
   },
