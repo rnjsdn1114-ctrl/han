@@ -27,7 +27,7 @@ const FORM_PATHS = {
 };
 // 다음 단계에 오르는 데 필요한 가장 강한 길의 힘 (0~1) [가설]
 const FORM_NEED = { 2: 0.24, 3: 0.32, 4: 0.40, state: 0.46, 6: 0.5 };
-const POL = { ema: 0.12, emergeAge: 10, emergePop: 4200, emergeMax: 26, emergeP: 0.025, emergeThreat: 0.05, emergeTrade: 0.02 };
+const POL = { ema: 0.12, emergeAge: 10, emergePop: 4200, emergeMax: 26, emergeP: 0.035, emergeThreat: 0.06, emergeTrade: 0.02 };
 
 // ---------- 바탕: 지금 상태에서 읽는 값 ----------
 function basisRaw(f) {

@@ -167,7 +167,7 @@ function annalFall(f, why) {
   annal('fall', { f: f.id, r: f.capital, t: `${f.name}이(가) 사라졌다 (${why}). ${f.born != null ? `${yearStr(f.born)}에 일어나 ` : ''}${G.year - (f.born != null ? f.born : -100)}년을 이었다.`, c: cs.map(idOf), w: 3 });
 }
 function annalAbsorb(a, b, n) { // 평화적 병합 (외교 annex)
-  annal('union', { f: [a, b], r: G.factions[b] && G.factions[b].capital, t: `${fName(a)}이(가) 속국 ${fName(b)}의 취락 ${n}곳을 평화롭게 병합했다.`, c: [annalFind(e => e.k === 'diplo' && aHas(e, 'f', a) && aHas(e, 'f', b), 80)].map(idOf), w: 3 });
+  annal('union', { f: [a, b], r: G.factions[b] && G.factions[b].capital, t: `${fName(a)}이(가) 속국 ${fName(b)}의 취락 ${n}곳을 평화롭게 병합했다.`, c: [annalFind(e => e.k === 'diplo' && aHas(e, 'f', a) && aHas(e, 'f', b), 80)].map(idOf), w: 3, d: { act: 'absorb' } });
 }
 // 독립 취락의 통합 (복속·무력 시위·편입·혼인)
 function annalUnion(fid, r, act) {

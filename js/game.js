@@ -638,7 +638,7 @@ function integBlock(fid, rid, act) {
   if (r.owner) return r.owner === fid ? '이미 직접 지배' : '다른 세력의 직할지';
   if (act === 'annex') {
     if (r.subOf !== fid) return '먼저 복속시켜야 함';
-    if (G.year - r.subSince < 3) return `복속 후 3년 필요 (${3 - (G.year - r.subSince)}년 남음)`;
+    { const need = BAL.polity && r.founded == null ? 12 : 3; if (G.year - r.subSince < need) return `복속 후 ${need}년 필요 (${need - (G.year - r.subSince)}년 남음)${need > 3 ? ' — 옛 소국은 한 세대쯤 자치를 이어 간다' : ''}`; }
     if (infl < 70) return `영향력(지역) 70 필요 (현재 ${fmt(infl)})`;
     if (op < 20) return `호감 20 필요 (현재 ${fmt(op)})`;
     return null;
@@ -652,7 +652,7 @@ function integBlock(fid, rid, act) {
     case 'marriage': if (!near) return '인접해야 함'; if (ti.marriage) return '이미 혼인 관계'; if (op < 25) return `호감 25 필요 (현재 ${fmt(op)})`; break;
     case 'protect': if (!near) return '인접해야 함'; if (ti.protect) return '이미 보호 중'; if (prot) return `${G.factions[prot].name}이(가) 보호 중`; if (infl < 25) return `영향력(지역) 25 필요 (현재 ${fmt(infl)})`; if (op < 15) return `호감 15 필요 (현재 ${fmt(op)})`; break;
     case 'tribute': if (!near) return '인접해야 함'; if (ti.tribute || r.subOf) return '이미 종속 관계'; { const need = 35 + Math.round(autonomyOf(r, fid) / 2); if (infl < need) return `영향력(지역) ${need} 필요 (현재 ${fmt(infl)})`; } if (op < 10) return `호감 10 필요 (현재 ${fmt(op)})`; break;
-    case 'subjugate': if (!near) return '인접해야 함'; if (r.subOf) return '이미 복속'; if (BAL.polity && subjects(fid).length >= subCap(f)) return `통치 범위가 찼다 (복속 취락 ${subCap(f)}곳까지 — 정치 단계·통치 체계가 오르면 늘어난다)`; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; { const need = 55 + autonomyOf(r, fid); if (infl < need) return `영향력(지역) ${need} 필요 (현재 ${fmt(infl)})${need > 55 ? ' — 자율 의지가 강하다' : ''}`; } if (op < (ti.marriage ? 10 : 20)) return `호감 ${ti.marriage ? 10 : 20} 필요 (현재 ${fmt(op)})`; break;
+    case 'subjugate': if (!near) return '인접해야 함'; if (r.subOf) return '이미 복속'; if (BAL.polity && subjects(fid).length >= subCap(f)) return `통치 범위가 찼다 (복속 취락 ${subCap(f)}곳까지 — 정치 단계·통치 체계가 오르면 늘어난다)`; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; { const need = 55 + autonomyOf(r, fid); if (infl < need) return `영향력(지역) ${need} 필요 (현재 ${fmt(infl)})${need > 55 ? ' — 자율 의지가 강하다' : ''}`; } { const need = (ti.marriage ? 10 : 20) + Math.round(autonomyOf(r, fid) / 3); if (op < need) return `호감 ${need} 필요 (현재 ${fmt(op)})`; } break;
     case 'coerce': { if (r.subOf) return '이미 복속'; if (BAL.polity && subjects(fid).length >= subCap(f)) return `통치 범위가 찼다 (복속 취락 ${subCap(f)}곳까지)`; if (prot && prot !== fid) return `${G.factions[prot].name}의 보호를 받는 중`; const need = settlementDefense(r) * 2.5 * (1 + autonomyOf(r, fid) / 60), have = nearArmyPower(fid, rid); if (have < need) return `주변 군세 ${fmt(have)} / 필요 ${fmt(need)}`; if (op < -40) return '적대감이 너무 큼'; break; }
   }
   return null;
