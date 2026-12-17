@@ -1025,7 +1025,7 @@ function phaseGrowth(f) {
   for (const r of owned(f.id)) {
     r.culture = Math.min(10, r.culture + 0.02 + 0.015 * bl(r, 'market') + 0.02 * bl(r, 'settlement') + 0.02 * bl(r, 'altar'));
     r.commerce = Math.min(3, r.commerce + 0.004);
-    r.integ = r.id === f.capital ? 100 : clamp(r.integ + (3 + 2 * bl(r, 'road') + (r.occ > 0 ? -1 : 0)) * (1 + fx(f, 'integ')) * (f.stab < 35 ? 0.4 : 1) * (f.commandery ? cmdIntegMul(f, r) : 1), 0, 100);
+    r.integ = r.id === f.capital ? 100 : clamp(r.integ + (3 + 2 * bl(r, 'road') + (r.occ > 0 ? -1 : 0)) * (1 + fx(f, 'integ')) * (f.stab < 35 ? 0.4 : 1) * (f.commandery ? cmdIntegMul(f, r) : 1), 0, typeof integCeil === 'function' ? integCeil(r) : 100); // 호족이 센 칸은 끝까지 통합되지 않는다 (aftermath.js)
   }
   // 연구 완료
   if (f.research.cur) {

@@ -64,7 +64,8 @@ const sName = r => (r.polity || r.name);
 function annalWater(kind, key) {
   const rs = regionList().filter(r => !r.wild && waterKey(r) === key); if (!rs.length) return;
   const fs = [...new Set(rs.map(ctlOf).filter(Boolean))];
-  annal('water', { f: fs, r: rs.map(r => r.id), t: `${kind === 'flood' ? '큰물' : '가뭄'}: ${key} 수계 (${rs.slice(0, 4).map(r => r.name).join('·')}${rs.length > 4 ? ' 등' : ''})`, w: 1, d: { kind, key } });
+  const id = annal('water', { f: fs, r: rs.map(r => r.id), t: `${kind === 'flood' ? '큰물' : '가뭄'}: ${key} 수계 (${rs.slice(0, 4).map(r => r.name).join('·')}${rs.length > 4 ? ' 등' : ''})`, w: 1, d: { kind, key } });
+  if (typeof afterWater === 'function') afterWater(kind, rs, id); // 천재와 왕의 책임 (aftermath.js)
 }
 // 사람이 떠난 까닭: 그 칸의 최근 큰물·가뭄·기근·전쟁, 없으면 인구 압력
 function pushCause(r) {
@@ -100,6 +101,7 @@ function annalsYear() {
       }
     }
   }
+  if (typeof aftermathYear === 'function') aftermathYear(); // 재건·제의의 중심지 (aftermath.js)
   if (G.turn % 10 === 0) annalPrune();
 }
 
@@ -139,7 +141,9 @@ function annalConquest(r, fid, prev) {
   const f = G.factions[fid]; if (!f) return;
   const W = prev && warRecOf(fid, prev); if (W) W.took[fid].push(r.id);
   const pf = prev && G.factions[prev], wasCap = pf && pf.capital === r.id;
-  annal('conquest', { f: [fid, prev].filter(Boolean), r: r.id, t: `${f.name}이(가) ${pf ? pf.name + '의 ' : '독립 취락 '}${r.name}을(를) 점령했다${wasCap ? ' — 도읍이 떨어졌다' : ''}.`, c: [W ? W.id : idOf(lastAt(r.id, ['battle'], 2))], w: wasCap || !pf ? 2 : 1 });
+  if (W && wasCap) (W.capLost = W.capLost || {})[prev] = true;
+  const id = annal('conquest', { f: [fid, prev].filter(Boolean), r: r.id, t: `${f.name}이(가) ${pf ? pf.name + '의 ' : '독립 취락 '}${r.name}을(를) 점령했다${wasCap ? ' — 도읍이 떨어졌다' : ''}.`, c: [W ? W.id : idOf(lastAt(r.id, ['battle'], 2))], w: wasCap || !pf ? 2 : 1 });
+  if (typeof afterConquest === 'function') afterConquest(r, fid, prev, id); // 끌려간 사람·피란민·무너진 취락 (aftermath.js)
 }
 // 전쟁이 끝났을 때: 얻고 잃은 땅, 쓰러진 사람, 그 뒤 사회에 남은 것
 function annalWarEnd(a, b, how) {
@@ -156,7 +160,8 @@ function annalWarEnd(a, b, how) {
     if (f.famine) after.push(`${f.name}은(는) 굶주림 속에 전쟁을 끝냈다`);
   }
   const gens = Object.entries(W.gen).sort((x, y) => y[1] - x[1]).slice(0, 2).map(x => x[0]);
-  annal('peace', { f: [W.a, W.b], r: [...W.took[W.a], ...W.took[W.b]], t: `${fa.name}과(와) ${fb.name}의 ${yrs}년 전쟁이 ${how}(으)로 끝났다. 싸움 ${W.battles}번, ${fmt(W.dead)}명이 쓰러졌고 ${res}.${after.length ? ' 그 뒤: ' + after.join(', ') + '.' : ''}${gens.length ? ` 이름을 떨친 장수: ${gens.join('·')}.` : ''}`, c: [W.id], w: 2, p: gens, d: { yrs, battles: W.battles, dead: W.dead, ta, tb } });
+  const pid = annal('peace', { f: [W.a, W.b], r: [...W.took[W.a], ...W.took[W.b]], t: `${fa.name}과(와) ${fb.name}의 ${yrs}년 전쟁이 ${how}(으)로 끝났다. 싸움 ${W.battles}번, ${fmt(W.dead)}명이 쓰러졌고 ${res}.${after.length ? ' 그 뒤: ' + after.join(', ') + '.' : ''}${gens.length ? ` 이름을 떨친 장수: ${gens.join('·')}.` : ''}`, c: [W.id], w: 2, p: gens, d: { yrs, battles: W.battles, dead: W.dead, ta, tb } });
+  if (typeof afterWar === 'function') afterWar(W, a, b, how, pid); // 패전의 뒤끝·동원의 피로 (aftermath.js)
 }
 
 // ---------- 정치체의 탄생과 변화 ----------
@@ -200,8 +205,8 @@ function annalSplit(f, nf, r, why, regs) {
 function annalRuler(f, old, S) {
   (f.rulers = f.rulers || []).push({ name: old.name, from: old.since, to: G.year, abil: old.abil, age: old.age });
   if (f.rulers.length > 40) f.rulers.shift();
-  const R = f.ruler, cs = S > 0.15 ? [lastOf(f.id, ['conflict', 'demand'], 15)] : [];
-  annal('ruler', { f: f.id, r: f.capital, p: [old.name, R.name], t: `${f.name}: ${old.name}(재위 ${Math.max(0, G.year - old.since)}년)이(가) ${old.age}세로 죽고 ${R.name}이(가) 뒤를 이었다${S > 0.5 ? ' — 유력자들이 갈라섰다' : S > 0.15 ? ' — 계승에 불만이 남았다' : ''}.`, c: cs.filter(Boolean).map(idOf), w: S > 0.3 || f.isPlayer ? 2 : 1, d: { s: S } });
+  const R = f.ruler, dep = f.deposeBy, cs = dep ? [dep] : S > 0.15 ? [lastOf(f.id, ['conflict', 'demand'], 15)] : [];
+  annal('ruler', { f: f.id, r: f.capital, p: [old.name, R.name], t: `${f.name}: ${old.name}(재위 ${Math.max(0, G.year - old.since)}년)이(가) ${dep ? `${old.age}세에 쫓겨나고` : `${old.age}세로 죽고`} ${R.name}이(가) 뒤를 이었다${S > 0.5 ? ' — 유력자들이 갈라섰다' : S > 0.15 ? ' — 계승에 불만이 남았다' : ''}.`, c: cs.filter(Boolean).map(idOf), w: S > 0.3 || f.isPlayer ? 2 : 1, d: { s: S } });
 }
 // 외교: 동맹·혼인·조공·속국 (나라 사이)
 function annalDiplo(a, b, act) {
@@ -291,7 +296,7 @@ function nationStory(fid) {
   S.push({ q: '무엇이 성장을 촉진했는가', a: grow });
   // 4. 사회적 갈등과 정치적 선택
   const pol = [];
-  all(['law', 'demand', 'conflict', 'split', 'cult']).slice(-6).forEach(e => pol.push({ t: `${yearStr(e.y)} ${ANNAL_KINDS[e.k].icon} ${e.t.replace(f.name + ' — ', '')}`, ref: e.id }));
+  all(['law', 'demand', 'conflict', 'split', 'cult', 'aftermath', 'omen']).slice(-6).forEach(e => pol.push({ t: `${yearStr(e.y)} ${ANNAL_KINDS[e.k].icon} ${e.t.replace(f.name + ' — ', '')}`, ref: e.id }));
   const rc = all(['ruler']).filter(e => e.d && e.d.s > 0.3).length; if (rc) pol.push({ t: `흔들린 계승 ${rc}번.` });
   S.push({ q: '어떤 사회적 갈등과 정치적 선택이 있었는가', a: pol });
   // 5. 주변과의 관계
