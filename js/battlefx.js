@@ -190,6 +190,21 @@ function battleTale(rep) {
 }
 
 // ---------- 지도 위 전투 흔적 ----------
+// ---------- 전쟁의 흔적·큰 싸움 (지도 그림은 ui_warmap.js) ----------
+// 흔적은 화면 전용 기록이다: 규칙·난수에 쓰지 않는다. 몇 해 동안 지도에 남았다가 옅어진다
+const WARMAP = { big: 2500, scarYears: 8, scarMax: 300 };
+function warScar(e) {
+  if (!BFX_ON() || !G) return;
+  G.scars = G.scars || []; e.yr = G.year; G.scars.push(e);
+  if (G.scars.length > WARMAP.scarMax) G.scars.splice(0, G.scars.length - WARMAP.scarMax);
+}
+// 전투 장면 창은 큰 싸움에만 뜬다: 양군 합계가 WARMAP.big 이상이거나, 성벽을 넘었거나, 여러 계절을 끈 싸움. 나머지는 기록·지도에서 눌러 본다
+function bigBattle(rep) {
+  if (!BFX_ON()) return true;
+  const n = uTot(rep.att.start) + uTot(rep.def.start) + (rep.def.garrison ? rep.def.garrison[0] : 0);
+  return n >= WARMAP.big || !!rep.stormed || (rep.seasons || 0) >= 2;
+}
+
 const BattleFX = {
   list: [],
   reset() { this.list = []; },
@@ -215,9 +230,10 @@ const BattleFX = {
     const [fx_, fy] = GEO.center[e.from], dx = x - fx_, dy = y - fy, d = Math.hypot(dx, dy) || 1, t = 0.62;
     return { x: fx_ + dx * t, y: fy + dy * t, ang: Math.atan2(dy, dx), len: Math.min(16, d * 0.45) };
   },
-  drawSeason(s) {
+  drawSeason(s, marches) {
     const g = this.layer(); if (!g) return; g.innerHTML = '';
     const last = this.list.length ? this.list[this.list.length - 1].t : -1, anim = UI.motion();
+    if (typeof WarMap !== 'undefined') WarMap.season(g, marches, anim);   // 진군로 (ui_warmap.js)
     const seen = {};
     for (const e of this.list) if (e.t === last && e.s === s) { const k = e.kind + e.rid; if (seen[k]) continue; seen[k] = 1; this.draw(g, e, anim, true); }
   },
@@ -239,6 +255,7 @@ const BattleFX = {
     }
     for (const f of Object.values(G.fights || {})) this.draw(g, { kind: 'cont', rid: f.rid, from: f.from, aFid: f.aFid, dFid: f.dFid }, anim, false);
     for (const sg of Object.values(G.sieges || {})) this.draw(g, { kind: 'siege', rid: sg.rid, aFid: sg.aFid, dFid: sg.dFid, s: sg.s, food: sg.food, food0: sg.food0 }, anim, false);
+    if (typeof WarMap !== 'undefined') WarMap.draw(anim);   // 전선·보급선·포위망·전쟁의 흔적 (ui_warmap.js)
   },
   draw(g, e, anim, live) {
     if (!GEO.center[e.rid]) return;
@@ -399,6 +416,7 @@ const BattleScene = {
     const ns = 'http://www.w3.org/2000/svg', el = (t, a, p) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); (p || svg).appendChild(e); return e; };
     const T = TERRAIN[rep.terrain] || TERRAIN.plain;
     el('rect', { x: 0, y: 0, width: 400, height: 128, fill: T.color, class: 'bs-ground' });
+    this.ground(el, rep);   // 그 칸의 소지형 구역을 싸움터 바탕으로
     el('rect', { x: 0, y: 0, width: 400, height: 128, fill: 'url(#bsShade)' });
     const defs = el('defs', {}); const lg = el('linearGradient', { id: 'bsShade', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
     el('stop', { offset: 0, 'stop-color': '#fff', 'stop-opacity': 0.18 }, lg); el('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': 0.28 }, lg);
@@ -442,6 +460,63 @@ const BattleScene = {
     this.fx = el('g', { class: 'bs-fx' });
     this.alive = { a: 1, d: 1 }; this.svg = svg; this.el = el;
   },
+  // 소지형 구역(geo.js NATURE.zones)을 왼쪽(공격군이 들어오는 쪽)→오른쪽(방어군 자리)으로 늘어놓는다. 보기 전용
+  ground(el, rep) {
+    this.zoneAt = null; this.tacDone = false;
+    const zs = typeof NATURE !== 'undefined' && NATURE.zones && rep.rid ? (NATURE.zones[rep.rid] || []).slice() : [];
+    if (zs.length < 2) return;
+    const face = rep.from && NATURE.zoneFacing ? NATURE.zoneFacing(rep.rid, rep.from) : null;
+    // 방어군 자리 = 가장 넓은 구역, 맞붙는 곳 = 공격군 쪽을 바라보는 구역, 나머지는 공격군 뒤
+    const main = zs[0], fz = zs.find(z => z.kind === face && z !== main) || zs[1], rest = zs.filter(z => z !== main && z !== fz);
+    const order = [...rest, fz, main], tot = order.reduce((s, z) => s + Math.max(0.12, z.share), 0);
+    const ZC = { valley: '#6f9a58', plain: '#b8ab6a', hill: '#8f8a55', mountain: '#6e675a', wetland: '#5f8478', shore: '#c9b98a' };
+    const ZN = { valley: '골짜기', plain: '들', hill: '구릉', mountain: '산자락', wetland: '습지', shore: '물가' };
+    const rs = typeof seededRng === 'function' ? seededRng('bz' + rep.id) : Math.random;
+    let x = 0; this.zoneAt = [];
+    for (const z of order) {
+      const w = 400 * Math.max(0.12, z.share) / tot, x2 = x + w, j = () => (rs() - 0.5) * 14;
+      const d = `M${x + (x ? j() : 0)},0L${x2 + j()},0L${x2 + j()},64L${x2 + j()},128L${x + (x ? j() : 0)},128L${x + (x ? j() : 0)},64Z`;
+      el('path', { d, fill: ZC[z.kind] || '#9a9070', opacity: 0.78, class: 'bs-zone' });
+      if (z.kind === 'hill' || z.kind === 'mountain') for (let i = 0; i < 3; i++) { const cx = x + w * (0.2 + rs() * 0.6), cy = 20 + rs() * 90, r = z.kind === 'mountain' ? 26 : 18; el('path', { d: `M${cx - r},${cy + 8}Q${cx},${cy - r * 0.9} ${cx + r},${cy + 8}Z`, fill: '#000', opacity: 0.12 }); }
+      if (z.kind === 'wetland') for (let i = 0; i < 7; i++) el('ellipse', { cx: x + rs() * w, cy: rs() * 128, rx: 6 + rs() * 8, ry: 1.8, fill: '#4d7480', opacity: 0.5 });
+      if (z.kind === 'valley') el('path', { d: `M${x + w * 0.5},0C${x + w * 0.3},40 ${x + w * 0.7},80 ${x + w * 0.45},128`, stroke: '#6a9ac0', 'stroke-width': 3, fill: 'none', opacity: 0.6 });
+      if (z.kind === 'plain') for (let i = 0; i < 4; i++) el('line', { x1: x + 6, y1: 18 + i * 28, x2: x2 - 6, y2: 22 + i * 28, stroke: '#8a7a40', 'stroke-width': 0.6, opacity: 0.4 });
+      if (z.kind === 'shore') el('rect', { x, y: 0, width: w, height: 10, fill: '#5a8ab0', opacity: 0.55 });
+      const t = el('text', { x: x + w / 2, y: 9, class: 'bs-zlabel' }); t.textContent = ZN[z.kind] || z.kind;
+      this.zoneAt.push({ kind: z.kind, x0: x, x1: x2 });
+      x = x2;
+    }
+  },
+  // 전술 그림: 양군이 고른 수를 장면 위에 보여 준다 (모루와 망치·방진·매복·화살비·지연 후퇴)
+  tactic(side, rep, stage) {
+    const S = side === 'a' ? rep.att : rep.def, name = S.tactic || '', sgn = side === 'a' ? 1 : -1, foe = side === 'a' ? 'd' : 'a';
+    const us = this.units[side].filter(u => !u.dead && !u.fled), them = this.units[foe].filter(u => !u.dead && !u.fled);
+    const label = (x, y, txt) => { const t = this.el('text', { x, y, class: 'bs-tlabel' }, this.fx); t.textContent = txt; };
+    if (stage === 'tac') { label(side === 'a' ? 70 : 330, 22, name); return; }
+    if (!us.length || !them.length) return;
+    const fx = them.reduce((s, u) => s + u.x, 0) / them.length;
+    if (name === '기병 측면') {
+      // 모루와 망치: 보병이 정면을 붙잡고, 기병이 날개를 돌아 적의 등 뒤를 친다
+      const cav = us.filter(u => u.k === 'cav'), inf = us.filter(u => u.k === 'inf');
+      if (!cav.length) return;
+      cav.forEach((u, i) => { const top = u.y0 < 64; u.x = fx + sgn * (26 + (i % 3) * 6); u.y = top ? 22 + (i % 2) * 8 : 106 - (i % 2) * 8; u.rot = sgn * (top ? 40 : -40); this.put(u); });
+      const ax = cav[0].x0, tx = fx + sgn * 24;
+      for (const top of [true, false]) { const y0 = top ? 14 : 114, y1 = top ? 30 : 98; this.el('path', { d: `M${ax},${y0}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${y1}`, class: 'bs-hammer' }, this.fx); }
+      const ix = inf.length ? inf.reduce((s, u) => s + u.x, 0) / inf.length : 200;
+      label(ix, 62, '모루'); label(tx, 50, '망치');
+    } else if (name === '방진') {
+      const inf = us.filter(u => u.k === 'inf'); if (!inf.length) return;
+      const xs = inf.map(u => u.x), ys = inf.map(u => u.y), x0 = Math.min(...xs) - 7, x1 = Math.max(...xs) + 7, y0 = Math.min(...ys) - 7, y1 = Math.max(...ys) + 7;
+      this.el('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 3, class: 'bs-shieldwall' }, this.fx); label((x0 + x1) / 2, y0 - 2, '방진');
+    } else if (name === '매복') {
+      // 숨어 있던 무리가 구릉·숲에서 튀어나와 옆구리를 친다
+      const pick = us.filter((u, i) => i % 3 === 0).slice(0, 5);
+      pick.forEach((u, i) => { u.x = fx - sgn * 4 + (i - 2) * 6; u.y = i % 2 ? 8 + i * 3 : 120 - i * 3; this.put(u); });
+      label(fx, 20, '매복!');
+    } else if (name === '궁수 사격') { this.arrows(side, 14); label(side === 'a' ? 60 : 340, 20, '화살비'); }
+    else if (name === '지연 후퇴') { us.forEach(u => { u.x -= sgn * 18; this.put(u); }); label(side === 'a' ? 80 : 320, 20, '물러나며 싸움'); }
+    else if (name === '정면 돌격') { us.filter(u => u.k !== 'arc').forEach(u => { u.x += sgn * 8; this.put(u); }); label(side === 'a' ? 150 : 250, 20, '돌격'); }
+  },
   put(u) { u.g.style.transform = `translate(${u.x.toFixed(1)}px,${u.y.toFixed(1)}px) rotate(${u.rot.toFixed(0)}deg)`; },
   // 살아남은 몫에 맞춰 덩이를 쓰러뜨린다
   kill(side, frac) {
@@ -476,9 +551,11 @@ const BattleScene = {
     if (st.k === 'season') { this.front(0, 40); return; }
     if (st.k === 'meet' && rep.surprise) this.dust(rep.surprise === 'att' ? 150 : 250, 0, 4);
     if (st.k === 'ranged') { this.arrows('a', 10); this.arrows('d', 10); this.kill('a', p.lossA || 0); this.kill('d', p.lossD || 0); }
+    if (st.k === 'tac') { this.tactic('a', rep, 'tac'); this.tactic('d', rep, 'tac'); this.tacDone = false; }
     if (st.k === 'melee') {
       const r = p.A / Math.max(1, p.D), shift = clamp((r - 1) * 35, -45, 45);
       this.front(shift, 5); this.dust(200 + shift, 0, 8);
+      if (!this.tacDone) { this.tacDone = true; this.tactic('a', rep, 'melee'); this.tactic('d', rep, 'melee'); }
       this.kill('a', (p.lossA || 0) * 1.4); this.kill('d', (p.lossD || 0) * 1.4);
     }
     if (st.k === 'coh') { const side = p.note && p.note.startsWith('공격군') ? 'a' : 'd'; for (const u of this.units[side]) if (!u.dead) { u.rot = (Math.random() - 0.5) * 60; u.x += (Math.random() - 0.5) * 10; u.y += (Math.random() - 0.5) * 8; this.put(u); } }

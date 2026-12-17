@@ -27,6 +27,7 @@ In particular, do not read or load `results/` JSON simulation outputs or inspect
 화면 전용(테스트에서 제외):
 - `pixelmap.js` 그림 지도 캔버스 · `ui.js` UI 객체 상태·시작·클릭·명령·턴 재생 · `ui_dialogs.js` 전투 결과·안정도·국가 선포 창
 - `ui_map.js` 상단바·지도 색·한 해 카드·지도 덧그림·군대 깃발 · `ui_panels.js` 좌우·하단 패널과 탭(tab_*)
+- `ui_warmap.js` 지도 위의 전쟁: 계절 진군로·전선·보급선·포위망·적의 노림수·전쟁의 흔적 ('전쟁' 지도 보기)
 - `techview.js` 기술 방식 보기 · `autoview.js` 위임 탭 · `viz.js` 계통도(UI 메서드를 감쌈) · `annalsview.js` 연대기 보기
 
 테스트: `node tools/test_annals.js`, `test_geo.js`, `test_north.js`, `test_techciv.js`, `test_warlord.js` (모두 1분 안쪽).

@@ -46,16 +46,17 @@ function afterConquest(r, fid, prev, conqId) {
   if (!aftOn() || r.wild) return;
   const f = G.factions[fid], pf = prev && G.factions[prev];
   const pop0 = r.pop / 0.92, moved = [];
+  if (prev && prev !== fid) warScar({ k: 'conq', rid: r.id, from: prev, to: fid });
   // 끌려간 사람들: 이긴 쪽 도읍으로
   const cap = f && f.capital && f.capital !== r.id && G.regions[f.capital];
   if (cap && ctlOf(cap) === fid) {
     const n = Math.round(r.pop * AFT.captive);
-    if (n >= 50) { r.pop -= n; cap.pop += Math.round(n * AFT.captiveLive); moved.push(`${fmt(n)}명이 포로로 ${cap.name}에 끌려갔다`); }
+    if (n >= 50) { r.pop -= n; cap.pop += Math.round(n * AFT.captiveLive); moved.push(`${fmt(n)}명이 포로로 ${cap.name}에 끌려갔다`); warScar({ k: 'capt', rid: r.id, to: cap.id, n }); }
   }
   // 피란민: 옛 주인의 이웃 땅(없으면 도읍)으로
   if (pf && pf.alive) {
     const near = GEO.adj[r.id].map(n => G.regions[n]).filter(x => !x.wild && x.owner === prev).sort((a, b) => b.pop - a.pop)[0] || (pf.capital && G.regions[pf.capital] && G.regions[pf.capital].owner === prev ? G.regions[pf.capital] : null);
-    if (near) { const n = Math.round(r.pop * AFT.refugee); if (n >= 50) { r.pop -= n; near.pop += n; moved.push(`${fmt(n)}명이 ${pf.name}의 ${near.name}(으)로 달아났다`); } }
+    if (near) { const n = Math.round(r.pop * AFT.refugee); if (n >= 50) { r.pop -= n; near.pop += n; moved.push(`${fmt(n)}명이 ${pf.name}의 ${near.name}(으)로 달아났다`); warScar({ k: 'flee', rid: r.id, to: near.id, n }); } }
   }
   if (moved.length) annal('aftermath', { f: [fid, prev].filter(Boolean), r: r.id, t: `${r.name}이(가) 함락된 뒤 ${moved.join(', ')}.`, c: [conqId], w: 1, d: { act: 'move' } });
   // 무너진 취락: 옛 인구를 기억한다 (같은 칸이 다시 함락되면 더 큰 쪽을 기억)

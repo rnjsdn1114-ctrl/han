@@ -79,7 +79,8 @@ Object.assign(UI, {
     else if (this.mapMode === 'faith') el.innerHTML = `<b>신앙 분포</b>${Object.keys(FAITHS).map(k => `<span><i style="background:${FAITHS[k].color}"></i>${FAITHS[k].name}</span>`).join('')}<small>칸마다 사는 사람들의 문화가 지닌 신앙에, 다스리는 나라의 신앙(국가 제례 포함)을 반쯤 섞은 값 · 진할수록 한 신앙이 우세</small>`;
     else if (this.mapMode === 'trade') el.innerHTML = `<b>교역과 이동</b><span><i style="background:#f0d890"></i>나라 사이 교역 (도읍과 도읍)</span><span><i style="background:#e9c46a"></i>나라와 취락의 교역</span><span><i style="background:#f07a32"></i>최근 ${HIST_YEARS}년의 이주·개척</span><small>모두 실제 교역 관계와 연대기에 남은 이주 기록에서 그린다</small>`;
     else if (this.mapMode === 'change') el.innerHTML = `<b>최근 ${HIST_YEARS}년의 변화</b><span><i style="background:#e0533a"></i>점령 (국경 변화)</span><span><i style="background:#c070e0"></i>분열·자립</span><span><i style="background:#e9c46a"></i>소국 형성</span><span><i style="background:#9fd37a"></i>새 취락</span><span><i style="background:#8a8a8a"></i>버려진 취락</span><small>연대기의 기록을 그대로 칸에 찍는다 · 진할수록 최근 · 올려 두면 무슨 일이었는지</small>`;
-    el.style.display = ['land', 'strategy', 'province', 'life', 'culture', 'faith', 'trade', 'change'].includes(this.mapMode) ? '' : 'none';
+    else if (this.mapMode === 'war' && typeof WarMap !== 'undefined') el.innerHTML = WarMap.legend();
+    el.style.display = ['war', 'land', 'strategy', 'province', 'life', 'culture', 'faith', 'trade', 'change'].includes(this.mapMode) ? '' : 'none';
   },
   renderMap() {
     this.mapLegend();
@@ -89,7 +90,8 @@ Object.assign(UI, {
     MapView.svg.classList.toggle('m-life', this.mapMode === 'life');
     MapView.svg.classList.toggle('m-trade', this.mapMode === 'trade');
     MapView.svg.classList.toggle('m-change', this.mapMode === 'change');
-    MapView.svg.classList.toggle('m-ov', this.mapMode === 'political' || this.mapMode === 'relation');
+    MapView.svg.classList.toggle('m-ov', this.mapMode === 'political' || this.mapMode === 'relation' || this.mapMode === 'war');
+    MapView.svg.classList.toggle('m-war', this.mapMode === 'war');
     MapView.svg.classList.toggle('still', !this.motion());
     { const mb = $('#motion'); if (mb) mb.classList.toggle('on', this.motion()); }
     this.drawLife();
@@ -98,7 +100,7 @@ Object.assign(UI, {
     this.drawTrails();
     if (MapView.provEls) { const cur = this.sel && provinceOf(this.sel); for (const k in MapView.provEls) MapView.provEls[k].classList.toggle('on', !!cur && cur.id === k); }
     const play = this.mode === 'play';
-    const showOv = this.mapMode === 'political' || this.mapMode === 'relation';
+    const showOv = this.mapMode === 'political' || this.mapMode === 'relation' || this.mapMode === 'war';
     for (const id in G.regions) {
       const r = G.regions[id], e = MapView.els[id], st = statusOf(r), f = st.fid ? G.factions[st.fid] : null;
       e.path.setAttribute('fill', this.baseColor(r));
@@ -209,7 +211,7 @@ Object.assign(UI, {
   // 그림 지도(픽셀): 기본으로 켜져 있고 '그림 지도' 단추로 예전 색칠 지도로 돌아갈 수 있다. 게임 규칙·저장과 무관한 보기 설정
   pixOn() { if (typeof PIX === 'undefined') return false; let v = null; try { v = localStorage.getItem('han_pixel'); } catch (e) {} return v !== '0'; },
   setPixel(on) { try { localStorage.setItem('han_pixel', on ? '1' : '0'); } catch (e) {} this.renderMap(); },
-  pixMode() { return this.mapMode === 'nature' ? 'nature' : this.mapMode === 'political' ? 'political' : 'life'; },
+  pixMode() { return this.mapMode === 'nature' ? 'nature' : this.mapMode === 'political' || this.mapMode === 'war' ? 'political' : 'life'; },
   pixSeason() { return this.pixSea != null ? this.pixSea : (G && G.season) || 0; },
   pixUpdate(season) {
     const on = this.pixOn(), svg = MapView.svg, base = ['terrain', 'nature', 'political', 'relation'].includes(this.mapMode);
