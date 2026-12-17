@@ -1,10 +1,10 @@
 // ===== HAN 게임 상태 · 시스템 (v2: 취락 · 세력권 · 독립 군대) =====
 let G = null;
-const SAVE_KEY = 'han_save_v4';   // v4: 만주 6칸이 더해져 지도가 바뀌었다 (예전 저장은 새 게임 안내)
+const SAVE_KEY = 'han_save_v5';   // v5: 칸 경계가 산줄기·강을 따르도록 바뀌었다(자연경계). 예전 저장은 새 게임 안내
 const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
-const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3'];
-const SAVE_VER = 4;
+const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3', 'han_save_v4'];
+const SAVE_VER = 5;
 // ---------- 규칙 난수 ----------
 // 게임 규칙의 무작위는 모두 G.rng(mulberry32 상태, 저장 데이터에 들어간다)에서 나온다. 같은 저장에서 불러오면 같은 미래가 나온다.
 // 화면 표현(애니메이션 등)은 이 난수를 쓰지 않는다. 그림이 결과를 바꾸면 안 된다.

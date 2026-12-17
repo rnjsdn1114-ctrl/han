@@ -121,16 +121,13 @@ const PIX = (() => {
         const Z = 40, nx = -gx * Z, ny = -gy * Z, nl = Math.sqrt(nx * nx + ny * ny + 1);
         const d = (nx * Lx + ny * Ly + Lz) / nl;
         shade[i] = clamp01(0.5 + (d - flat) * 1.5); } }
-    // 텍셀이 속한 생활권 칸 (게임의 보로노이와 같다)
-    const rid = new Int16Array(N).fill(-1);
-    const BK = 16, bw = Math.ceil(W / BK), bh = Math.ceil(H / BK), cand = [[], []], grp = ids.map(id => GEO.group[id] || 0);
-    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
-      const x = (bx + 0.5) * BK * T, y = (by + 0.5) * BK * T;
-      for (const g of [0, 1]) { const ds = seeds.map((s, k) => [Math.hypot(s[0] - x, s[1] - y), k]).filter(d => grp[d[1]] === g).sort((a, b) => a[0] - b[0]);
-        const lim = ds[0][0] + BK * T * 1.5; cand[g].push(ds.filter(d => d[0] <= lim).map(d => d[1])); }
-    }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue; const cs = cand[landN[i] > 127 ? 1 : 0][Math.floor(y / BK) * bw + Math.floor(x / BK)], wx = x * T, wy = y * T; let b = -1, bd = 1e9;
-      for (const k of cs) { const d = (seeds[k][0] - wx) ** 2 + (seeds[k][1] - wy) ** 2; if (d < bd) { bd = d; b = k; } } rid[i] = b; }
+    // 텍셀이 속한 생활권 칸: 규칙 쪽 칸 나누기(GEO.labelSea, 자연경계 격자 라벨)를 읽는다. 가장 가까운 격자점의 라벨, 없으면 둘레 격자
+    const rid = new Int16Array(N).fill(-1), GR = GEO.grid;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue;
+      const L = GEO.labelSea[landN[i] > 127 ? 1 : 0], fx = x * T / GR.GS, fy = y * T / GR.GS, ci = Math.round(fx), cj = Math.round(fy);
+      let k = (ci >= 0 && cj >= 0 && ci < GR.GW && cj < GR.GH) ? L[cj * GR.GW + ci] : -1;
+      if (k < 0) { let bd = 1e9; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = ci + di, jj = cj + dj; if (ii < 0 || jj < 0 || ii >= GR.GW || jj >= GR.GH) continue; const kk = L[jj * GR.GW + ii], d = (ii - fx) ** 2 + (jj - fy) ** 2; if (kk >= 0 && d < bd) { bd = d; k = kk; } } }
+      rid[i] = k; }
     // 작은 개울: 산에서 내려와 강이나 바다로 (경사를 따라)
     const stream = new Uint8Array(N);
     const rng = seededRng('streams');

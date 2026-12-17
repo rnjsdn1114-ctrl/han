@@ -262,7 +262,9 @@ const TERRAIN_FIELD = (() => {
     forestW[q] = f; marshW[q] = m;
     cold[q] = clamp01((y - MAP.HOME[1] - 120) / 700);                         // 0 = 북쪽(추움) … 1 = 남쪽
     if (grp[q] < 0) { elev[q] = -1; continue; }
-    const ev = base[q] * (0.3 + 0.7 * sstep(0, 7, coastD[q]));                  // 해안 가까이는 낮게 (그림 지도와 같은 감쇠)
+    // 산지에는 그림 지도와 같은 능선 잡음(ridged)을 더한다: 산 속에 마루와 골이 생겨 칸 경계가 마루를 따라갈 수 있다
+    const mtn = sstep(0.35, 0.7, base[q]);
+    const ev = (base[q] + 0.2 * mtn * (TN.ridged(x / 11, y / 11, 7) - 0.55)) * (0.3 + 0.7 * sstep(0, 7, coastD[q]));   // 해안 가까이는 낮게 (그림 지도와 같은 감쇠)
     elev[q] = ev;
     // 습지 성향: 습지 취락의 힌트 + 낮은 강가 + 낮은 해안(갯벌)
     const low = 1 - sstep(0.12, 0.4, ev);

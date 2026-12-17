@@ -1,110 +1,221 @@
 // ===== 한반도 지도: 보로노이 지역 분할 · 자연환경 · SVG 렌더링 =====
 // 지리 데이터·기하 유틸·고도장은 terrain.js에 있다. 지역 데이터(REGIONS)는 data.js.
-// ---------- 지역 기하 생성 ----------
+// ---------- 지역 기하 생성: 자연경계 칸 (비용 거리 보로노이) ----------
+// 고도장(TERRAIN_FIELD) 격자 위에서 모든 취락을 동시에 출발점으로 두고(다중 출발 다익스트라) 땅 격자마다 가장 적은 비용으로 닿는 취락의 칸에 넣는다.
+// 높은 땅·가파른 비탈·강을 건너는 걸음이 비싸므로 양쪽에서 오르는 비용이 능선 마루에서 만나고, 경계가 강줄기에 붙는다 (docs/DESIGN_natural_borders.md)
+// 출발값. 바꾸면 칸·인접이 달라진다 (tools/test_geo.js, docs/NATBORDER_diff.md로 확인)
+const NB_COST = {
+  elev: 12,      // a: 고도 1당 걸음 비용 (+1이 평지 기본)
+  slope: 20,     // b: 경사(고도 차/거리) 1당 걸음 비용
+  river: 15,     // c: 강 띠 격자로 들어가는 걸음마다 더하는 비용
+  riverBand: 1.8, // 강 띠 반폭(지도 단위). 격자 간격 2에서 8방향 이동이 새지 않으려면 √2 이상
+  seaExt: 24,    // 표시용 다각형을 바다 쪽으로 늘이는 거리 (그림은 땅 모양으로 잘린다)
+  wildStart: 0,  // 미개척지 칸 출발 비용 보정 (0 = 보정 없음. 측정 결과는 NATBORDER_diff.md)
+  riverKind: 0.35, // 경계 사슬 중 강 가까이 놓인 비율이 이 이상이면 강 경계 → riverEdge
+  riverNear: 2.6,  // '강 가까이' 판정 거리 (지도 단위)
+  ridgeKind: 0.3,  // 능선 강도(정규화한 높이 차)가 이 이상이면 산줄기 경계 → passEdge
+  ridgeNorm: 0.04, // 경계가 양쪽 안쪽보다 평균 이만큼 높으면 능선 강도 1
+  prof: 7,         // 능선 판정: 경계에서 수직으로 양쪽 이만큼 안쪽의 고도와 견준다
+};
 const GEO = (() => {
-  // 계산은 예전 지도 좌표(경도 123.6·위도 43.3 기준)에서 하고 끝에 옮긴다: 한반도 칸의 꼭짓점·잡음 곡선이 예전과 똑같이 나온다
-  const { P0, OFF, mv, mvA, mainlandRaw, northRaw } = LAND, jeju = LAND.jejuRaw;
-  const W0 = MAP.HOME[2], H0 = MAP.HOME[3];
-  const onLandK = p => pointInPoly(p, mainlandRaw) || pointInPoly(p, jeju);
-  const onLandN = p => pointInPoly(p, northRaw);
-  const ids = REGIONS.map(d => d.id);
-  const seeds = REGIONS.map(d => P0(d.lon, d.lat));
+  const t0 = Date.now();
+  const TF = TERRAIN_FIELD, { GS, GW, GH, N, grp, elev, rivD, rivN } = TF;
+  const ids = REGIONS.map(d => d.id), n = ids.length;
+  const seeds = REGIONS.map(d => proj(d.lon, d.lat));
   const grpOf = REGIONS.map(d => d.north ? 1 : 0);
-  const boxes = [[[-60, -60], [W0 + 60, -60], [W0 + 60, H0 + 60], [-60, H0 + 60]], [[-OFF[0] - 60, -OFF[1] - 60], [W0 + 60, -OFF[1] - 60], [W0 + 60, H0 + 60], [-OFF[0] - 60, H0 + 60]]];
-  // 꼭짓점 스냅 (이웃 셀이 같은 꼭짓점을 공유하도록)
-  const grid = new Map(), canon = [];
-  const snap = p => {
-    const gx = Math.round(p[0] * 5), gy = Math.round(p[1] * 5);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const c = grid.get((gx + dx) + ',' + (gy + dy));
-      if (c) for (const q of c) if (Math.abs(q[0] - p[0]) < 0.05 && Math.abs(q[1] - p[1]) < 0.05) return q;
-    }
-    const k = gx + ',' + gy; if (!grid.has(k)) grid.set(k, []);
-    const q = [p[0], p[1]]; q.id = canon.length; canon.push(q); grid.get(k).push(q); return q;
+  const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], DL = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
+  const band = new Uint8Array(N); for (let i = 0; i < N; i++) band[i] = grp[i] >= 0 && rivD[i] < NB_COST.riverBand ? 1 : 0;
+  // ---- 다중 출발 다익스트라 (이진 힙, 동률은 칸 순서로 깬다) ----
+  const dist = new Float64Array(N).fill(Infinity), lab = new Int16Array(N).fill(-1), done = new Uint8Array(N);
+  const hk = new Float64Array(N * 4), hi = new Int32Array(N * 4), hl = new Int16Array(N * 4); let hn = 0;
+  const less = (a, b) => hk[a] < hk[b] || (hk[a] === hk[b] && (hl[a] < hl[b] || (hl[a] === hl[b] && hi[a] < hi[b])));
+  const swap = (a, b) => { let t = hk[a]; hk[a] = hk[b]; hk[b] = t; t = hi[a]; hi[a] = hi[b]; hi[b] = t; t = hl[a]; hl[a] = hl[b]; hl[b] = t; };
+  const push = (k, i, l) => { let c = hn++; hk[c] = k; hi[c] = i; hl[c] = l; while (c > 0) { const p = (c - 1) >> 1; if (!less(c, p)) break; swap(c, p); c = p; } };
+  const pop = () => { hn--; swap(0, hn); let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < hn && less(l, m)) m = l; if (r < hn && less(r, m)) m = r; if (m === c) break; swap(c, m); c = m; } return hn; };
+  // 출발 격자: 취락 좌표의 격자. 바다 위면 같은 땅의 가장 가까운 땅 격자
+  const startOf = seeds.map((s, k) => {
+    let q = TF.idx(s[0], s[1]); if (q >= 0 && grp[q] === grpOf[k]) return q;
+    const ci = Math.round(s[0] / GS), cj = Math.round(s[1] / GS); let best = -1, bd = 1e18;
+    for (let r = 1; r < 20 && best < 0; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+      if (i < 0 || j < 0 || i >= GW || j >= GH) continue; const qq = j * GW + i; if (grp[qq] !== grpOf[k]) continue;
+      const d = (i * GS - s[0]) ** 2 + (j * GS - s[1]) ** 2; if (d < bd) { bd = d; best = qq; } }
+    return best;
+  });
+  const startCost = REGIONS.map(d => d.wild ? NB_COST.wildStart : 0);
+  startOf.forEach((q, k) => { if (q >= 0) push(startCost[k], q, k); });
+  const stepCost = (p, q, len) => {
+    const ep = elev[p] > 0 ? elev[p] : 0, eq = elev[q] > 0 ? elev[q] : 0;
+    return len * GS * (1 + NB_COST.elev * (ep + eq) / 2) + NB_COST.slope * Math.abs(eq - ep) + (band[q] ? NB_COST.river : 0);
   };
-  // 보로노이는 땅(한반도·만주)마다 따로 나눈다: 만주 칸이 생겨도 한반도 칸의 모양과 이웃은 그대로다. 한반도 칸을 먼저 계산해 꼭짓점 번호도 예전과 같다
-  const cells = new Array(ids.length);
-  for (const g of [0, 1]) seeds.forEach((s, i) => { if (grpOf[i] !== g) return; let poly = boxes[g]; seeds.forEach((o, j) => { if (i !== j && grpOf[j] === g) poly = clipHalf(poly, s, o); }); cells[i] = poly.map(snap).filter((p, k, a) => p !== a[(k + 1) % a.length]); });
-  const edgeCache = {};
-  const noisyEdge = (p, q) => {
-    const fwd = p.id < q.id, a = fwd ? p : q, b = fwd ? q : p, key = a.id + '_' + b.id;
-    if (!edgeCache[key]) {
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      edgeCache[key] = len < 1.5 ? [a, b] : noisyLine(a, b, 0.2, 3, seededRng(key));
-    }
-    return fwd ? edgeCache[key] : edgeCache[key].slice().reverse();
+  while (hn) {
+    pop(); const k = hk[hn], p = hi[hn], l = hl[hn];
+    if (done[p]) continue; done[p] = 1; dist[p] = k; lab[p] = l;
+    const x = p % GW, y = (p / GW) | 0, g = grp[p];
+    for (let d = 0; d < 8; d++) { const xx = x + DX[d], yy = y + DY[d]; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const q = yy * GW + xx; if (done[q] || grp[q] !== g) continue;
+      if (d >= 4 && grp[y * GW + xx] !== g && grp[yy * GW + x] !== g) continue;   // 대각선으로 바다를 건너뛰지 않는다
+      const nk = k + stepCost(p, q, DL[d]); if (nk < dist[q]) { dist[q] = nk; push(nk, q, l); } }
+  }
+  // 출발점에서 닿지 않은 땅 조각(작은 섬 등)은 같은 땅의 가장 가까운 취락 칸으로 (조각 수는 GEO.orphans)
+  let orphans = 0;
+  for (let q = 0; q < N; q++) if (grp[q] >= 0 && lab[q] < 0) { orphans++; const x = (q % GW) * GS, y = ((q / GW) | 0) * GS; let b = -1, bd = 1e18; for (let k = 0; k < n; k++) { if (grpOf[k] !== grp[q]) continue; const d = (seeds[k][0] - x) ** 2 + (seeds[k][1] - y) ** 2; if (d < bd) { bd = d; b = k; } } lab[q] = b; }
+  const label = lab;   // 땅 격자 → 칸 번호 (바다 -1)
+  // ---- 표시용 라벨: 땅마다(한반도·만주) 바다 쪽으로 늘인다 (예전 보로노이 칸처럼 다각형이 해안 밖까지 이어지고 그림은 땅 모양으로 잘린다) ----
+  const extend = g => {
+    const L = new Int16Array(N).fill(-1), D = new Float64Array(N).fill(Infinity); hn = 0; done.fill(0);
+    for (let q = 0; q < N; q++) if (grp[q] === g) { L[q] = lab[q]; D[q] = 0; push(0, q, lab[q]); }
+    while (hn) { pop(); const k = hk[hn], p = hi[hn], l = hl[hn]; if (done[p]) continue; done[p] = 1; L[p] = l;
+      if (grp[p] >= 0 && grp[p] !== g) continue;
+      const x = p % GW, y = (p / GW) | 0;
+      for (let d = 0; d < 8; d++) { const xx = x + DX[d], yy = y + DY[d]; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const q = yy * GW + xx; if (done[q] || grp[q] >= 0) continue;
+        const nk = k + DL[d] * GS; if (nk > NB_COST.seaExt || nk >= D[q]) continue; D[q] = nk; push(nk, q, l); } }
+    // 바다 위 취락: 취락 점에서 땅 출발 격자까지의 선을 제 칸으로 (취락 점이 제 칸 다각형 안에 있도록)
+    seeds.forEach((s, k) => { if (grpOf[k] !== g || startOf[k] < 0) return; const q0 = startOf[k], tx = (q0 % GW) * GS, ty = ((q0 / GW) | 0) * GS;
+      for (let t = 0; t <= 8; t++) { const q = TF.idx(s[0] + (tx - s[0]) * t / 8, s[1] + (ty - s[1]) * t / 8); if (q >= 0 && grp[q] < 0) L[q] = k; } });
+    return L;
   };
-  const poly = {};
-  ids.forEach((id, i) => { const c = cells[i], out = []; for (let k = 0; k < c.length; k++) out.push(...noisyEdge(c[k], c[(k + 1) % c.length]).slice(0, -1)); poly[id] = out; });
-  const adj = {}; ids.forEach(id => adj[id] = new Set());
-  const edges = [];
-  for (let i = 0; i < ids.length; i++) {
-    const c = cells[i], landOf = grpOf[i] ? onLandN : onLandK;
-    for (let k = 0; k < c.length; k++) {
-      const p = c[k], q = c[(k + 1) % c.length];
-      // 이 변을 공유하는 다른 셀 찾기 (같은 땅 안에서만)
-      for (let j = i + 1; j < ids.length; j++) {
-        if (grpOf[j] !== grpOf[i]) continue;
-        const cj = cells[j]; const ip = cj.indexOf(p), iq = cj.indexOf(q);
-        if (ip < 0 || iq < 0) continue;
-        const n = cj.length; if (!((ip + 1) % n === iq || (iq + 1) % n === ip)) continue;
-        let land = false;
-        for (let s = 0; s <= 16 && !land; s++) { const t = s / 16; if (landOf([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])) land = true; }
-        if (!land) continue;
-        adj[ids[i]].add(ids[j]); adj[ids[j]].add(ids[i]);
-        edges.push({ a: ids[i], b: ids[j], pts: noisyEdge(p, q) });
+  const labG = [extend(0), extend(1)];
+  // ---- 격자 라벨 → 다각형 ----
+  // 격자점 (i, j)의 칸은 정사각형 [i-½, i+½]×[j-½, j+½]. 꼭짓점 번호 v = (j)·(GW+1) + i 는 정사각형 왼쪽 위 모서리 (i-½, j-½)
+  const VW = GW + 1, vxy = v => [((v % VW) - 0.5) * GS, (((v / VW) | 0) - 0.5) * GS];
+  const labAt = (L, i, j) => (i < 0 || j < 0 || i >= GW || j >= GH) ? -1 : L[j * GW + i];
+  // 칸 k의 경계 고리들 (칸을 왼쪽에 두고 도는 방향). 각 변에는 건너편 라벨을 붙인다
+  const loopsOf = (L, k, cellsK) => {
+    const out = new Map();   // 시작 꼭짓점 → [{to, nb}]
+    const add = (a, b, nb) => { if (!out.has(a)) out.set(a, []); out.get(a).push({ to: b, nb }); };
+    for (const q of cellsK) { const i = q % GW, j = (q / GW) | 0, v = j * VW + i;
+      // 화면 좌표(y 아래로)에서 칸을 왼쪽에 두려면 시계 반대(수학 좌표) = 화면에서 위→왼→아래→오른 순서가 아니라, 아래 순서로 둔다
+      let nb = labAt(L, i, j - 1); if (nb !== k) add(v + 1, v, nb);                 // 위 변: 오른→왼
+      nb = labAt(L, i - 1, j); if (nb !== k) add(v, v + VW, nb);                    // 왼 변: 위→아래
+      nb = labAt(L, i, j + 1); if (nb !== k) add(v + VW, v + VW + 1, nb);           // 아래 변: 왼→오른
+      nb = labAt(L, i + 1, j); if (nb !== k) add(v + VW + 1, v + 1, nb); }          // 오른 변: 아래→위
+    const loops = [];
+    const keys = [...out.keys()].sort((a, b) => a - b);
+    for (const s of keys) {
+      while (out.get(s).length) {
+        const loop = []; let v = s, prevDir = null;
+        for (let guard = 0; guard < 1e6; guard++) {
+          const lst = out.get(v); if (!lst || !lst.length) break;
+          // 한 꼭짓점에서 나가는 변이 둘이면(대각선으로 맞닿은 곳) 오른쪽으로 꺾는 쪽을 고른다: 고리가 서로 꼬이지 않는다
+          let pick = 0;
+          if (lst.length > 1 && prevDir) { let best = -9; lst.forEach((e, t) => { const a = vxy(v), b = vxy(e.to), dx = b[0] - a[0], dy = b[1] - a[1], cr = prevDir[0] * dy - prevDir[1] * dx; if (cr > best) { best = cr; pick = t; } }); }
+          const e = lst.splice(pick, 1)[0]; const a = vxy(v), b = vxy(e.to); prevDir = [b[0] - a[0], b[1] - a[1]];
+          loop.push({ v, nb: e.nb }); v = e.to; if (v === s && !(out.get(s) || []).length) break; if (v === s) break;
+        }
+        loops.push(loop);
       }
     }
-  }
+    return loops;
+  };
+  const sArea = pts => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return a / 2; };
+  // 다듬기: Douglas–Peucker → Chaikin 2회 (끝점 고정) → 강 가까운 점은 강 곡선에 붙인다
+  const dp = (pts, tol) => { if (pts.length < 3) return pts.slice(); const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1; const st = [[0, pts.length - 1]];
+    while (st.length) { const [a, b] = st.pop(); let m = -1, md = tol; for (let i = a + 1; i < b; i++) { const d = TN.segDist(pts[i][0], pts[i][1], pts[a][0], pts[a][1], pts[b][0], pts[b][1]); if (d > md) { md = d; m = i; } } if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); } }
+    return pts.filter((p, i) => keep[i]); };
+  const chaikin = pts => { if (pts.length < 3) return pts; const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const p = pts[i], q = pts[i + 1]; out.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25], [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]); } out.push(pts[pts.length - 1]); return out; };
+  const nearRiverPt = (x, y) => { const q = TF.idx(x, y); if (q < 0 || TF.rivSeg[q] < 0 || rivD[q] > NB_COST.riverNear) return null;
+    const P = RIVER_POLYS[TF.rivSeg[q]].pts; let best = null, bd = 1e9;
+    for (const rp of [RIVER_POLYS[TF.rivSeg[q]]]) for (let k = 0; k < P.length - 1; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = [px, py]; } }
+    return bd <= NB_COST.riverNear ? best : null; };
+  const smooth = raw => { let p = chaikin(chaikin(dp(raw, GS * 0.45)));
+    if (p.length > 2) p = p.map((q, i) => { if (i === 0 || i === p.length - 1) return q; const s = nearRiverPt(q[0], q[1]); return s ? [q[0] * 0.15 + s[0] * 0.85, q[1] * 0.15 + s[1] * 0.85] : q; });
+    return p; };
+  const chainCache = new Map();   // 같은 두 칸이 같은 사슬을 공유한다 (예전 noisyEdge 캐시의 역할)
+  const chainOf = (g, a, b, vs) => {   // vs: a 쪽에서 본 꼭짓점 번호 줄 (끝점 포함)
+    const fwd = a < b || b < 0, s = vs[0], e = vs[vs.length - 1];
+    const key = g + ':' + Math.min(a, b) + ':' + Math.max(a, b) + ':' + (fwd ? s + '>' + e : e + '>' + s) + ':' + vs.length;
+    if (!chainCache.has(key)) { const can = fwd ? vs : vs.slice().reverse(); chainCache.set(key, { a: fwd ? a : b, b: fwd ? b : a, raw: can.map(vxy), pts: smooth(can.map(vxy)) }); }
+    const c = chainCache.get(key); return fwd ? c.pts : c.pts.slice().reverse();
+  };
+  const cellsOf = [0, 1].map(g => { const c = Array.from({ length: n }, () => []); const L = labG[g]; for (let q = 0; q < N; q++) { const k = L[q]; if (k >= 0 && grpOf[k] === g) c[k].push(q); } return c; });
+  const cell = {}, poly = {}, runsOf = {};
+  ids.forEach((id, k) => {
+    const g = grpOf[k], L = labG[g], loops = loopsOf(L, k, cellsOf[g][k]);
+    if (!loops.length) { cell[id] = [seeds[k]]; poly[id] = [seeds[k]]; runsOf[id] = []; return; }
+    // 고리를 건너편 라벨이 바뀌는 곳에서 끊어 사슬로 나눈다 (닫힌 고리 하나가 한 이웃뿐이면 가장 작은 꼭짓점에서 시작)
+    const rings = loops.map(loop => {
+      let st = loop.findIndex((e, t) => e.nb !== loop[(t - 1 + loop.length) % loop.length].nb);
+      if (st < 0) { let m = 0; loop.forEach((e, t) => { if (e.v < loop[m].v) m = t; }); st = m; }
+      const rot = [...loop.slice(st), ...loop.slice(0, st)], runs = [];
+      for (const e of rot) { const last = runs[runs.length - 1]; if (last && last.nb === e.nb) last.vs.push(e.v); else { if (last) last.vs.push(e.v); runs.push({ nb: e.nb, vs: [e.v] }); } }
+      runs[runs.length - 1].vs.push(rot[0].v);
+      const raw = rot.map(e => vxy(e.v)), pts = [];
+      for (const r of runs) { r.pts = chainOf(g, k, r.nb, r.vs); pts.push(...r.pts.slice(0, -1)); }
+      return { raw, pts, runs, area: Math.abs(sArea(raw)) };
+    }).sort((p, q) => q.area - p.area);
+    // 바깥 고리 + 구멍(다른 칸을 둘러싼 경우)은 0폭 다리로 이어 한 다각형으로 (pointInPoly 홀짝 규칙과 SVG 채우기 모두 맞다)
+    const join = key => { const o = rings[0][key].slice(); for (const h of rings.slice(1)) { if (sArea(h.raw) * sArea(rings[0].raw) > 0) continue; o.push(o[0], ...h[key], h[key][0]); } return o; };
+    cell[id] = join('raw').length > 2 ? dp(join('raw'), GS * 0.3) : join('raw'); poly[id] = join('pts'); runsOf[id] = rings.flatMap(r => r.runs);
+  });
+  // ---- 인접: 땅 위에서 맞닿은 격자 쌍이 있어야 이웃 (바다 쪽으로 늘인 부분만 맞닿은 쌍은 이웃이 아니다) ----
+  const contact = new Map();
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const p = y * GW + x; if (grp[p] < 0) continue;
+    for (const [dx, dy] of [[1, 0], [0, 1]]) { const xx = x + dx, yy = y + dy; if (xx >= GW || yy >= GH) continue; const q = yy * GW + xx; if (grp[q] !== grp[p] || lab[q] === lab[p]) continue;
+      const a = Math.min(lab[p], lab[q]), b = Math.max(lab[p], lab[q]), key = a * 1000 + b; contact.set(key, (contact.get(key) || 0) + 1); } }
+  const adj = {}; ids.forEach(id => adj[id] = new Set());
+  for (const [key, c] of contact) if (c >= 2) { const a = ids[Math.floor(key / 1000)], b = ids[key % 1000]; adj[a].add(b); adj[b].add(a); }
+  const edges = [];
+  for (const c of chainCache.values()) if (c.b >= 0 && adj[ids[c.a]].has(ids[c.b])) edges.push({ a: ids[c.a], b: ids[c.b], pts: c.pts });
   EXTRA_ADJ.forEach(([a, b]) => { adj[a].add(b); adj[b].add(a); });
-  // 압록강을 사이에 둔 한반도 칸 ↔ 만주 칸: 강줄기를 따라 점을 찍어 양쪽에서 가장 가까운 칸이 같은 구간을 이웃으로 본다
+  // ---- 압록강을 사이에 둔 한반도 칸 ↔ 만주 칸: 강줄기를 따라 점을 찍어 양쪽 땅의 가장 가까운 칸이 같은 구간이 길면 이웃 ----
   const riverEdge = {}, crossEdges = [];
   {
-    const near = (p, g) => { let b = -1, bd = 1e18; for (let i = 0; i < seeds.length; i++) { if (grpOf[i] !== g) continue; const d = (seeds[i][0] - p[0]) ** 2 + (seeds[i][1] - p[1]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+    const near = (p, g) => { const ci = Math.round(p[0] / GS), cj = Math.round(p[1] / GS); let b = -1, bd = 1e18;
+      for (let r = 0; r < 6 && b < 0; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) { if (i < 0 || j < 0 || i >= GW || j >= GH) continue; const q = j * GW + i; if (grp[q] !== g) continue; const d = (i * GS - p[0]) ** 2 + (j * GS - p[1]) ** 2; if (d < bd) { bd = d; b = lab[q]; } }
+      return b; };
+    const yalu = MAINLAND_LL.slice(0, YALU_N).map(p => proj(p[0], p[1]));
     const runs = []; let cur = null;
     for (let s = 0; s < YALU_N - 1; s++) {
-      const A = mainlandRaw[s], B = mainlandRaw[s + 1], n = Math.max(2, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 2));
-      for (let t = 0; t < n; t++) {
-        const p = [A[0] + (B[0] - A[0]) * t / n, A[1] + (B[1] - A[1]) * t / n], k = near(p, 0), m = near(p, 1);
-        if (cur && cur.k === k && cur.m === m) { cur.pts.push(p); cur.seg = Math.min(cur.seg, s); }
-        else { cur = { k, m, pts: [p], seg: s }; runs.push(cur); }
+      const A = yalu[s], B = yalu[s + 1], m = Math.max(2, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 2));
+      for (let t = 0; t < m; t++) {
+        const p = [A[0] + (B[0] - A[0]) * t / m, A[1] + (B[1] - A[1]) * t / m], k = near(p, 0), mm = near(p, 1);
+        if (k < 0 || mm < 0) { cur = null; continue; }
+        if (cur && cur.k === k && cur.m === mm) { cur.pts.push(p); cur.seg = Math.min(cur.seg, s); }
+        else { cur = { k, m: mm, pts: [p], seg: s }; runs.push(cur); }
       }
     }
     for (const r of runs) {
       if (r.pts.length < 3) continue;
       const a = ids[r.k], b = ids[r.m];
       if (!adj[a].has(b)) { adj[a].add(b); adj[b].add(a); crossEdges.push({ a, b, pts: [], cross: true }); }
-      crossEdges.find(e => e.a === a && e.b === b).pts.push(...r.pts);
+      const ce = crossEdges.find(e => e.a === a && e.b === b); if (ce) ce.pts.push(...r.pts);
       if (r.seg <= 7) riverEdge[a + '|' + b] = riverEdge[b + '|' + a] = '압록강';
     }
     edges.push(...crossEdges);
   }
-  // 강을 사이에 둔 인접 관계 (도하 판정)
-  const riversXY = RIVERS_LL.map(r => ({ name: r.name, pts: r.pts.map(p => P0(p[0], p[1])) }));
-  for (const id of ids) for (const nb of adj[id]) {
-    if (id > nb || riverEdge[id + '|' + nb]) continue;
-    const a = seeds[ids.indexOf(id)], b = seeds[ids.indexOf(nb)];
-    for (const rv of riversXY) {
-      let hit = false;
-      for (let k = 0; k < rv.pts.length - 1 && !hit; k++) if (segIntersect(a, b, rv.pts[k], rv.pts[k + 1])) hit = true;
-      if (hit) { riverEdge[id + '|' + nb] = riverEdge[nb + '|' + id] = rv.name; break; }
-    }
+  // ---- 경계의 성격: 실제 경계 사슬을 따라 표본을 찍어 강·산줄기·트인 땅을 가른다 ----
+  const cntE = new Float64Array(n); for (let q = 0; q < N; q++) if (grp[q] >= 0) cntE[lab[q]]++;
+  const edgeKind = {}, passAt = {}, passEdge = {};
+  const byPair = new Map(); for (const e of edges) { if (e.cross) continue; const key = e.a + '|' + e.b; if (!byPair.has(key)) byPair.set(key, []); byPair.get(key).push(e); }
+  for (const [key, es] of byPair) {
+    const [a, b] = key.split('|');
+    // 표본마다 경계에 수직으로 양쪽 PROF 단위 안쪽의 고도와 견준다: 경계가 양쪽보다 높으면(마루) 능선 경계
+    let len = 0, nearLen = 0, rise = 0, low = null; const rn = {};
+    for (const e of es) for (let t = 0; t < e.pts.length - 1; t++) { const p = e.pts[t], q = e.pts[t + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(L));
+      if (L < 1e-9) continue; const nx = -(q[1] - p[1]) / L, ny = (q[0] - p[0]) / L;
+      for (let s = 0; s < m; s++) { const x = p[0] + (q[0] - p[0]) * (s + 0.5) / m, y = p[1] + (q[1] - p[1]) * (s + 0.5) / m, c = TF.idx(x, y); if (c < 0 || grp[c] < 0) continue;
+        const dl = L / m, ev = Math.max(0, TF.bil(elev, x, y)); len += dl;
+        let side = 0; for (const sg of [1, -1]) { const xx = x + sg * nx * NB_COST.prof, yy = y + sg * ny * NB_COST.prof, cc = TF.idx(xx, yy); side = Math.max(side, cc >= 0 && grp[cc] >= 0 ? Math.max(0, TF.bil(elev, xx, yy)) : ev); }
+        rise += Math.max(0, ev - side) * dl;
+        if (rivD[c] < NB_COST.riverNear && rivN[c] >= 0) { nearLen += dl; rn[rivN[c]] = (rn[rivN[c]] || 0) + dl; }
+        if (!low || ev < low[2]) low = [x, y, ev]; } }
+    if (len < 1e-6) continue;
+    const rFrac = nearLen / len, rgS = Math.max(0, Math.min(1, rise / len / NB_COST.ridgeNorm));
+    const rName = Object.keys(rn).length ? RIVERS_LL[+Object.keys(rn).sort((x, y) => rn[y] - rn[x] || x - y)[0]].name : null;
+    const kind = rFrac >= NB_COST.riverKind && rFrac >= rgS ? 'river' : rgS >= NB_COST.ridgeKind ? 'ridge' : rFrac >= NB_COST.riverKind ? 'river' : 'open';
+    const info = { kind, len: +len.toFixed(2), river: +rFrac.toFixed(3), riverName: rName, ridge: +rgS.toFixed(3), strength: +(kind === 'river' ? rFrac : kind === 'ridge' ? rgS : 0).toFixed(3) };
+    edgeKind[a + '|' + b] = edgeKind[b + '|' + a] = info;
+    if (rFrac >= NB_COST.riverKind && rName) riverEdge[a + '|' + b] = riverEdge[b + '|' + a] = rName;
+    if (rgS >= NB_COST.ridgeKind) { passEdge[a + '|' + b] = passEdge[b + '|' + a] = true; passAt[a + '|' + b] = passAt[b + '|' + a] = [low[0], low[1]]; }
   }
-  const area = {};
-  ids.forEach((id, i) => {
-    const c = cells[i], landOf = grpOf[i] ? onLandN : onLandK; let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
-    c.forEach(p => { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); });
-    let inside = 0;
-    for (let x = minx; x <= maxx; x += 3) for (let y = miny; y <= maxy; y += 3) if (pointInPoly([x, y], c) && landOf([x, y])) inside++;
-    area[id] = inside * 9;
-  });
-  const center = {}, cell = {}, polyT = {}, adjArr = {}, group = {};
-  ids.forEach((id, i) => { center[id] = mv(seeds[i]); cell[id] = mvA(cells[i]); polyT[id] = mvA(poly[id]); adjArr[id] = [...adj[id]]; group[id] = grpOf[i]; });
-  // 땅 판정은 지금 지도 좌표로 받는다. 칸이 속한 땅 위의 점인가 (한반도 칸은 압록강 건너 만주 땅을 제 땅으로 보지 않는다)
-  const back = p => [p[0] - OFF[0], p[1] - OFF[1]];
-  const onK = p => onLandK(back(p)), onN = p => onLandN(back(p));
+  for (const e of crossEdges) { const info = { kind: 'river', len: e.pts.length * 2, river: 1, riverName: '압록강', ridge: 0, strength: 1, cross: true }; edgeKind[e.a + '|' + e.b] = edgeKind[e.b + '|' + e.a] = info; }
+  const area = {}, center = {}, adjArr = {}, group = {};
+  ids.forEach((id, k) => { area[id] = cntE[k] * GS * GS; center[id] = seeds[k]; adjArr[id] = [...adj[id]]; group[id] = grpOf[k]; });
+  const onK = LAND.onLandK, onN = LAND.onLandN;
   const onLandOf = (id, p) => group[id] ? onN(p) : onK(p);
-  return { mainland: LAND.mainland, jeju: LAND.jeju, north: LAND.north, center, cell, poly: polyT, adj: adjArr, edges: edges.map(e => Object.assign({}, e, { pts: mvA(e.pts) })), area, riverEdge, onLand: p => onK(p) || onN(p), onLandOf, onLandK: onK, onLandN: onN, group };
+  // 점이 속한 칸 (땅 격자 라벨). 바다면 null
+  const regionAt = (x, y) => { const q = TF.idx(x, y); return q >= 0 && grp[q] >= 0 ? ids[lab[q]] : null; };
+  return { mainland: LAND.mainland, jeju: LAND.jeju, north: LAND.north, center, cell, poly, adj: adjArr, edges, area, riverEdge, passEdge, passAt, edgeKind, label, labelSea: labG, grid: { GS, GW, GH }, regionAt, orphans, startOf,
+    onLand: p => onK(p) || onN(p), onLandOf, onLandK: onK, onLandN: onN, group, ms: Date.now() - t0 };
 })();
 
 // ---------- 자연환경 레이어 ----------
@@ -136,12 +247,8 @@ const NATURE = (() => {
     const elev = { plain: 1, river: 0, coast: 0, marsh: 0, hill: 2, forest: 2, mountain: 3 }[d.terrain] + (d.lat > 40.3 ? 1 : 0);
     out[d.id] = { watershed: ws, basin, climate, elev };
   }
-  // 고개: 산줄기를 넘는 인접 관계
-  for (const d of REGIONS) for (const nb of GEO.adj[d.id]) {
-    if (d.id > nb) continue;
-    const a = GEO.center[d.id], b = GEO.center[nb];
-    if (ridges.some(r => r.some((p, k) => k < r.length - 1 && segIntersect(a, b, p, r[k + 1])))) passEdge[d.id + '|' + nb] = passEdge[nb + '|' + d.id] = true;
-  }
+  // 고개: 산줄기를 넘는 인접 관계. 실제 경계 사슬의 능선 강도에서 정한다 (GEO.edgeKind)
+  Object.assign(passEdge, GEO.passEdge);
   // 가장 가까운 강줄기까지의 거리 (마을 입지 판단용)
   const riverDist = p => { let m = 1e9; for (const rv of rivers) for (let k = 0; k < rv.pts.length - 1; k++) m = Math.min(m, distSeg(p, rv.pts[k], rv.pts[k + 1])); return m; };
   return { region: out, passEdge, riverDist };
@@ -249,7 +356,7 @@ const MapView = {
     PEAKS.forEach(([n, lon, lat]) => { const [x, y] = proj(lon, lat); svgEl('path', { d: `M${x - 4},${y + 3}L${x},${y - 4}L${x + 4},${y + 3}Z`, class: 'peak' }, mt); });
     // 고개(산줄기를 넘는 경계) 표시
     const ps = svgEl('g', { class: 'nohit passes' }, svg);
-    for (const e of GEO.edges) if (NATURE.passEdge[e.a + '|' + e.b]) { const m = e.pts[Math.floor(e.pts.length / 2)]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }
+    for (const k in GEO.passAt) { const [a, b] = k.split('|'); if (a > b) continue; const m = GEO.passAt[k]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }
     // 지역(프로빈스) 이름: 경계선 없이 옛 지도처럼 크고 흐린 글자로 강줄기·분지 방향을 따라 쓴다
     // 지역의 무게중심이 옮겨 간 궤적 (지역 보기에서만)
     this.trailLayer = svgEl('g', { class: 'nohit provtrail' }, svg);
