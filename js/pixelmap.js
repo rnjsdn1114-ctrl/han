@@ -7,18 +7,12 @@
 const PIX = (() => {
   const T = 0.5;                                   // 텍셀 하나 = 지도 0.5단위
   const W = Math.ceil(MAP.W / T), H = Math.ceil(MAP.H / T), N = W * H;
-  const C = 4, CW = Math.ceil(W / C) + 1, CH = Math.ceil(H / C) + 1;   // 굵은 격자 (지형 성분 계산용)
 
   // ---------- 잡음 ----------
-  const hash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1013904223) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  const vnoise = (x, y, s) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-  const fbm = (x, y, s, o = 4) => { let t = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < o; i++) { t += a * vnoise(x * f, y * f, s + i * 31); n += a; a *= 0.5; f *= 2.03; } return t / n; };
-  const ridged = (x, y, s, o = 4) => { let t = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < o; i++) { t += a * (1 - Math.abs(2 * vnoise(x * f, y * f, s + i * 37) - 1)); n += a; a *= 0.5; f *= 2.1; } return t / n; };
+  const { hash, vnoise, fbm, ridged } = TN;   // 잡음 함수는 terrain.js (규칙과 같이 쓴다)
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
   const dith = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
-  const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
-  const sstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const { clamp01, sstep } = TN;
 
   // ---------- 색 ----------
   const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
@@ -91,10 +85,7 @@ const PIX = (() => {
       if (x < W - 1) v = Math.min(v, d[i + 1] + a); if (y < H - 1) { v = Math.min(v, d[i + W] + a); if (x < W - 1) v = Math.min(v, d[i + W + 1] + b); if (x > 0) v = Math.min(v, d[i + W - 1] + b); } d[i] = v; }
     return d;
   }
-  const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const x = ax + t * dx - px, y = ay + t * dy - py; return Math.sqrt(x * x + y * y); };
-  const lineDist = (px, py, pts) => { let m = 1e9; for (let k = 0; k < pts.length - 1; k++) m = Math.min(m, segDist(px, py, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1])); return m; };
-  const TERR_E = { mountain: 0.92, forest: 0.5, hill: 0.52, plain: 0.12, river: 0.06, coast: 0.12, marsh: 0.04 };
-  const TERR_F = { mountain: 0.6, forest: 1, hill: 0.62, plain: 0.12, river: 0.06, coast: 0.14, marsh: 0.08 };
+  const { segDist, lineDist } = TN;
 
   function build() {
     const t0 = performance.now();
@@ -103,44 +94,21 @@ const PIX = (() => {
     const landN = maskOf(g => { polyPath(g, GEO.north); g.fill(); });   // 만주 땅: 칸 나누기를 한반도와 따로 한다 (geo.js와 같게)
     const foreign = maskOf(g => { for (const k in FOREIGN_LL) { polyPath(g, FOREIGN_LL[k].map(p => proj(p[0], p[1]))); g.fill(); } });
     // 하천: 상류는 가늘고 하류로 갈수록 넓다. 게임과 같은 잡음 곡선을 쓴다
-    const riverPolys = [];
-    RIVERS_LL.forEach(r => { const pts = r.pts.map(p => proj(p[0], p[1])), n = pts.length - 1; for (let i = 0; i < n; i++) riverPolys.push({ pts: noisyLine(pts[i], pts[i + 1], 0.15, 2, seededRng(r.name + i)), w: r.border ? 1.6 : 0.55 + 1.0 * (n > 1 ? i / (n - 1) : 1), name: r.name }); });
+    const riverPolys = RIVER_POLYS;
     const riverA = maskOf(g => { g.lineCap = 'round'; g.lineJoin = 'round'; for (const rp of riverPolys) { g.lineWidth = rp.w; g.beginPath(); rp.pts.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); } });
     const isLand = i => land[i] > 127, isRiver = i => riverA[i] > 110;
     const seaDist = distField(i => isLand(i)), coastDist = distField(i => !isLand(i));
-    // 굵은 격자: 지형 성분 (뒤틀린 좌표로 섞어 보로노이 경계가 드러나지 않게)
-    const cE = new Float32Array(CW * CH), cF = new Float32Array(CW * CH), cM = new Float32Array(CW * CH), cCold = new Float32Array(CW * CH);
-    const ridge = RIDGE_LL.map(p => proj(p[0], p[1])), ranges = RANGES_LL.map(r => r.map(p => proj(p[0], p[1]))), peaks = PEAKS.map(p => [p[0], ...proj(p[1], p[2])]);
-    const rivXY = riverPolys.map(r => r.pts);
-    const cRiv = new Float32Array(CW * CH);
-    for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) {
-      const x = cx * C * T, y = cy * C * T, j = cy * CW + cx;
-      const wx = x + (fbm(x / 45, y / 45, 11) - 0.5) * 34, wy = y + (fbm(x / 45, y / 45, 23) - 0.5) * 34;
-      // 가까운 4곳의 지형을 거리 가중으로 섞는다
-      const near = [];
-      for (let k = 0; k < seeds.length; k++) { const dx = seeds[k][0] - wx, dy = seeds[k][1] - wy, d = dx * dx + dy * dy; if (near.length < 4 || d < near[3][0]) { near.push([d, k]); near.sort((a, b) => a[0] - b[0]); if (near.length > 4) near.pop(); } }
-      let sw = 0, e = 0, f = 0, m = 0;
-      for (const [d, k] of near) { const w = 1 / Math.pow(d + 40, 1.6); sw += w; e += w * TERR_E[terr[k]]; f += w * TERR_F[terr[k]]; m += w * (terr[k] === 'marsh' ? 1 : terr[k] === 'coast' || terr[k] === 'river' ? 0.25 : 0); }
-      e /= sw; f /= sw; m /= sw;
-      const dR = lineDist(x, y, ridge); let rg = 0.42 * Math.exp(-(((dR / 26)) ** 2));
-      for (const rr of ranges) rg = Math.max(rg, 0.26 * Math.exp(-((lineDist(x, y, rr) / 14) ** 2)));
-      for (const [nm, px, py] of peaks) { const d = Math.hypot(x - px, y - py), big = nm === '한라산' || nm === '백두산'; rg += (big ? 0.55 : 0.3) * Math.exp(-((d / (big ? 9 : 8)) ** 2)); }
-      let dRiv = 1e9; for (const rp of rivXY) dRiv = Math.min(dRiv, lineDist(x, y, rp));
-      cRiv[j] = dRiv;
-      cE[j] = 0.62 * e + rg + 0.16 * (fbm(x / 30, y / 30, 5) - 0.5) - 0.12 * Math.exp(-dRiv / 9);
-      cF[j] = f; cM[j] = m;
-      cCold[j] = clamp01((y - MAP.HOME[1] - 120) / 700);                                // 0 = 북쪽(추움) … 1 = 남쪽
-    }
-    const bil = (arr, x, y) => { const fx = x / C, fy = y / C, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, j = y0 * CW + x0;
-      return (arr[j] * (1 - tx) + arr[j + 1] * tx) * (1 - ty) + (arr[j + CW] * (1 - tx) + arr[j + CW + 1] * tx) * ty; };
+    // 굵은 격자: 지형 성분은 규칙 쪽 고도장(TERRAIN_FIELD, terrain.js)을 그대로 읽는다. 격자 간격(2단위)이 텍셀 4개와 같다
+    const TF = TERRAIN_FIELD;
+    const bil = (arr, x, y) => TF.bil(arr, x * T, y * T);
     // 텍셀 단위 고도
     const elev = new Float32Array(N), forest = new Float32Array(N), marsh = new Float32Array(N), south = new Float32Array(N), rivD = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!isLand(i)) { elev[i] = -1; continue; }
-      let e = bil(cE, x, y); const mtn = sstep(0.35, 0.7, e);
+      let e = bil(TF.base, x, y); const mtn = sstep(0.35, 0.7, e);
       e += 0.2 * mtn * (ridged(x / 22, y / 22, 7) - 0.55) + 0.035 * (fbm(x / 6, y / 6, 9) - 0.5);
       e *= 0.3 + 0.7 * sstep(0, 14, coastDist[i]);
-      elev[i] = e; forest[i] = bil(cF, x, y); marsh[i] = bil(cM, x, y); south[i] = bil(cCold, x, y); rivD[i] = bil(cRiv, x, y) / T;
+      elev[i] = e; forest[i] = bil(TF.forestW, x, y); marsh[i] = bil(TF.marshW, x, y); south[i] = bil(TF.cold, x, y); rivD[i] = Math.min(bil(TF.rivD, x, y), 1e6) / T;
     }
     // 언덕 음영(입체감): 두 축척의 경사로 면의 기울기를 구하고, 북서쪽 위에서 비치는 빛과 견준다.
     // 0.5 = 평지, 1에 가까울수록 해를 받는 비탈, 0에 가까울수록 그늘진 비탈

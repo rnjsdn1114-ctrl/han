@@ -1,166 +1,12 @@
-// ===== 한반도 지도: 지리 데이터 · 보로노이 지역 분할 · SVG 렌더링 =====
-// 지역 데이터(REGIONS)는 data.js에 있고, 이 파일은 좌표로부터 경계와 인접 관계를 계산해 그린다.
-// 지도 범위: 북쪽 만주(압록강 중류~송화강 상류)까지. 처음 화면(HOME)은 예전과 같은 한반도 범위다 (DECISIONS_north)
-const MAP = { LON0: 122.6, LAT0: 45.0, K: 100, COS: Math.cos(38 * Math.PI / 180) };
-MAP.W = (132.0 - MAP.LON0) * MAP.K * MAP.COS;
-MAP.H = (MAP.LAT0 - 33.0) * MAP.K;
-function proj(lon, lat) { return [(lon - MAP.LON0) * MAP.K * MAP.COS, (MAP.LAT0 - lat) * MAP.K]; }
-MAP.HOME = [...proj(123.6, 43.3), (132.0 - 123.6) * MAP.K * MAP.COS, (43.3 - 33.0) * MAP.K];
-
-// 한반도 본토 해안선 + 국경 (경도, 위도) 시계방향
-const MAINLAND_LL = [
-  [124.3, 39.95], [124.4, 40.1], [124.9, 40.45], [125.4, 40.65], [126.0, 40.9], [126.6, 41.4], [126.95, 41.8],
-  [127.5, 41.45], [128.1, 41.4], [128.3, 41.6], [128.1, 42.0], [128.6, 42.0], [129.0, 42.1], [129.4, 42.45],
-  [129.75, 42.45], [129.9, 42.95], [130.25, 42.9], [130.4, 42.6], [130.7, 42.3],
-  [130.5, 42.2], [130.0, 41.95], [129.75, 41.75], [129.6, 41.4], [129.45, 41.0], [129.2, 40.65], [128.6, 40.3],
-  [128.1, 40.0], [127.75, 39.85], [127.55, 39.75], [127.5, 39.4], [127.35, 39.2], [127.45, 39.05], [127.6, 38.95],
-  [127.8, 38.8], [128.0, 38.75], [128.35, 38.55], [128.6, 38.15], [128.9, 37.75], [129.15, 37.4], [129.4, 36.95],
-  [129.45, 36.4], [129.57, 36.08], [129.4, 35.9], [129.45, 35.5], [129.3, 35.25], [129.1, 35.08],
-  [128.85, 35.05], [128.6, 34.85], [128.3, 34.85], [128.0, 34.9], [127.75, 34.72], [127.4, 34.55], [127.0, 34.5],
-  [126.6, 34.33], [126.35, 34.4], [126.25, 34.7], [126.4, 35.0], [126.35, 35.4], [126.5, 35.75], [126.7, 35.98],
-  [126.5, 36.3], [126.45, 36.6], [126.15, 36.85], [126.5, 37.0], [126.75, 37.1], [126.6, 37.4], [126.55, 37.7],
-  [126.2, 37.75], [125.95, 37.75], [125.6, 37.7], [125.15, 37.7], [124.9, 37.9], [125.05, 38.15], [124.8, 38.25],
-  [125.05, 38.55], [125.2, 38.75], [125.15, 38.85], [125.35, 38.9], [125.2, 39.15], [125.1, 39.45], [124.85, 39.6],
-  [124.6, 39.75], [124.35, 39.85],
-];
-function ellipseLL(cx, cy, rx, ry, n) {
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    pts.push([cx + rx * Math.cos(a) * (1 + 0.08 * Math.sin(3 * a)), cy + ry * Math.sin(a)]);
-  }
-  return pts;
-}
-const JEJU_LL = ellipseLL(126.55, 33.38, 0.42, 0.17, 24);
-// 만주 (압록강 하구 → 압록강을 따라 백두산 → 북쪽 → 지도 밖 → 요동 반도 동쪽 해안). 남쪽 경계는 한반도 해안선의 압록강 구간(0~10번 점)과 같은 선이다
-const YALU_N = 11; // MAINLAND_LL 의 0~10번 점
-const NORTH_LL = [
-  [128.85, 42.45], [129.05, 42.95], [128.7, 43.45], [128.95, 43.95], [128.5, 44.45], [128.75, 45.4], [122.2, 45.4], [122.2, 39.42], // 동쪽: 백두산에서 노야령 쪽으로 [위치 추정]
-  [122.9, 39.55], [123.6, 39.78], [124.0, 39.88],
-];
-
-// 주변국 (장식)
-const FOREIGN_LL = {
-  china: [[121.0, 39.2], [123.6, 39.55], [124.1, 39.8], [124.3, 39.95], ...MAINLAND_LL.slice(1, 19), [130.75, 42.42], [130.6, 42.7], [130.5, 45.6], [121.0, 45.6]],
-  russia: [[130.7, 42.3], [130.75, 42.42], [130.6, 42.7], [130.5, 45.6], [132.0, 45.6], [132.0, 43.1], [131.5, 42.9], [131.2, 42.6], [130.9, 42.55]],
-  kyushu: [[129.55, 33.0], [129.7, 33.3], [129.85, 33.55], [130.2, 33.65], [130.5, 33.9], [130.9, 33.95], [131.0, 34.0], [131.5, 34.45], [132.0, 34.6], [132.0, 33.0]],
-  tsushima: ellipseLL(129.33, 34.45, 0.1, 0.28, 16),
-  ulleung: ellipseLL(130.87, 37.5, 0.07, 0.05, 10),
-  dokdo: ellipseLL(131.87, 37.24, 0.025, 0.02, 8),
-};
-
-const RIVERS_LL = [
-  { name: '압록강', pts: MAINLAND_LL.slice(0, 11), border: true },
-  { name: '두만강', pts: MAINLAND_LL.slice(11, 19), border: true },
-  // 만주 [위치 추정: 큰 줄기만]
-  { name: '혼강', pts: [[125.95, 42.1], [125.6, 41.7], [125.38, 41.32], [125.3, 40.95], [125.4, 40.66]] },
-  { name: '송화강', pts: [[127.95, 42.25], [127.4, 42.75], [126.9, 43.35], [126.6, 43.78], [126.4, 44.35], [125.9, 45.3]] },
-  { name: '태자하', pts: [[124.9, 41.45], [124.0, 41.32], [123.3, 41.22], [122.5, 41.05]] },
-  { name: '대동강', pts: [[126.9, 39.75], [126.4, 39.35], [125.75, 39.03], [125.4, 38.8], [125.25, 38.72]] },
-  { name: '청천강', pts: [[126.8, 40.35], [126.3, 40.0], [125.9, 39.75], [125.55, 39.6], [125.3, 39.55]] },
-  { name: '성천강', pts: [[127.4, 40.3], [127.5, 40.05], [127.58, 39.82]] },
-  { name: '예성강', pts: [[126.75, 38.6], [126.6, 38.2], [126.45, 37.85]] },
-  { name: '임진강', pts: [[127.3, 38.6], [127.0, 38.1], [126.75, 37.85], [126.62, 37.75]] },
-  { name: '북한강', pts: [[127.9, 38.35], [127.75, 37.95], [127.5, 37.65], [127.32, 37.53]] },
-  { name: '한강', pts: [[128.4, 37.15], [128.0, 37.3], [127.5, 37.5], [127.3, 37.53], [126.98, 37.53], [126.8, 37.62], [126.6, 37.73]] },
-  { name: '금강', pts: [[127.5, 35.85], [127.55, 36.3], [127.35, 36.45], [127.0, 36.3], [126.75, 36.02]] },
-  { name: '만경강', pts: [[127.25, 35.9], [127.0, 35.85], [126.72, 35.88]] },
-  { name: '영산강', pts: [[126.95, 35.32], [126.7, 35.05], [126.45, 34.82]] },
-  { name: '섬진강', pts: [[127.45, 35.78], [127.33, 35.45], [127.5, 35.2], [127.72, 35.02], [127.76, 34.92]] },
-  { name: '낙동강', pts: [[128.75, 37.0], [128.5, 36.6], [128.35, 36.3], [128.45, 35.85], [128.55, 35.56], [128.62, 35.40], [128.85, 35.36], [128.95, 35.12]] },
-  { name: '남강', pts: [[127.8, 35.6], [128.0, 35.27], [128.25, 35.25], [128.45, 35.38]] },
-  { name: '금호강', pts: [[129.05, 36.05], [128.85, 35.95], [128.6, 35.89], [128.45, 35.86]] },
-];
-// 백두대간과 주요 산줄기
-const RIDGE_LL = [[128.08, 41.95], [128.0, 41.3], [127.6, 40.6], [127.15, 40.0], [127.2, 39.5], [127.4, 39.0], [127.9, 38.7], [128.3, 38.25], [128.6, 37.8], [128.85, 37.3], [128.65, 36.95], [128.2, 36.75], [127.85, 36.3], [127.7, 35.85], [127.72, 35.35]];
-const RANGES_LL = [
-  [[127.9, 37.1], [127.4, 36.8], [126.95, 36.6]],
-  [[127.6, 35.9], [127.2, 35.55], [126.8, 35.35]],
-  [[126.9, 40.9], [126.95, 40.3], [127.1, 39.8]],
-  [[126.9, 38.6], [126.3, 38.68], [125.7, 38.6]],
-  [[129.0, 35.8], [129.02, 35.55]],
-  [[129.2, 37.0], [129.15, 36.5], [129.1, 36.15]],
-  [[124.3, 42.2], [125.3, 42.35], [126.2, 42.55], [127.0, 42.75], [127.7, 42.6]], // 용강산맥 (혼강·압록과 송화강을 가른다)
-  [[123.9, 40.3], [123.6, 40.8], [123.9, 41.6]],                                 // 천산 산줄기
-];
-const PEAKS = [
-  ['백두산', 128.08, 42.0], ['금강산', 128.1, 38.6], ['설악산', 128.46, 38.12], ['태백산', 128.92, 37.1], ['지리산', 127.73, 35.33], ['한라산', 126.53, 33.36], ['낭림산', 126.9, 40.4], ['묘향산', 126.3, 40.0], ['가야산', 128.1, 35.82],
-];
-
-// ---------- 기하 유틸 ----------
-function pointInPoly(p, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
-    if (((yi > p[1]) !== (yj > p[1])) && (p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi)) inside = !inside;
-  }
-  return inside;
-}
-function clipHalf(poly, a, b) {
-  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = b[0] - a[0], ny = b[1] - a[1];
-  const f = p => (p[0] - mx) * nx + (p[1] - my) * ny;
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i], q = poly[(i + 1) % poly.length], fp = f(p), fq = f(q);
-    if (fp <= 0) out.push(p);
-    if ((fp < 0 && fq > 0) || (fp > 0 && fq < 0)) {
-      const t = fp / (fp - fq);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  }
-  return out;
-}
-function segIntersect(p1, p2, p3, p4) {
-  const d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]);
-  if (Math.abs(d) < 1e-9) return false;
-  const t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d;
-  const u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d;
-  return t > 0 && t < 1 && u > 0 && u < 1;
-}
-const toPath = pts => 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
-const toLine = pts => 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
-function seededRng(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; };
-}
-// 두 점 사이를 자연스러운 곡선(중점 변위)으로 바꾼다. 같은 두 점이면 항상 같은 결과.
-function noisyLine(a, b, amp, depth, rng) {
-  let pts = [a, b];
-  let s = amp;
-  for (let d = 0; d < depth; d++) {
-    const out = [pts[0]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p = pts[i], q = pts[i + 1], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
-      const off = (rng() - 0.5) * 2 * s * len;
-      out.push([(p[0] + q[0]) / 2 - dy / (len || 1) * off, (p[1] + q[1]) / 2 + dx / (len || 1) * off], q);
-    }
-    pts = out; s *= 0.55;
-  }
-  return pts;
-}
-
+// ===== 한반도 지도: 보로노이 지역 분할 · 자연환경 · SVG 렌더링 =====
+// 지리 데이터·기하 유틸·고도장은 terrain.js에 있다. 지역 데이터(REGIONS)는 data.js.
 // ---------- 지역 기하 생성 ----------
 const GEO = (() => {
   // 계산은 예전 지도 좌표(경도 123.6·위도 43.3 기준)에서 하고 끝에 옮긴다: 한반도 칸의 꼭짓점·잡음 곡선이 예전과 똑같이 나온다
-  const P0 = (lon, lat) => [(lon - 123.6) * MAP.K * MAP.COS, (43.3 - lat) * MAP.K], OFF = proj(123.6, 43.3);
-  const mv = p => [p[0] + OFF[0], p[1] + OFF[1]], mvA = a => a.map(mv);
+  const { P0, OFF, mv, mvA, mainlandRaw, northRaw } = LAND, jeju = LAND.jejuRaw;
   const W0 = MAP.HOME[2], H0 = MAP.HOME[3];
-  const mainlandRaw = MAINLAND_LL.map(p => P0(p[0], p[1]));
-  const jeju = JEJU_LL.map(p => P0(p[0], p[1]));
-  // 만주: 남쪽 경계는 압록강 구간(한반도 해안선 0~10번 점)을 거꾸로 따라간다
-  const northRaw = [...MAINLAND_LL.slice(0, YALU_N).reverse(), ...NORTH_LL.slice().reverse()].map(p => P0(p[0], p[1]));
   const onLandK = p => pointInPoly(p, mainlandRaw) || pointInPoly(p, jeju);
   const onLandN = p => pointInPoly(p, northRaw);
-  const onLand = p => onLandK(p) || onLandN(p);
-  // 해안선도 약간 불규칙하게 (starts: 각 원래 꼭짓점이 결과에서 시작하는 자리)
-  const roughen = (poly, key, starts) => { const out = []; for (let i = 0; i < poly.length; i++) { if (starts) starts.push(out.length); const seg = noisyLine(poly[i], poly[(i + 1) % poly.length], 0.12, 2, seededRng(key + i)); out.push(...seg.slice(0, -1)); } return out; };
-  const st = [], mainland = roughen(mainlandRaw, 'coast', st);
-  // 만주 땅: 거칠게 만든 압록강 구간을 그대로 공유해 두 땅이 빈틈 없이 맞닿는다
-  const yaluR = mainland.slice(0, st[YALU_N - 1] + 1);
-  const tail = [MAINLAND_LL[0], ...NORTH_LL.slice().reverse(), MAINLAND_LL[YALU_N - 1]].map(p => P0(p[0], p[1])), tailR = [];
-  for (let i = 0; i < tail.length - 1; i++) tailR.push(...noisyLine(tail[i], tail[i + 1], 0.12, 2, seededRng('ncoast' + i)).slice(0, -1));
-  const north = [...yaluR.slice().reverse(), ...tailR.slice(1)];
   const ids = REGIONS.map(d => d.id);
   const seeds = REGIONS.map(d => P0(d.lon, d.lat));
   const grpOf = REGIONS.map(d => d.north ? 1 : 0);
@@ -258,7 +104,7 @@ const GEO = (() => {
   const back = p => [p[0] - OFF[0], p[1] - OFF[1]];
   const onK = p => onLandK(back(p)), onN = p => onLandN(back(p));
   const onLandOf = (id, p) => group[id] ? onN(p) : onK(p);
-  return { mainland: mvA(mainland), jeju: mvA(jeju), north: mvA(north), center, cell, poly: polyT, adj: adjArr, edges: edges.map(e => Object.assign({}, e, { pts: mvA(e.pts) })), area, riverEdge, onLand: p => onK(p) || onN(p), onLandOf, onLandK: onK, onLandN: onN, group };
+  return { mainland: LAND.mainland, jeju: LAND.jeju, north: LAND.north, center, cell, poly: polyT, adj: adjArr, edges: edges.map(e => Object.assign({}, e, { pts: mvA(e.pts) })), area, riverEdge, onLand: p => onK(p) || onN(p), onLandOf, onLandK: onK, onLandN: onN, group };
 })();
 
 // ---------- 자연환경 레이어 ----------
