@@ -7,6 +7,10 @@ const TECH_KEEP = {
   writing: { why: '중앙 관료 1% 이상 또는 외래 문물 30 이상', ok: f => (civOf(f).soc.official || 0) >= 0.01 || civOf(f).foreign >= 30 },
   records: { why: '직할 인구 12,000 이상, 행정 효율 60% 이상', ok: f => f.pop >= 12000 && (civOf(f).eff || 0) >= 0.6 },
   admin: { why: '중앙 통제력 25 이상', ok: f => (civOf(f).central || 0) >= 25 },
+  // 재미 조정: 중반 기술 셋에도 바탕을 둔다. 바탕이 한눈에 보이고(기술 탭·계통도), 3년의 여유가 있다 [가설]
+  iron: { why: '철산지를 다스리거나 철을 가진 세력과 교역', ok: f => owned(f.id).some(r => r.iron) || contacts(f).some(o => rel(f.id, o.id).trade && owned(o.id).some(r => r.iron)) || f.stock.iron >= 10 },
+  calendar: { why: '제단 또는 제례 정비', ok: f => hasBuilding(f, 'altar') || !!(civOf(f).pol || {}).rites },
+  masonry: { why: '성벽·궁궐 같은 큰 공사를 유지하거나 돌 20 이상', ok: f => hasBuilding(f, 'walls') || hasBuilding(f, 'palace') || f.stock.stone >= 20 },
   drill: { why: '상비군 (병력이 인구의 2% 이상)', ok: f => f.troops >= 0.02 * totalPop(f) },
   extRes: { why: '교역 상대 하나 이상', ok: f => contacts(f).some(o => rel(f.id, o.id).trade) || regionList().some(r => r.ties[f.id] && r.ties[f.id].trade) },
   tradeTech: { why: '교역 상대나 시장', ok: f => hasBuilding(f, 'market') || contacts(f).some(o => rel(f.id, o.id).trade) },

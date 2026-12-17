@@ -173,8 +173,12 @@ const TECH_FORMS = {
     elders: { name: '장로 합의', desc: '수장들이 모여 우두머리를 세운다 [기록: 제가회의·화백]', fit: (f, c) => (c.laws.power === 'council' ? 0.8 : 0) + (c.soc.local + c.soc.noble) * 3, fx: { stab: 3 }, att: { noble: 5, local: 6 }, central: -4 },
   },
   org: {
-    tribal: { name: '부족 징병', desc: '씨족마다 장정을 내고 씨족장이 이끈다', fit: (f, c) => (c.soc.clan - 0.2) * 4, fx: { levy: 0.02, upkeep: -0.1 }, att: { clan: 3 } },
-    standing: { name: '상비 직업군', desc: '왕이 먹이고 부리는 전사 집단을 둔다', fit: (f, c) => c.soc.official * 40 + c.central / 60 + (c.char === 'mil' ? 0.5 : 0), fx: { morale: 8, atk: 0.05, upkeep: 0.1 }, att: { farmer: 2, noble: -3 }, central: 3 },
+    // 재미 조정: 세 모습이 '숫자 차이'가 아니라 '노는 방식'이 다르게 했다. 부족 징병은 싸지만 씨족장(호족)이 자기 군사를 쥐고 큰다.
+    // 상비 직업군은 비싸지만 농사짓는 손을 빼지 않고, 왕의 칼이 호족을 누른다. 급료가 밀리면 술렁인다. [가설]
+    tribal: { name: '부족 징병', desc: '씨족마다 장정을 내고 씨족장이 이끈다. 싸지만 씨족장(호족)이 자기 군사를 쥐고 빨리 큰다', fit: (f, c) => (c.soc.clan - 0.2) * 4, fx: { levy: 0.02, upkeep: -0.1 }, att: { clan: 3 }, hj: 0.25 },
+    standing: { name: '상비 직업군', desc: '왕이 먹이고 부리는 전사 집단을 둔다. 동원해도 농사에 덜 축나고 호족이 더디게 크지만, 급료(재화)가 밀리면 결속이 흔들린다',
+      fit: (f, c) => c.soc.official * 40 + c.central / 40 + (c.char === 'mil' ? 0.8 : 0) + Math.min(0.8, (c.wins || 0) * 0.2) + (f.stock.wealth >= 150 ? 0.4 : 0),
+      fx: { morale: 10, atk: 0.06, upkeep: 0.1 }, att: { farmer: 4, noble: -3 }, central: 3, hj: -0.3, levyFood: 0.5, pay: true },
     tuntian: { name: '둔전병', desc: '병사가 변경의 땅을 갈며 지킨다 [가설]', fit: (f, c) => (c.char === 'agr' ? 1 : 0) + (c.path.agr - c.path.mil) / 30, fx: { food: 0.04, levy: 0.01 }, att: { farmer: -2 }, path: { agr: 0.2 } },
   },
   market: {
@@ -194,6 +198,53 @@ function pickForm(fid, id, k) {
   const gap = formFitGap(f, id);
   return { ok: true, msg: `${TECH_BY[id].name}: '${TECH_FORMS[id][k].name}'(으)로 자리 잡게 한다.${gap > 0.5 ? ' 우리 사회와 잘 맞지 않아 정착이 느려진다.' : ''}` };
 }
+// ---------- 군제 개혁: 한 번 정해진 모습을 다시 고친다 (재미 조정) ----------
+// 군사 조직은 대개 씨족 사회일 때(2단계) 정해져, 나라가 커진 뒤엔 맞지 않게 된다. 대가를 치르고 바꿀 수 있다. [가설]
+const REFORM = { ids: ['org'], cost: f => ({ wealth: 60 + 15 * f.stage }), coh: 5, adoptTo: 50, cool: 30, minYears: 15 };
+function reformBlock(f, id, k) {
+  if (!REFORM.ids.includes(id)) return '개혁할 수 없는 모습';
+  const cur = f.techForm && f.techForm[id]; if (!cur) return '아직 모습이 정해지지 않았다';
+  if (cur === k) return '이미 이 모습이다';
+  if (!TECH_FORMS[id][k]) return '없는 모습';
+  const since = f.formY && f.formY[id] != null ? G.year - f.formY[id] : 99;
+  if (since < REFORM.minYears) return `${REFORM.minYears - since}년 뒤에 다시 고칠 수 있다`;
+  if (f.reformY != null && G.year - f.reformY < REFORM.cool) return `개혁 뒤 ${REFORM.cool - (G.year - f.reformY)}년은 쉬어야 한다`;
+  if (warsOf(f.id).length) return '전쟁 중에는 군제를 고칠 수 없다';
+  const c = REFORM.cost(f); if (!canAfford(f, c)) return `필요: ${costText(c)}`;
+  return null;
+}
+function reformForm(fid, id, k) {
+  const f = G.factions[fid], b = reformBlock(f, id, k); if (b) return { ok: false, msg: b };
+  pay(f, REFORM.cost(f));
+  const old = TECH_FORMS[id][f.techForm[id]];
+  f.techForm[id] = k; (f.formY = f.formY || {})[id] = G.year; f.reformY = G.year;
+  (f.adopt = f.adopt || {})[id] = Math.min(adoptOf(f, id), REFORM.adoptTo);   // 새 제도가 다시 자리 잡는다
+  if (typeof cohOf === 'function') f.coh = clamp(cohOf(f) - REFORM.coh, 0, 100);
+  const F = TECH_FORMS[id][k];
+  remember(f, 'form', `군제 개혁: ${old.name} → ${F.name}`, F.desc, {});
+  if (f.isPlayer) log(`⚔ 군제 개혁: '${old.name}'을(를) 버리고 '${F.name}'(으)로. 결속 −${REFORM.coh}, 새 제도가 다시 자리 잡는다.`, 'good', null, 'civ');
+  return { ok: true, msg: `'${F.name}'(으)로 군제를 고쳤다` };
+}
+// 모습이 주는 특별 효과의 합 (호족 성장·징발 식량). 정착도만큼
+function formSum(f, key) { let s = 0; eachForm(f, (F, id, a) => { if (F[key]) s += F[key] * a; }); return s; }
+// 상비 직업군의 급료: 재화가 바닥나면 결속이 흔들린다 (예고: 재화가 0 아래 / 대응: 재화 확보·군 감축 / 다음 장: 결속이 낮아지면 호족과 분열)
+function formPayYear(f) {
+  let pay = false; eachForm(f, F => { if (F.pay) pay = true; }); if (!pay) return;
+  if (f.stock.wealth < 0) {
+    if (typeof cohOf === 'function') f.coh = clamp(cohOf(f) - 1.5, 0, 100);
+    if (f.isPlayer && !f.payWarn) log('💢 급료가 밀린 상비 직업군이 술렁인다 (해마다 결속 −1.5). 재화를 메우거나 군대를 줄여야 한다.', 'warn', null, 'civ');
+    f.payWarn = 1;
+  } else f.payWarn = 0;
+}
+// AI: 지금 모습보다 훨씬 맞는 모습이 있으면 개혁한다 (플레이어와 같은 수단)
+function reformAI(f) {
+  for (const id of REFORM.ids) {
+    if (!f.techForm || !f.techForm[id]) continue;
+    const a = formFits(f, id), cur = a.find(e => e.k === f.techForm[id]);
+    if (a[0].k !== f.techForm[id] && cur && a[0].v - cur.v > 0.6 && f.stock.wealth > 150 + REFORM.cost(f).wealth && !reformBlock(f, id, a[0].k)) reformForm(f.id, id, a[0].k);
+  }
+}
+
 // 정해진 모습들(정착도만큼)
 function eachForm(f, fn) { if (!f.techForm) return; for (const id in f.techForm) { const F = formOf(f, id); if (F && hasTech(f, id)) fn(F, id, adoptFrac(f, id)); } }
 
@@ -270,12 +321,14 @@ function techCivYear(f) {
     f.adopt[id] = Math.min(100, f.adopt[id] + adoptSpeed(f, id).v);
     if (f.adopt[id] >= TC.formAt && TECH_FORMS[id] && !(f.techForm && f.techForm[id])) {
       const k = (f.formPick && f.formPick[id]) || bestForm(f, id);
-      (f.techForm = f.techForm || {})[id] = k;
+      (f.techForm = f.techForm || {})[id] = k; (f.formY = f.formY || {})[id] = G.year;
       const F = TECH_FORMS[id][k];
       remember(f, 'form', `${TECH_BY[id].name}이(가) '${F.name}'(으)로 자리 잡다`, F.desc + (F.hist ? ' ' + F.hist : ''), {});
     }
     if (f.adopt[id] >= 100 && f.isPlayer) log(`🌱 '${TECH_BY[id].name}'이(가) 사회에 자리 잡았다.`, 'good', null, 'civ');
   }
+  formPayYear(f);
+  if (!f.isPlayer) reformAI(f);
   // AI: 안정도가 넉넉하면 반발이 큰 기술의 정착을 밀어붙인다 (5년에 한 번까지)
   if (!f.isPlayer && f.stab >= 60 && f.stock.wealth >= 80) {
     const id = f.techs.find(x => adoptOf(f, x) < 60 && (TECH_SOC[x] || {}).down && !pushBlock(f, x));

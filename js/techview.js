@@ -147,6 +147,7 @@ Object.assign(UI, {
 
   // ---------- 기술과 나라 (techciv.js) ----------
   techPush(id) { this.act(pushAdopt(G.player, id)); if (!$('#modal').classList.contains('hidden')) this.techMap(id); },
+  techReform(id, k) { this.act(reformForm(G.player, id, k)); if (!$('#modal').classList.contains('hidden')) this.techMap(id); },
   techForm(id, k) { this.act(pickForm(G.player, id, k)); if (!$('#modal').classList.contains('hidden')) this.techMap(id); },
   affText(f, t) { const A = techAffinity(f, t); return A.why.map(w => `${w.v > 0 ? '▲' : '▼'} ${w.t}`).join('\n'); },
   techCivTag(f, t) {
@@ -181,12 +182,12 @@ Object.assign(UI, {
     const t = TECH_BY[id], A = techAffinity(f, t), S = TECH_SOC[id] || {}, FM = TECH_FORMS[id], Fm = formOf(f, id), c = civOf(f);
     const fits = FM ? formFits(f, id) : [], top = fits.length ? fits[0].v : 0;
     const formRows = FM ? Object.entries(FM).map(([k, V]) => { const fit = fits.find(x => x.k === k).v, mine = f.techForm && f.techForm[id] === k, picked = f.formPick && f.formPick[id] === k;
-      return `<div class="tvv ${mine ? 'on' : ''}"><b>${V.name}${mine ? ' ✔' : picked ? ' (고름)' : ''}<span class="vcost">적합 ${fit.toFixed(2)}${fit === top ? ' · 가장 맞음' : ''}</span></b><small>${V.desc}</small><small class="pos">${TV.fxText(V.fx)}${V.legit ? ` · 정당성 +${V.legit}` : ''}${V.central ? ` · 중앙 ${TV.sg(V.central)}` : ''}${V.path ? ' · 성향 ' + Object.keys(V.path).map(p => PATHS[p].name).join('·') : ''}</small>${V.att ? `<small>${TV.attText(V.att)}</small>` : ''}${V.hist ? `<small class="muted">${V.hist}</small>` : ''}${!Fm && !mine ? `<button class="btn xs" onclick="UI.techForm('${id}','${k}')">이 모습으로</button>` : ''}</div>`; }).join('') : '';
+      return `<div class="tvv ${mine ? 'on' : ''}"><b>${V.name}${mine ? ' ✔' : picked ? ' (고름)' : ''}<span class="vcost">적합 ${fit.toFixed(2)}${fit === top ? ' · 가장 맞음' : ''}</span></b><small>${V.desc}</small><small class="pos">${TV.fxText(V.fx)}${V.legit ? ` · 정당성 +${V.legit}` : ''}${V.central ? ` · 중앙 ${TV.sg(V.central)}` : ''}${V.path ? ' · 성향 ' + Object.keys(V.path).map(p => PATHS[p].name).join('·') : ''}</small>${V.att ? `<small>${TV.attText(V.att)}</small>` : ''}${V.hist ? `<small class="muted">${V.hist}</small>` : ''}${!Fm && !mine ? `<button class="btn xs" onclick="UI.techForm('${id}','${k}')">이 모습으로</button>` : ''}${Fm && !mine && REFORM.ids.includes(id) ? (rb => `<button class="btn xs" ${rb ? 'disabled' : ''} title="${esc(rb || `${costText(REFORM.cost(f))} · 결속 −${REFORM.coh} · 정착이 ${REFORM.adoptTo}%로 돌아가 다시 자리 잡는다 · ${REFORM.cool}년에 한 번`)}" onclick="UI.techReform('${id}','${k}')">개혁: 이 모습으로</button>`)(reformBlock(f, id, k)) : ''}</div>`; }).join('') : '';
     const res = Object.entries(RESONANCE).filter(([k, R]) => R.why.includes(t.name.slice(0, 2)) || String(R.cond).includes(`'${id}'`) || String(R.cond).includes(`.${id} `) || String(R.cond).includes(`.${id} ===`));
     return `<div class="tvl"><b>우리 나라와의 친화 ×${A.m.toFixed(2)} ${A.m < 0.95 ? '(맞는 기술)' : A.m > 1.05 ? '(낯선 기술)' : ''}</b>${A.why.map(w => `<span class="chip ${w.v > 0 ? 'ok' : 'no'}">${w.v > 0 ? '▲' : '▼'} ${esc(w.t)}</span>`).join('') || '<small class="muted">특별한 요인 없음</small>'}${hardPath(f, t) > 1 ? `<small class="why">어려운 길: 조건(${esc(TECH_COND[id](f))})을 채우지 못해 비용 ×${hardPath(f, t)}</small>` : ''}</div>
       <div class="tvl"><b>정착: 반기는·꺼리는 집단</b>${(S.up || []).map(g => `<span class="chip ok">👍 ${SOC[g].name}</span>`).join('')}${(S.down || []).map(g => `<span class="chip no">👎 ${SOC[g].name}</span>`).join('')}${S.why ? `<small class="muted">${S.why} [가설]</small>` : ''}
         ${hasTech(f, id) ? `<small>정착 ${Math.round(adoptOf(f, id))}% · 해마다 +${fmt(adoptSpeed(f, id).v, 1)}</small>` : ''}</div>
-      ${FM ? `<div class="tvl"><b>자리 잡을 모습 ${Fm ? '(정해짐)' : '(정착 50%에서 정해진다. 맞지 않는 모습을 고르면 정착이 느려진다)'}</b>${formRows}</div>` : ''}
+      ${FM ? `<div class="tvl"><b>자리 잡을 모습 ${Fm ? (REFORM.ids.includes(id) ? '(정해짐 · 대가를 치르고 개혁할 수 있다)' : '(정해짐)') : '(정착 50%에서 정해진다. 맞지 않는 모습을 고르면 정착이 느려진다)'}</b>${formRows}</div>` : ''}
       ${res.length ? `<div class="tvl"><b>낄 수 있는 공명</b>${res.map(([k, R]) => `<span class="chip ${c.res && c.res[k] ? 'ok' : ''}" title="${esc(R.why)}">✨ ${R.name}${c.res && c.res[k] ? '' : c.resCnt && c.resCnt[k] ? ` ${c.resCnt[k]}/${R.years}년` : ''}</span>`).join('')}</div>` : ''}`;
   },
   civResBlock(f) {

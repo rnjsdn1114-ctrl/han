@@ -279,7 +279,7 @@ const UI = {
   },
   stabTable(f) {
     const p = f.parts || {};
-    const extra = { food: f.famine ? '기근' : `순 식량 ${fmt(f.last.netFood, 1)}`, authority: `${STAGES[f.stage].name}${f.isState ? ' · 국가' : ''}`, elite: `충성도 ${fmt(f.elite)}`, war: `전쟁 피로 ${fmt(f.warWeary)}`, integ: `평균 통합 ${fmt(f.integAvg || 0)}%`, conflict: `직할 ${f.regionsN}/${adminCap(f)}`, society: '집단들의 만족 (국가 탭)', legit: `정당성 ${fmt((f.civ && f.civ.legit) || 50)}`, culture: `다른 문화 ${Math.round(((f.civ && f.civ.div) || 0) * 100)}%`, faith: (p.faith || 0) < 0 ? '외래 신앙과 옛 신앙의 충돌' : '충돌 없음', mods: f.mods.map(m => `${m.name} ${m.v > 0 ? '+' : ''}${m.v}(${m.y}년)`).join(', ') || '-' };
+    const extra = { food: f.famine ? '기근' : `순 식량 ${fmt(f.last.netFood, 1)}`, authority: `${STAGES[f.stage].name}${f.isState ? ' · 국가' : ''}`, elite: `충성도 ${fmt(f.elite)}`, war: `전쟁 피로 ${fmt(f.warWeary)}`, integ: `평균 통합 ${fmt(f.integAvg || 0)}%`, conflict: `직할 ${f.regionsN}/${adminCap(f)}`, society: '집단들의 만족 (국가 탭)', legit: `정당성 ${fmt((f.civ && f.civ.legit) || 50)}`, culture: `다른 문화 ${Math.round(((f.civ && f.civ.div) || 0) * 100)}%`, faith: (p.faith || 0) < 0 ? '외래 신앙과 옛 신앙의 충돌' : '충돌 없음', age: typeof ageWhy === 'function' ? ageWhy(f) : '-', slack: typeof slackWhy === 'function' ? slackWhy(f) : '-', mods: f.mods.map(m => `${m.name} ${m.v > 0 ? '+' : ''}${m.v}(${m.y}년)`).join(', ') || '-' };
     return `<table class="eco stab">${Object.keys(STAB_LABELS).map(k => `<tr><td>${STAB_LABELS[k]}</td><td class="muted small">${esc(extra[k])}</td><td class="${(p[k] || 0) >= 0 ? 'pos' : 'neg'}"><b>${(p[k] || 0) >= 0 ? '+' : ''}${p[k] || 0}</b></td></tr>`).join('')}</table>`;
   },
   stabEffects(f) {
