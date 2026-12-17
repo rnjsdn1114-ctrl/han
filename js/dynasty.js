@@ -4,7 +4,7 @@
 // 수치는 모두 [가설]이며 tools/sim.js 로 조정한다. 새 필드(f.coh, f.ruler)는 처음 필요할 때 만든다(옛 저장 호환).
 
 // 단계별 규칙 스위치: 시뮬레이션에서 하나씩 끄고 켜서 각 규칙의 효과를 따로 잰다 (node tools/sim.js --set cohesion=0)
-const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true }; // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
+const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true, natborder: true }; // natborder: 자연국경 규칙(natborder.js) // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
 const COH = {
   start: 72, commandery: 45,
   revert: 0.05,                // 해마다 50 쪽으로 돌아가는 비율

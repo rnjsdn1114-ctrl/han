@@ -177,7 +177,7 @@ function placeVillage(r) {
     if (!pointInPoly([x, y], c) || !GEO.onLandOf(r.id, [x, y])) continue;
     const dC = Math.hypot(x - cx, y - cy); if (dC < 7) continue;
     if (r.vil.some(v => Math.hypot(v.x - x, v.y - y) < 6)) continue;
-    const sc = -NATURE.riverDist([x, y]) * 0.25 - Math.abs(dC - 11) * 0.3 + rng() * 2; // 물가, 중심에서 적당한 거리
+    const sc = -NATURE.riverDist([x, y]) * 0.25 - Math.abs(dC - 11) * 0.3 + rng() * 2 + (typeof vilZoneBonus === 'function' ? vilZoneBonus(x, y) : 0); // 물가, 중심에서 적당한 거리, (자연국경) 강변 들·들·해안 띠
     if (sc > bs) { bs = sc; best = [x, y]; }
   }
   return best;

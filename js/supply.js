@@ -28,7 +28,7 @@ function landMax(r) {
   return Math.min(0.8, LAND_T[r.terrain].max + (n.basin ? 0.08 : 0) + (n.watershed ? 0.04 : 0) - (n.climate === 'cold' ? 0.08 : n.climate === 'cool' ? 0.03 : 0));
 }
 function initLand(r) {
-  const B = LAND_T[r.terrain], n = natureOf(r), rng = seededRng('land:' + r.id);
+  const B = typeof landBaseOf === 'function' ? landBaseOf(r) : LAND_T[r.terrain], n = natureOf(r), rng = seededRng('land:' + r.id);   // 자연국경: 소지형 구성을 섞은 기본값
   const L = {}; for (const k of LAND_KEYS) L[k] = B[k] * (0.85 + rng() * 0.3);
   if (n.basin) { L.farm += 0.06; L.forest -= 0.04; }
   if (n.watershed) { L.farm += 0.03; L.wet += 0.02; }

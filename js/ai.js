@@ -185,7 +185,7 @@ const AI = {
         if (str < def * 1.3) return;
         const r = G.regions[rid];
         const ek = ctlOf(r) && ctlOf(r) !== f.id ? strategicKeys(ctlOf(r))[rid] : null;   // 적의 필수 방어지 = 돌파 목표
-        const score = bonus + (r.pop / 1000) - p.cost * 0.8 + (G.factions[ctlOf(r)] && G.factions[ctlOf(r)].capital === rid ? 3 : 0) + (ek ? Math.min(6, ek.score) * 0.8 : 0);
+        const score = bonus + (r.pop / 1000) - p.cost * 0.8 + (G.factions[ctlOf(r)] && G.factions[ctlOf(r)].capital === rid ? 3 : 0) + (ek ? Math.min(6, ek.score) * 0.8 : 0) + (typeof aiNatBonus === 'function' ? aiNatBonus(f.id, rid) : 0);   // 자연국경: 열린 접경을 줄이는 칸
         if (score > bestScore) { bestScore = score; best = rid; }
       };
       if (enemies.size || exile) {
@@ -241,7 +241,7 @@ function planCampaign(f, enemies) {
     for (const x of near) { mem.push(x); s += armyStrength(x.a); if (s >= def * 1.6 && mem.length >= 2) break; }
     if (s < def * 1.4) continue;
     const ek = strategicKeys(owner)[r.id];
-    const score = r.pop / 1000 + (G.factions[owner].capital === r.id ? 3 : 0) + (ek ? Math.min(6, ek.score) * 0.8 : 0) - mem.reduce((t, x) => t + x.d, 0) / mem.length * 0.5;
+    const score = r.pop / 1000 + (G.factions[owner].capital === r.id ? 3 : 0) + (ek ? Math.min(6, ek.score) * 0.8 : 0) + (typeof aiNatBonus === 'function' ? aiNatBonus(f.id, r.id) : 0) - mem.reduce((t, x) => t + x.d, 0) / mem.length * 0.5;
     if (!best || score > best.score) best = { r, mem, score };
   }
   if (!best) return null;

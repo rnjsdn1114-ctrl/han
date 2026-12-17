@@ -153,7 +153,8 @@ function takeLoss(U, frac, kind, extra) {
 function battle(rid, atk, def, opts = {}) {
   const r = G.regions[rid], rng = opts.rng || rnd;
   let tKey = r.terrain;
-  if (opts.edge && opts.from) { const o = G.regions[opts.from]; if (TERRAIN[o.terrain].def < TERRAIN[tKey].def) tKey = o.terrain; }
+  if (opts.edge && opts.from) { const zt = typeof edgeBattleTerrain === 'function' ? edgeBattleTerrain(rid, opts.from) : null;   // 자연국경: 맞닿은 구역의 지형 (강·고개 보정은 RIVER_CROSS·PASS_ATK가 따로 하므로 더하지 않는다)
+    if (zt) tKey = zt; else { const o = G.regions[opts.from]; if (TERRAIN[o.terrain].def < TERRAIN[tKey].def) tKey = o.terrain; } }
   const T = TERRAIN[tKey];
   const aF = G.factions[atk[0].fid];
   const dFid = def.length ? def[0].fid : ctlOf(r);

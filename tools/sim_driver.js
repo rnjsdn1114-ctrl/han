@@ -118,7 +118,7 @@ var SIM = (function () {
       emerged: fsAll.filter(id => born[id] > 0 && !(G.factions[id] && G.factions[id].origin)).length, topShare300: atT(300, 'topShare'),
       hegemonyChanges: heg, rebounds, topSharePeak: +peak.share.toFixed(3), topPeakT: peak.t, topDrawdown: +dd.toFixed(3),
       hhiEnd: series[series.length - 1].hhi, splits, lifespans, stagnantShare: +(stagnant.size / Math.max(1, fsAll.length)).toFixed(3),
-      allTechAt400: at400.allTech, aliveEnd: liveF().length, aliveMin: Math.min(...counts), techMedYear,
+      allTechAt400: at400.allTech, aliveEnd: liveF().length, natFrontier: typeof naturalFrontier === 'function' && liveF().length ? +(liveF().reduce((s, f) => s + naturalFrontier(f.id), 0) / liveF().length).toFixed(3) : null, aliveMin: Math.min(...counts), techMedYear,
       ev: Object.assign({}, ev), sec: Object.assign({}, sec), events: Object.assign({}, evc), warCauses: Object.assign({}, causes), splitSizes,
     };
   }
