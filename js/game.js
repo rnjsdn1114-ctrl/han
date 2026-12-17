@@ -590,6 +590,18 @@ function build(fid, rid, key) {
   r.queue.push({ k: key, left: B.time });
   return { ok: true, msg: `${r.name}: ${B.name} 공사 시작 (${B.time}년)` };
 }
+// 건설 화면용: 못 짓는 까닭 ('' = 지을 수 있음, 'short' = 자원·노동력만 모자람)
+function buildWhy(f, r, key) {
+  const B = BUILDINGS[key];
+  if (B.future) return `향후 확장 (${STAGES[B.stage].name})`;
+  if (B.stage > f.stage) return `${STAGES[B.stage].name} 단계 필요`;
+  if (B.tech && !hasTech(f, B.tech)) return `기술: ${TECH_BY[B.tech].name}`;
+  if (B.coastal && !r.coastal) return '바닷가 취락에서만';
+  if (bl(r, key) + r.queue.filter(q => q.k === key).length >= maxLevel(f, key)) return '최대 단계';
+  if (!canAfford(f, B.cost, buildCostMult(r, key))) return 'short';
+  if (r.queue.length >= 2) return '공사 자리 꽉 참';
+  return '';
+}
 function costText(cost, m = 1) { return Object.entries(cost).map(([k, v]) => `${RES_NAMES[k]} ${fmt(v * m)}`).join(' · ') || '없음'; }
 function applyBuilding(r, key) {
   r.b[key] = bl(r, key) + 1;
