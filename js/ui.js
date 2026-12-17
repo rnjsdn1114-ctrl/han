@@ -732,7 +732,7 @@ const UI = {
       <div><i class="lg-wild"></i>미개척지 (정착 취락 없음)</div><div><i class="lg-army"></i>군대 (깃발)</div>
       <div><i class="lg-river"></i>강 — 건너서 공격하면 불리</div><div><i class="lg-mt"></i>산악·삼림 — 수비 유리</div></div>`;
   },
-  checklist(list) { return `<ul class="check">${list.map(c => `<li class="${c.ok ? 'ok' : ''}">${c.ok ? '✔' : '○'} ${c.t} <span>${c.v}</span></li>`).join('')}</ul>`; },
+  checklist(list) { return `<ul class="check">${list.map(c => `<li class="${c.ok ? 'ok' : ''}">${c.info ? '◆' : c.ok ? '✔' : '○'} ${c.t} <span>${c.v}</span></li>`).join('')}</ul>`; },
   tab_domestic(f) {
     const ch = stageChecks(f), next = STAGES[f.stage + 1];
     const goals = HISTORIC_STATES.map(H => { const s = historicStatus(f, H); return `<div class="goal"><b>${H.name}</b> <span>${s.coreOk ? '중심지 ✔' : '중심지 ✘'} · 지역 ${s.n}/${H.need}</span>${bar(s.n / H.need * (s.coreOk ? 1 : 0.6), 1)}</div>`; }).join('');
@@ -1066,7 +1066,8 @@ const UI = {
     if (play && r.owner === G.player) {
       html += `<h4>시설</h4><div class="blist">${Object.entries(r.b).filter(([, v]) => v > 0).map(([k, v]) => `<span title="${BUILDINGS[k].desc}">${BUILDINGS[k].icon} ${BUILDINGS[k].name} ${v}</span>`).join('') || '<span class="muted">없음</span>'}
         ${r.queue.map(q => `<span class="q">🔨 ${BUILDINGS[q.k].name} (${q.left}년)</span>`).join('')}</div>
-        <div class="row"><button class="btn sm" onclick="UI.goTab('build')">건설</button><button class="btn sm" onclick="UI.goTab('military')">모집·군사</button></div>`;
+        <div class="row"><button class="btn sm" onclick="UI.goTab('build')">건설</button><button class="btn sm" onclick="UI.goTab('military')">모집·군사</button></div>
+        <h4>마을 ${r.vil.length}/${villageCap(r)}</h4>${(() => { const b = integBlock(G.player, r.id, 'resettle'), A = INTEG_ACTS.resettle; return `<div class="iacts"><button class="btn sm" ${b ? 'disabled' : ''} title="${A.desc}" onclick="UI.integ('resettle')">${A.name}<small>${b || costText(A.cost)}</small></button></div>`; })()}`;
     }
     if (here.length) html += `<h4>이 지역의 군대</h4>${here.map(a => a.fid === G.player ? this.armyCard(a, false) : `<div class="acard other ${play && atWar(G.player, a.fid) ? 'enemy' : ''}"><div class="ahead">${flagHTML(G.factions[a.fid], 14)} <b>${esc(a.name)}</b></div><div class="small">약 ${fmt(Math.round(armySize(a) / 50) * 50)}명</div></div>`).join('')}`;
     html += `<h4>인접 지역</h4><div class="neigh">${GEO.adj[r.id].map(a => { const x = G.regions[a], s = statusOf(x), o = s.fid ? G.factions[s.fid] : null; return `<button onclick="UI.click('${a}')"><i style="background:${o ? o.color : TERRAIN[x.terrain].color}"></i>${x.name}${GEO.riverEdge[r.id + '|' + a] ? ' <span class="rv">〰</span>' : ''}<small>${statusText(s)} · ${TERRAIN[x.terrain].name}</small></button>`; }).join('')}</div>`;

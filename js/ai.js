@@ -70,7 +70,7 @@ const AI = {
     if (f.commandery) { for (const r of regionList()) if (!r.wild && !ctlOf(r) && d[r.id] === 1 && !integBlock(f.id, r.id, 'trade') && acts < 1) { integrate(f.id, r.id, 'trade'); acts++; } return; }
     for (const r of subjects(f.id)) if (acts < 2 && f.regionsN < adminCap(f) && !integBlock(f.id, r.id, 'annex')) { integrate(f.id, r.id, 'annex'); acts++; }
     const cands = regionList().filter(r => !r.wild && !r.owner && (!r.subOf || r.subOf === f.id) && d[r.id] !== undefined && d[r.id] > 0)
-      .sort((a, b) => (b.infl[f.id] || 0) + (isChief(b) ? 15 : 0) - (a.infl[f.id] || 0) - (isChief(a) ? 15 : 0)); // 유력 취락을 먼저 끌어들이면 주변이 따라온다
+      .sort((a, b) => (b.infl[f.id] || 0) + (isChief(b) ? 15 : 0) + gogPull(f, b) - (a.infl[f.id] || 0) - (isChief(a) ? 15 : 0) - gogPull(f, a)); // 유력 취락을 먼저 끌어들이면 주변이 따라온다
     const order = f.personality === 'military' ? ['coerce', 'subjugate', 'tribute', 'trade', 'envoy'] :
       f.personality === 'econ' ? ['subjugate', 'trade', 'tribute', 'marriage', 'envoy'] : ['subjugate', 'marriage', 'protect', 'trade', 'envoy'];
     const maxActs = rnd() < (f.personality === 'diplo' ? 0.6 : 0.4) ? 1 : 0;
@@ -84,6 +84,8 @@ const AI = {
     // 개척
     // 개척은 사람이 넘칠 때(가장 붐비는 직할 취락이 수용력의 82% 이상)나 개척 장려 정책이 있을 때만 한다 (3차)
     const push = owned(f.id).reduce((m, r) => Math.max(m, crowding(r)), 0), fr = f.civ && f.civ.pol && f.civ.pol.frontier;
+    // 사민: 붐비는 취락이 있으면 마을 자리가 남은 직할 칸으로 사람을 옮긴다
+    if (acts < 2 && push >= 0.85 && rnd() < 0.3) { const t = owned(f.id).filter(r => !integBlock(f.id, r.id, 'resettle')).sort((a, b) => crowding(a) - crowding(b))[0]; if (t) { integrate(f.id, t.id, 'resettle'); acts++; } }
     if (acts < 2 && (BAL.frontier ? (push >= 0.82 || fr) && rnd() < (fr ? 0.25 : 0.15) : f.personality !== 'military' && rnd() < 0.15)) {
       const w = regionList().filter(r => r.wild && !integBlock(f.id, r.id, 'colonize')).sort((a, b) => popCap(b) - popCap(a))[0];
       if (w && f.stock.food > 80) integrate(f.id, w.id, 'colonize');

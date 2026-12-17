@@ -1,10 +1,10 @@
 // ===== HAN 게임 상태 · 시스템 (v2: 취락 · 세력권 · 독립 군대) =====
 let G = null;
-const SAVE_KEY = 'han_save_v5';   // v5: 칸 경계가 산줄기·강을 따르도록 바뀌었다(자연경계). 예전 저장은 새 게임 안내
+const SAVE_KEY = 'han_save_v6';   // v6: 만주 칸 확장·칸 안 읍락 수. v5: 칸 경계가 산줄기·강을 따르도록 바뀌었다(자연경계). 예전 저장은 새 게임 안내
 const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
-const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3', 'han_save_v4'];
-const SAVE_VER = 5;
+const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3', 'han_save_v4', 'han_save_v5'];
+const SAVE_VER = 6;
 // ---------- 규칙 난수 ----------
 // 게임 규칙의 무작위는 모두 G.rng(mulberry32 상태, 저장 데이터에 들어간다)에서 나온다. 같은 저장에서 불러오면 같은 미래가 나온다.
 // 화면 표현(애니메이션 등)은 이 난수를 쓰지 않는다. 그림이 결과를 바꾸면 안 된다.
@@ -237,6 +237,13 @@ function villageDrift() {
     if (r.wild) continue;
     const full = crowding(r);
     if (full >= VIL_FOUND_AT && rnd() < 0.08) foundVillage(r);
+    // 옮겨 갈 미개척지가 없을 만큼 붐비면, 여유 있는 이웃 칸(같은 주인 또는 독립)에 사람들이 들어가 마을이 새로 생긴다 [가설]
+    else if (migrationLoad(r) >= MIGRATE_AT && r.pop >= MIGRATE_MIN_POP && !migrationTarget(r) && rnd() < 0.05) {
+      const t = GEO.adj[r.id].map(n => G.regions[n]).filter(x => !x.wild && (ctlOf(x) === ctlOf(r) || !ctlOf(x)) && x.vil.length < villageCap(x) && crowding(x) < 0.6).sort((a, b) => crowding(a) - crowding(b))[0];
+      if (t) { const m = Math.round(r.pop * 0.06); r.pop -= m; t.pop += m; const v = foundVillage(t, true); if (v) { v.share = clamp(m / t.pop, 0.06, 0.15); v.origin = r.id; landShift(t, 0.03);
+        if (typeof annal === 'function') annal('migrate', { r: [r.id, t.id], t: `${r.name}에서 넘친 사람들이 ${t.name}에 들어가 새 마을 '${v.name}'을(를) 이루었다.`, w: 1 });
+        if (G.player && ctlOf(t) === G.player) log(`🌾 ${r.name}에서 넘친 사람들이 ${t.name}에 새 마을 '${v.name}'을(를) 세웠다.`, 'good'); } }
+    }
     else if (full < VIL_ABANDON_AT && r.vil.length && rnd() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
     // 마을은 시간이 지나며 조금씩 커진다 (중심 취락 비중 40% 이상 유지)
     const tot = r.vil.reduce((s, v) => s + v.share, 0);
@@ -610,7 +617,11 @@ const INTEG_ACTS = {
   coerce: { name: '무력 시위', inf: 6, stage: 1, desc: '인접·주둔 군대가 수비력의 2.5배 이상이면 즉시 복속 (호감 -20)' },
   annex: { name: '직접 지배 편입', inf: 15, stage: 2, desc: '복속 3년 이상인 취락을 직접 지배로 바꾼다 (행정 부담 증가)' },
   colonize: { name: '개척', cost: { food: 30, wood: 25, wealth: 10, labor: 20 }, stage: 0, desc: '인접한 미개척지에 2년 후 새 취락 건설 (인구 500)' },
+  resettle: { name: '사민', cost: { food: 25, wealth: 10, labor: 10 }, stage: 1, desc: '붐비는 우리 취락의 사람들을 옮겨 이 칸에 새 마을(읍락)을 세운다 (수용력 +10%, 식량 +4%) [기록: 고구려·낙랑의 사민]' },
 };
+// 사민: 사람이 넘치는 직할 취락에서 이 칸으로 사람을 옮긴다 (마을은 저절로도 생기지만 사민으로 앞당길 수 있다)
+const RESETTLE = { gap: 3, minPop: 1500, minCrowd: 0.6, share: 0.15, max: 400, maxCrowd: 0.9 };   // [가설]
+function resettleSource(fid, rid) { return owned(fid).filter(x => x.id !== rid && x.pop >= RESETTLE.minPop && crowding(x) >= RESETTLE.minCrowd).sort((a, b) => crowding(b) - crowding(a))[0] || null; }
 function nearArmyPower(fid, rid) { return armiesOf(fid).filter(a => a.loc === rid || GEO.adj[rid].includes(a.loc)).reduce((s, a) => s + armyStrength(a), 0); }
 function settlementDefense(r) { return (r.garrison + leadAid(r).reduce((s, o) => s + o.n, 0)) * 0.9 * TERRAIN[r.terrain].def * (1 + 0.2 * bl(r, 'walls')); }
 function integBlock(fid, rid, act) {
@@ -621,6 +632,15 @@ function integBlock(fid, rid, act) {
   if (A.inf && f.influence < A.inf) return `영향력 ${A.inf} 필요`;
   if (A.cost && !canAfford(f, A.cost)) return `필요: ${costText(A.cost)}`;
   const near = controlled(fid).some(x => x.id === rid || GEO.adj[rid].includes(x.id));
+  if (act === 'resettle') {
+    if (r.owner !== fid) return '직접 지배하는 칸에만 사민할 수 있다';
+    if (r.vil.length >= villageCap(r)) return `마을 자리가 없다 (${r.vil.length}/${villageCap(r)})`;
+    if (crowding(r) >= RESETTLE.maxCrowd) return '이 칸도 이미 붐빈다';
+    if (f.resettleY != null && G.year - f.resettleY < RESETTLE.gap) return `사민을 다시 하려면 ${RESETTLE.gap - (G.year - f.resettleY)}년`;
+    if (!resettleSource(fid, rid)) return `옮길 사람이 넘치는 직할 취락이 없다 (인구 ${fmt(RESETTLE.minPop)}·수용력 ${RESETTLE.minCrowd * 100}% 이상)`;
+    if (armiesAt(rid).some(a => atWar(fid, a.fid))) return '적군이 있음';
+    return null;
+  }
   if (act === 'colonize') {
     if (!r.wild) return '미개척지만 개척할 수 있음';
     if (r.colonize) return '이미 개척 중';
@@ -678,6 +698,10 @@ function integrate(fid, rid, act) {
     case 'coerce': followerSway(r, fid, 5); makeSubject(r, fid); addO(-20); msg = `무력 시위에 굴복한 ${r.name}이(가) 복속했다.`; break;
     case 'annex': claim(fid, rid, 50); r.op[fid] = (r.op[fid] || 0); msg = `${r.name}을(를) 직접 지배 지역으로 편입했다.`; break;
     case 'colonize': r.colonize = { fid, left: 2 }; f.colonyY = G.year; msg = `${r.name} 개척을 시작했다. (2년)`; break;
+    case 'resettle': { const src = resettleSource(fid, rid), m = Math.round(Math.min(RESETTLE.max, src.pop * RESETTLE.share)); src.pop -= m; r.pop += m; f.resettleY = G.year;
+      const v = foundVillage(r, true); if (v) { v.share = clamp(m / r.pop, 0.08, 0.15); v.origin = src.id; landShift(r, 0.03); }
+      msg = `${src.name}의 ${fmt(m)}명을 ${r.name}(으)로 옮겨 새 마을${v ? ` '${v.name}'` : ''}을(를) 세웠다 (사민).`;
+      if (typeof annal === 'function') annal('migrate', { f: fid, r: rid, t: msg, w: 1 }); break; }
   }
   if (fid === G.player) log(msg, 'good');
   else if (['subjugate', 'coerce', 'annex'].includes(act) && (r.infl[G.player] || 0) > 10) log(`${f.name}: ${msg}`, 'warn');
@@ -840,7 +864,7 @@ function advanceStage(fid) {
   return { ok: true, msg: `${STAGES[f.stage].name} 단계로 발전! 직접 지배 한도 ${adminCap(f)}, 새 기술·시설·외교가 열렸습니다.` };
 }
 function stateChecks(f) {
-  const q = STATE_REQ;
+  const q = typeof northStateReq === 'function' ? northStateReq(f) : STATE_REQ;   // 오부의 연맹을 이룬 고구려 계열은 조건이 가볍다 (north.js)
   return [
     { t: `정치 단계: ${STAGES[q.stage].name}`, ok: f.stage >= q.stage, v: STAGES[f.stage].name },
     { t: `통합 취락 ${q.settlements}곳 이상`, ok: settlementsN(f) >= q.settlements, v: settlementsN(f) },
@@ -849,7 +873,7 @@ function stateChecks(f) {
     { t: `통치 체계 (${TECH_BY[q.tech].name})`, ok: hasTech(f, q.tech), v: hasTech(f, q.tech) ? '보유' : '없음' },
     { t: `안정도 ${q.stab} 이상`, ok: f.stab >= q.stab, v: fmt(f.stab) },
     formCheck(f, FORM_NEED.state), // 정치적 결속: 인구·땅만으로는 나라가 서지 않는다 (polity.js)
-  ];
+  ].concat(typeof gogCheck === 'function' ? gogCheck(f) : []);
 }
 function historicStatus(f, H) {
   const dir = new Set(owned(f.id).map(r => r.id)), all = new Set(controlled(f.id).map(r => r.id));
