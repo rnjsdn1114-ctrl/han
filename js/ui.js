@@ -668,7 +668,7 @@ const UI = {
     }
     for (const e of events) {
       if (e.y < since) continue;
-      if (e.k === 'found' && e.d && e.d.from && e.r[0] !== e.d.from) { const p = line(e.d.from, e.r[0], 'mig-past', `${yearStr(e.y)} ${e.t}`, -0.15); if (p) p.setAttribute('stroke-opacity', (0.35 + 0.65 * (e.y - since) / HIST_YEARS).toFixed(2)); }
+      if (this.mapMode !== 'war' && e.k === 'found' && e.d && e.d.from && e.r[0] !== e.d.from) { const p = line(e.d.from, e.r[0], 'mig-past', `${yearStr(e.y)} ${e.t}`, -0.15); if (p) p.setAttribute('stroke-opacity', (0.35 + 0.65 * (e.y - since) / HIST_YEARS).toFixed(2)); }
       if (this.mapMode !== 'change') continue;
       const cls = { conquest: 'conq', split: 'split', polity: 'polity', found: 'found', abandon: 'aband' }[e.k]; if (!cls) continue;
       for (const rid of e.r.slice(0, e.k === 'found' ? 1 : 4)) { if (!C(rid)) continue; const g = svgEl('g', { class: 'chg-mark ' + cls, transform: `translate(${C(rid)[0].toFixed(1)},${C(rid)[1].toFixed(1)})`, opacity: (0.35 + 0.65 * (e.y - since) / HIST_YEARS).toFixed(2) }, L); svgEl('circle', { r: e.k === 'polity' || e.k === 'split' ? 14 : 11 }, g); const t = svgEl('title', {}, g); t.textContent = `${yearStr(e.y)} ${e.t}`; }
