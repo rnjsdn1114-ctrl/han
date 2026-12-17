@@ -1,0 +1,226 @@
+/* ===== 계통도 시각화 (js/viz.js) — '고대의 기록물': 먹색·황토 한지, 붓선, 청동·토기 문양 ===== */
+#viz {
+  --ink: #ecdfc4; --dim: #9f8d6e; --gold2: #e9c46a; --sheet: #1b1610;
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; color: var(--ink);
+  background: var(--paper), radial-gradient(ellipse at 50% 40%, #2a2117 0%, #19140e 70%, #120e09 100%);
+  background-size: 360px 360px, 100% 100%;
+}
+#viz .vz-head { display: flex; align-items: center; gap: 16px; padding: 10px 18px 8px; border-bottom: 1px solid #4a3b28; background: linear-gradient(#231b12ee, #1a140ddd); }
+#viz .vz-title h2 { margin: 0; font-size: 21px; color: var(--gold2); letter-spacing: .14em; }
+#viz .vz-title small { color: var(--dim); }
+#viz .vz-tools { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12px; color: var(--dim); }
+#viz .vz-leg { display: inline-flex; align-items: center; gap: 5px; }
+#viz .vz-leg small { color: #7d6d53; margin-right: 6px; font-size: 10.5px; }
+#viz .dot, #vzTip .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: -1px; margin-right: 3px; }
+#viz .lg { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-left: 6px; vertical-align: -2px; border: 1.5px solid #6a5a40; background: #2a2219; }
+#viz .lg.done { background: #b8954f; border-color: var(--gold2); }
+#viz .lg.cur { background: #3c3020; border: 2.5px solid #cf9f4e; border-right-color: #3c3020; }
+#viz .lg.open { background: #3c3020; box-shadow: 0 0 0 2px #cf9f4e66, 0 0 6px #e9c46a; }
+#viz .lg.lock { background: #231d15; opacity: .6; }
+#viz .lg.lost { background: #6b5536; background-image: linear-gradient(115deg, transparent 45%, #120e09 46%, #120e09 52%, transparent 53%); }
+#viz .vz-x { background: #2a2016; border: 1px solid #6a5434; color: var(--ink); padding: 5px 12px; border-radius: 4px; cursor: pointer; font-family: inherit; }
+#viz .vz-x:hover { border-color: var(--gold2); }
+
+/* ---------- 기술 계통도 ---------- */
+.vz-tbody { flex: 1; display: flex; min-height: 0; }
+.vz-tree { flex: 1; min-width: 0; height: 100%; cursor: grab; user-select: none; touch-action: none; }
+.vz-tree.dragging { cursor: grabbing; }
+.vz-side { width: 300px; overflow-y: auto; padding: 10px 14px 20px; border-left: 1px solid #4a3b28; background: #1a140ecc; font-size: 12.5px; }
+.vz-side h3 { color: var(--gold2); margin: 8px 0 4px; }
+.vz-side .chip { display: inline-block; margin: 2px 3px 2px 0; padding: 1px 6px; border: 1px solid #4a3b28; border-radius: 3px; font-size: 11.5px; }
+.vz-side .chip.ok { border-color: #8fc46a; color: #8fc46a; }
+.vz-side .tvl { margin: 6px 0; } .vz-side .tvl > b { display: block; color: #cdb893; font-size: 11.5px; margin-bottom: 2px; }
+.vz-side .tvv { border: 1px solid #3d3225; border-radius: 4px; padding: 4px 6px; margin: 3px 0; } .vz-side .tvv.on { border-color: var(--gold2); } .vz-side .tvv.off { opacity: .6; }
+.vz-side .tvv small, .vz-side .tvv b { display: block; } .vz-side .why { color: var(--warn); display: block; }
+.vz-curbox { border: 1px solid #5a4630; border-radius: 6px; padding: 7px 10px; margin-bottom: 8px; background: #241c13; }
+.vz-curbox small { display: block; color: var(--dim); } .vz-curbox b { font-size: 15px; color: var(--gold2); }
+.vz-curbox.warn b { color: var(--warn); font-size: 13px; }
+.vz-band { opacity: .055; }
+.vz-brlab .rimr { fill: #1c160f; stroke-width: 1.4; stroke-dasharray: 2 2.5; }
+.vz-brlab text { fill: #d8c7a3; font-size: 16px; text-anchor: middle; font-weight: 700; letter-spacing: .2em; }
+.vz-brlab .bg { stroke: #b5a07a; fill: none; stroke-width: 1.3; } .vz-brlab .bg.gf { fill: #b5a07a; stroke: none; } .vz-brlab .bg.gs2 { stroke: #1c160f; fill: none; }
+.vz-rule { fill: #6a563a; opacity: .55; }
+.vz-colh { fill: var(--gold2); font-size: 19px; text-anchor: middle; font-weight: 700; letter-spacing: .14em; }
+.vz-colsub { fill: #8f7d5f; font-size: 12px; text-anchor: middle; }
+.vz-colsep { fill: #5a4a32; opacity: .6; }
+.vz-dag .dg { fill: #7d6a48; stroke: none; } .vz-dag .dg.gs2 { stroke: #2a2016; stroke-width: .8; fill: none; }
+.vz-e { opacity: .32; transition: opacity .15s; } .vz-e.k { opacity: .55; } .vz-e.kk { opacity: .78; }
+.vz-n { cursor: pointer; }
+.vz-n .vz-seal { stroke-width: 1.6; }
+.vz-n .vz-inner { fill: none; stroke: #000; stroke-opacity: .28; stroke-width: 1; stroke-dasharray: 1.2 2; }
+.vz-n .gk { stroke: #1c130a; fill: none; stroke-width: 1.7; stroke-linecap: round; } .vz-n .gk.gf { fill: #1c130a; stroke: none; } .vz-n .gk.gs2 { stroke: #e7cf93; fill: none; stroke-width: .9; }
+.vz-n .go { stroke: #f0dfb8; fill: none; stroke-width: 1.5; stroke-linecap: round; } .vz-n .go.gf { fill: #f0dfb8; stroke: none; } .vz-n .go.gs2 { stroke: #3a2c1a; fill: none; }
+.vz-n .gl { stroke: #8a7a5e; fill: none; stroke-width: 1.3; stroke-linecap: round; opacity: .75; } .vz-n .gl.gf { fill: #6e6049; stroke: none; } .vz-n .gl.gs2 { stroke: #1c160f; fill: none; }
+.vz-gold { fill: none; stroke: #e9c46a; stroke-width: 1.6; }
+.vz-track { fill: none; stroke: #000; stroke-opacity: .45; stroke-width: 4.5; }
+.vz-prog { fill: none; stroke-width: 4.5; stroke-linecap: round; filter: drop-shadow(0 0 3px #e9c46a88); }
+.vz-breath { fill: none; stroke-width: 3; opacity: .55; animation: vzBreath 2.6s ease-in-out infinite; }
+@keyframes vzBreath { 0%, 100% { opacity: .18; stroke-width: 2; } 50% { opacity: .75; stroke-width: 5; } }
+#viz.still .vz-breath { animation: none; opacity: .7; stroke-width: 2.6; }
+.vz-n.st-stage, .vz-n.st-req, .vz-n.st-cond { opacity: .78; }
+.vz-n.st-stage .vz-name, .vz-n.st-req .vz-name, .vz-n.st-cond .vz-name { fill: #a8977a; }
+.vz-name { fill: #f0e3c4; font-size: 16px; text-anchor: middle; font-weight: 700; paint-order: stroke; stroke: #17120c; stroke-width: 3px; }
+.vz-line { fill: #b3a283; font-size: 12.5px; text-anchor: middle; paint-order: stroke; stroke: #17120c; stroke-width: 3px; }
+.vz-line.lk { fill: #d79a5c; }
+.vz-n.cur .vz-line { fill: #e9c46a; }
+.vz-n.st-open .vz-line { fill: #c8d79a; }
+.vz-kd { stroke: #120e09; stroke-width: 1.2; }
+.vz-heard rect { fill: #2c3b2a; stroke: #8fc46a; stroke-width: .8; } .vz-heard text { fill: #b9e09a; font-size: 10px; text-anchor: middle; }
+.vz-route { fill: #2a2219; stroke: #cdb893; stroke-width: 1; } .vz-route.on { fill: #e9c46a; }
+.vz-crackl { fill: none; stroke: #120c06; stroke-width: 2.2; stroke-linejoin: bevel; }
+.vz-n.crack .vz-seal { filter: saturate(.55) brightness(.85); }
+.vz-n.sel .vz-seal { stroke: #fff2c9; stroke-width: 2.6; }
+.vz-n:hover .vz-seal { stroke: #fff2c9; }
+/* 올려 두기: 선행 경로는 금빛, 뒤에 열리는 기술은 푸른빛, 나머지는 흐리게 */
+.vz-tree.hov .vz-n { opacity: .28; } .vz-tree.hov .vz-e { opacity: .08; }
+.vz-tree.hov .vz-n.me, .vz-tree.hov .vz-n.anc, .vz-tree.hov .vz-n.desc { opacity: 1; }
+.vz-tree.hov .vz-n.anc .vz-seal { stroke: #f3cf6c; stroke-width: 3; } .vz-tree.hov .vz-n.desc .vz-seal { stroke: #8fd0e8; stroke-width: 3; }
+.vz-tree.hov .vz-e.anc { opacity: 1; fill: #f3cf6c; filter: drop-shadow(0 0 3px #f3cf6caa); }
+.vz-tree.hov .vz-e.desc { opacity: .95; fill: #8fd0e8; filter: drop-shadow(0 0 3px #8fd0e888); }
+.vz-steps { height: 92px; padding: 4px 18px 6px 18px; border-top: 1px solid #4a3b28; background: #18130dd9; }
+.vz-stephead { font-size: 12px; } .vz-stephead b { color: var(--gold2); margin-right: 10px; } .vz-stephead small { color: var(--dim); }
+.vz-steps-svg { width: 100%; height: 64px; }
+.vz-steps-svg .ax { fill: #8a7350; } .vz-steps-svg .tk { stroke: #8a7350; } .vz-steps-svg .tkl { fill: #8f7d5f; font-size: 9px; text-anchor: middle; }
+.vz-steps-svg .now { stroke: #e9c46a; stroke-dasharray: 2 2; } .vz-steps-svg .nowl { fill: #e9c46a; font-size: 9px; text-anchor: middle; }
+.vz-steps-svg .ms circle { fill: #2a2016; stroke: #c8a35a; } .vz-steps-svg .ms text { font-size: 8px; text-anchor: middle; }
+.vz-steps-svg .tg circle { stroke: #120e09; stroke-width: 1.2; }
+
+/* 툴팁 */
+#vzTip { position: fixed; z-index: 70; display: none; max-width: 360px; padding: 9px 12px 8px; pointer-events: none; font-size: 12.5px; line-height: 1.55; color: #ecdfc4;
+  background: linear-gradient(#2c2318f5, #211a12f5); border: 1px solid #7a6240; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6), inset 0 0 0 3px #1a140d, inset 0 0 0 4px #4a3b2899; }
+#vzTip .vt-h { display: flex; align-items: center; gap: 7px; } #vzTip .vt-h i { width: 11px; height: 11px; border-radius: 50%; } #vzTip .vt-h b { font-size: 15px; color: #f3dfa6; } #vzTip .vt-h small { color: #a8977a; margin-left: auto; }
+#vzTip .vt-st { font-size: 11.5px; color: #a8977a; margin: 1px 0 4px; } #vzTip .vt-st.st-open { color: #c8d79a; } #vzTip .vt-st.st-done { color: #e9c46a; } #vzTip .vt-st.st-cond, #vzTip .vt-st.st-req, #vzTip .vt-st.st-stage { color: #d79a5c; }
+#vzTip .vt-d { margin-bottom: 5px; }
+#vzTip .vt-r { display: flex; gap: 8px; border-top: 1px dotted #4a3b28; padding: 2px 0; } #vzTip .vt-r > span { flex: 0 0 72px; color: #a8977a; font-size: 11.5px; } #vzTip .vt-r > b { font-weight: 400; }
+#vzTip .vt-r.lk > b { color: #e6b07a; } #vzTip em { font-style: normal; } #vzTip .desc-t { color: #8fd0e8; }
+#vzTip .vt-hint { margin-top: 5px; font-size: 10.5px; color: #7d6d53; }
+#vzTip .pos { color: #8fc46a; } #vzTip .neg { color: #e0674c; } #vzTip .muted { color: #a8977a; } #vzTip .gold-text { color: #e9c46a; }
+/* 근거 낙관 배지 */
+.vz-seal { display: inline-block; font-size: 9.5px; line-height: 1; padding: 2px 3px 1px; margin: 0 2px; border: 1.2px solid; border-radius: 2px; letter-spacing: .05em; vertical-align: 1px; font-weight: 700; transform: rotate(-3deg); }
+.vz-seal.rec { color: #e0674c; border-color: #b8322a; background: #b8322a1f; }
+.vz-seal.arc { color: #d9a24a; border-color: #a8742a; background: #a8742a1f; }
+.vz-seal.hyp { color: #9fb0c8; border-color: #6a7a96; background: #6a7a961a; }
+
+/* ---------- 문명 계통도 ---------- */
+.vz-civ { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 1fr) minmax(420px, 1.45fr) minmax(380px, 1.3fr); grid-template-rows: minmax(0, 1fr) 250px; gap: 10px; padding: 10px 14px 12px; }
+.vz-p { position: relative; min-height: 0; display: flex; flex-direction: column; border: 1px solid #4a3b28; border-radius: 8px; padding: 6px 10px 6px; background: #1a140ebb;
+  box-shadow: inset 0 0 0 4px #15100b, inset 0 0 0 5px #3a2e1f; }
+.vz-p::before { content: ''; position: absolute; left: 50%; top: -1px; width: 60px; height: 6px; transform: translateX(-50%); border-radius: 0 0 30px 30px; border: 1px solid #5a4630; border-top: none; background: #1a140e; }
+.vz-p h3 { margin: 2px 0 2px; font-size: 13.5px; color: #e3c98b; letter-spacing: .1em; font-weight: 700; } .vz-p h3 small { color: #8f7d5f; letter-spacing: 0; font-weight: 400; font-size: 11px; margin-left: 6px; }
+.vz-pb { flex: 1; min-height: 0; display: flex; } .vz-pb svg { width: 100%; height: 100%; }
+.vz-p.laws .vz-pb:first-of-type { flex: 1.3; }
+.vz-p.scroll { grid-column: 1 / -1; }
+.vz-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; } .vz-scroll svg { display: block; height: 100%; width: auto; }
+.vz-mcap { text-align: center; font-size: 12.5px; padding: 0 8px 2px; } .vz-mcap b { font-size: 16px; color: #f3dfa6; } .vz-mcap small { display: block; font-size: 10.5px; }
+.vz-mcap .pos { color: #8fc46a; } .vz-mcap .neg { color: #e0674c; }
+#viz [data-tip] { cursor: help; }
+/* 거울 */
+.vz-mir .vz-cring { stroke: #120e09; stroke-width: 1; opacity: .88; } .vz-mir .vz-cring:hover, .vz-mir .vz-fring:hover { opacity: 1; filter: brightness(1.2); }
+.vz-mir .vz-clab { fill: #d8c7a3; font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: #17120c; stroke-width: 3px; } .vz-mir .vz-clab.court { fill: #f3dfa6; font-weight: 700; }
+.vz-mir .vz-fring { stroke: #120e09; stroke-width: .8; opacity: .9; } .vz-mir .vz-fring.cult { stroke: #e9c46a; stroke-width: 1.8; opacity: 1; }
+.vz-mir .vz-flab { fill: #f6ecd2; font-size: 10px; text-anchor: middle; font-weight: 700; paint-order: stroke; stroke: #17120c; stroke-width: 2.5px; pointer-events: none; }
+.vz-mir .vz-mbody { stroke: #2a1f12; stroke-width: 2; }
+.vz-mpat circle { fill: none; stroke: #2a1d0e; stroke-opacity: .55; stroke-width: .9; } .vz-mpat .h { stroke: #2a1d0e; stroke-opacity: .45; stroke-width: .55; fill: none; } .vz-mpat .z { fill: none; stroke: #2a1d0e; stroke-opacity: .6; stroke-width: 1; }
+.vz-mir .vz-rgrid { fill: none; stroke: #f6e6b8; stroke-opacity: .22; stroke-width: .8; } .vz-mir .vz-raxis { stroke: #f6e6b8; stroke-opacity: .25; }
+.vz-mir .vz-radar { fill: #fff3cf; fill-opacity: .28; stroke: #fff1c4; stroke-width: 2; stroke-linejoin: round; }
+.vz-mir .vz-rdot { fill: #2a1d0e; stroke: #fff1c4; stroke-width: 1.5; } .vz-mir .vz-rdot.on { fill: #e9c46a; }
+.vz-mir .vz-rlab { fill: #fff6dc; font-size: 12.5px; font-weight: 700; paint-order: stroke; stroke: #2a1d0e; stroke-width: 3.5px; pointer-events: none; } .vz-mir .vz-rlab.on { fill: #ffe08a; }
+.vz-mir .vz-knob ellipse { fill: #6d5330; stroke: #2a1d0e; stroke-width: 1.2; }
+.vz-mir .vz-numk { fill: #a8977a; font-size: 11px; text-anchor: middle; } .vz-mir .vz-numv { fill: #ecdfc4; font-size: 12px; font-weight: 700; }
+.vz-mir .vz-nbar { fill: #3a2e1f; } .vz-mir .vz-nbar.on { fill: #c8a35a; }
+/* 지층 */
+.vz-strata .vz-layer path { stroke: #1a120a; stroke-width: .8; } .vz-strata .vz-layer:hover path { filter: brightness(1.12); }
+.vz-strata .vz-grit { stroke-opacity: .28; stroke-width: 1; fill: none; }
+.vz-strata .vz-lname { font-size: 12.5px; font-weight: 700; } .vz-strata .vz-lpct { font-size: 12px; text-anchor: end; }
+.vz-strata .vz-riskl { fill: none; stroke: #e0482c; stroke-width: 2; stroke-linejoin: bevel; } .vz-strata .vz-riskr { fill: none; stroke: #e0482c; stroke-width: 1.6; }
+.vz-strata .vz-ghost { fill-opacity: .18; stroke: #cdb893; stroke-dasharray: 3 2.5; stroke-width: 1; } .vz-strata .vz-ghost.up { stroke: #8fc46a; } .vz-strata .vz-ghost.down { stroke: #e0674c; }
+.vz-strata .vz-garr { font-size: 9px; } .vz-strata .pos { fill: #8fc46a; } .vz-strata .neg { fill: #e0674c; }
+.vz-strata .vz-ember { fill: #e0582c; stroke: #ffb05a; stroke-width: .8; } .vz-strata .vz-drop { fill: #5aa6d8; stroke: #bfe6ff; stroke-width: .8; } .vz-strata .vz-calm { fill: #8f7d5f; }
+.vz-strata .vz-att { fill: #ecdfc4; font-size: 12.5px; font-weight: 700; }
+.vz-note { fill: #7d6d53; font-size: 10px; }
+/* 비석 */
+.vz-steles .st-body { fill: #5b5548; stroke: #2a2620; stroke-width: 1.5; } .vz-stele.chg .st-body { fill: #6a5f4a; }
+.vz-stele:hover .st-body { filter: brightness(1.15); }
+.vz-steles .st-base { fill: #3d372d; stroke: #221e18; }
+.vz-steles .st-name { fill: #e6dcc3; font-size: 11px; text-anchor: middle; font-weight: 700; }
+.vz-steles .st-rule { stroke: #2a2620; stroke-width: 1.2; }
+.vz-steles .st-carve { writing-mode: vertical-rl; fill: #241f19; font-size: 15px; font-weight: 700; letter-spacing: .12em; text-anchor: start; paint-order: stroke; stroke: #8a816d; stroke-width: .9px; }
+.vz-steles .st-carve.new { fill: #e9c46a; stroke: #6a4f1a; } .vz-steles .st-carve.ghost { fill: none; stroke: #e9c46a55; stroke-width: .6px; stroke-dasharray: 1.5 1.5; }
+.vz-steles .st-prog { fill: #e9c46a; font-size: 10px; text-anchor: middle; font-weight: 700; }
+.vz-steles .st-sun { fill: #c8792a; stroke: #f3b05a; } .vz-steles .st-ray { stroke: #f3b05a; stroke-width: 1.4; } .vz-steles .st-cool { fill: #1a120a; font-size: 10px; text-anchor: middle; font-weight: 700; }
+/* 죽간 */
+.vz-slips .sl { fill: #c9b27a; stroke: #6a5530; stroke-width: .8; } .vz-slip.empty .sl { fill: #4a4232; stroke: #6a5f48; stroke-dasharray: 2 2; }
+.vz-slips .nd { stroke: #8a7040; stroke-width: 1.4; } .vz-slip.empty .nd { stroke: #5a5040; }
+.vz-slips .sl-t { writing-mode: vertical-rl; fill: #2a1a0a; font-size: 14px; font-weight: 700; letter-spacing: .15em; text-anchor: start; }
+.vz-slips .sl-cord { fill: none; stroke: #8c2f22; stroke-width: 3; stroke-linecap: round; } .vz-slips .sl-knot { fill: #b8422f; }
+.vz-slips .sl-y { fill: #a8977a; font-size: 11px; text-anchor: middle; }
+.vz-slip:hover .sl { filter: brightness(1.1); }
+/* 두루마리 */
+.vz-sc .sc-paper { fill: #cbb588; } .vz-sc { filter: drop-shadow(0 4px 8px #0008); }
+.vz-sc .sc-line { fill: #5a3f22; opacity: .5; }
+.vz-sc .sc-roll { fill: #8a6a40; stroke: #3a2a14; } .vz-sc .sc-rod { fill: #3a2a14; }
+.vz-sc .sc-y { fill: #5a3f22; font-size: 11px; text-anchor: middle; } .vz-sc .sc-y.fut { text-anchor: start; fill: #7a6040; font-style: italic; }
+.vz-sc .sc-seal { fill: #f0e2bf; stroke: #8c2f22; stroke-width: 1.8; } .vz-sc .keep .sc-seal { fill: #b8322a; stroke: #5a1a12; } .vz-sc .sc-seal.f { fill: none; stroke: #8a7050; stroke-dasharray: 3 2; }
+.vz-sc .sc-ic { font-size: 14px; text-anchor: middle; }
+.vz-sc .sc-t { fill: #2a1a0a; font-size: 12.5px; text-anchor: middle; font-weight: 700; }
+.vz-sc .sc-lg { font-size: 11px; text-anchor: middle; fill: #5a3f22; } .vz-sc .sc-lg.pos { fill: #2f6a2a; } .vz-sc .sc-lg.neg { fill: #a02a1a; }
+.vz-sc .sc-src { fill: #8c2f22; font-size: 10px; }
+.vz-sc .forming .sc-t { fill: #7a6448; font-weight: 400; } .vz-sc .sc-div { stroke: #7a6040; stroke-dasharray: 4 3; }
+.vz-sc .sc-m:hover .sc-t { fill: #8c2f22; }
+
+/* ---------- 지도 위 작은 장치 ---------- */
+#map .vz-cult .vz-crim { fill: #120e09; fill-opacity: .55; }
+#map .vz-cult .vz-cc { stroke: #120e09; stroke-width: .35; fill-opacity: .9; }
+#map .vz-cult .vz-cdot { fill: #120e09; }
+#map .vz-cult .vz-grain { opacity: .5; }
+#map .vz-wave .vz-ripple { fill: none; stroke-width: 2.4; transform-box: fill-box; transform-origin: center; animation: vzRipple 2.6s ease-out forwards; opacity: 0; }
+#map .vz-wave .vz-ripple.d2 { animation-delay: .5s; }
+@keyframes vzRipple { 0% { transform: scale(.05); opacity: .9; } 100% { transform: scale(1); opacity: 0; } }
+#map .vz-wave .vz-wline { fill: none; stroke-width: 1.4; stroke-dasharray: 18 100; stroke-dashoffset: 18; opacity: .7; animation: vzWline 2.4s ease-out forwards; }
+@keyframes vzWline { 0% { stroke-dashoffset: 18; opacity: .8; } 100% { stroke-dashoffset: -100; opacity: 0; } }
+#map .vz-wave .vz-wtxt { fill: #fff1c4; text-anchor: middle; paint-order: stroke; stroke: #17120c; stroke-width: .7; animation: vzFade 3s ease-out forwards; }
+@keyframes vzFade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+#yearCard .vz-ycs { display: flex; gap: 4px; margin-top: 4px; }
+.vz-nak { fill: #b8322a; stroke: #5a1a12; stroke-width: 1.4; } .vz-nakt { fill: #f6e6c8; font-size: 16px; text-anchor: middle; font-weight: 700; }
+#yearCard .vz-ycs .vz-inner { fill: none; stroke: #000; stroke-opacity: .3; stroke-dasharray: 1.2 2; }
+#yearCard .vz-ycs .gk { stroke: #1c130a; fill: none; stroke-width: 1.7; stroke-linecap: round; } #yearCard .vz-ycs .gk.gf { fill: #1c130a; stroke: none; } #yearCard .vz-ycs .gk.gs2 { stroke: #e7cf93; fill: none; stroke-width: .9; }
+/* 기술–국가 특성 층 (techciv.js가 있을 때) */
+.vz-aff { pointer-events: none; } .vz-aff-hard { fill: none; stroke: #d79a5c; stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; }
+.vz-adp-t { fill: none; stroke: #000; stroke-opacity: .4; stroke-width: 2.4; } .vz-adp { fill: none; stroke: #9fd8a0; stroke-width: 2.4; stroke-linecap: round; }
+.vz-form { fill: #2a2219; stroke: #a8c8d8; stroke-width: 1; } .vz-form.pre { fill: #a8c8d877; } .vz-form.on { fill: #a8c8d8; }
+.vz-xp .t { fill: #2a2016; } .vz-xp text { fill: #a8977a; font-size: 10.5px; text-anchor: middle; }
+.vz-mir .vz-res path { fill: none; stroke: #e9c46a; stroke-width: 1.4; } .vz-mir .vz-res.on path { fill: #e9c46a; stroke: #6a4f1a; }
+
+/* ---------- 연대기 (js/annalsview.js) ---------- */
+.av-body { flex: 1; display: flex; min-height: 0; }
+.av-nav { width: 210px; overflow-y: auto; padding: 8px 8px 20px; border-right: 1px solid #4a3b28; background: #1a140ecc; }
+.av-nav h4 { margin: 12px 4px 4px; color: var(--dim); font-size: 11px; letter-spacing: .12em; }
+.av-nav button { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; color: var(--ink); padding: 4px 6px; border-radius: 3px; cursor: pointer; font-family: inherit; font-size: 13px; }
+.av-nav button small { display: block; color: #7d6d53; font-size: 10.5px; margin-left: 15px; }
+.av-nav button:hover, .av-nav button.on { border-color: #6a5434; background: #2a2016; }
+.av-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; box-shadow: 0 0 0 1px #0006; }
+.av-main { flex: 1; min-width: 0; overflow-y: auto; padding: 12px 22px 30px; }
+.av-story { max-width: 820px; margin-bottom: 16px; }
+.av-story h2 { color: var(--gold2); margin: 4px 0 0; letter-spacing: .08em; }
+.av-sub { color: var(--dim); margin: 2px 0 10px; font-size: 12.5px; }
+.av-story section { border-left: 2px solid #6a5434; padding: 2px 0 4px 12px; margin: 10px 0; }
+.av-story h3 { margin: 0 0 4px; font-size: 14px; color: #d9b56a; }
+.av-story p { margin: 3px 0; font-size: 13px; line-height: 1.55; }
+.av-story p.ref { cursor: pointer; } .av-story p.ref:hover { color: #fff3d0; }
+.av-tl { max-width: 900px; }
+.av-filter { position: sticky; top: -12px; background: #19140ef2; padding: 6px 0; display: flex; flex-wrap: wrap; gap: 4px; z-index: 1; border-bottom: 1px solid #3a2e20; margin-bottom: 4px; }
+.av-filter button { background: #231b12; border: 1px solid #4a3b28; color: var(--ink); padding: 2px 9px; border-radius: 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+.av-filter button.on { border-color: var(--gold2); color: var(--gold2); }
+.av-e { display: flex; gap: 7px; align-items: baseline; padding: 3px 6px; border-radius: 3px; cursor: pointer; font-size: 12.5px; line-height: 1.45; }
+.av-e:hover { background: #2a2016; } .av-e.on { background: #3a2c18; box-shadow: inset 2px 0 0 var(--gold2); }
+.av-e.w1 { color: #b8a88a; } .av-e.w3 { font-weight: 600; color: #f6e7c2; }
+.av-y { flex: none; width: 82px; color: var(--dim); font-size: 11.5px; text-align: right; }
+.av-i { flex: none; width: 18px; text-align: center; }
+.av-t { flex: 1; }
+.av-why, .av-so { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 8px; border: 1px solid #8a6a3a; color: #e0b86a; }
+.av-so { border-color: #4f7c6a; color: #8fc4ad; }
+.av-side { width: 340px; overflow-y: auto; padding: 10px 14px 20px; border-left: 1px solid #4a3b28; background: #1a140ecc; font-size: 12.5px; }
+.av-side h3 { color: var(--gold2); margin: 6px 0; } .av-side h4 { color: #d9b56a; margin: 14px 0 4px; }
+.av-side a { cursor: pointer; margin-right: 8px; }
+.av-big { font-size: 14px; line-height: 1.55; }
+.av-chain .av-e { background: #221a11; } .av-arrow { text-align: center; color: #8a6a3a; line-height: 1; }

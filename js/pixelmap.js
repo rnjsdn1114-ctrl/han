@@ -7,18 +7,12 @@
 const PIX = (() => {
   const T = 0.5;                                   // 텍셀 하나 = 지도 0.5단위
   const W = Math.ceil(MAP.W / T), H = Math.ceil(MAP.H / T), N = W * H;
-  const C = 4, CW = Math.ceil(W / C) + 1, CH = Math.ceil(H / C) + 1;   // 굵은 격자 (지형 성분 계산용)
 
   // ---------- 잡음 ----------
-  const hash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1013904223) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  const vnoise = (x, y, s) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-  const fbm = (x, y, s, o = 4) => { let t = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < o; i++) { t += a * vnoise(x * f, y * f, s + i * 31); n += a; a *= 0.5; f *= 2.03; } return t / n; };
-  const ridged = (x, y, s, o = 4) => { let t = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < o; i++) { t += a * (1 - Math.abs(2 * vnoise(x * f, y * f, s + i * 37) - 1)); n += a; a *= 0.5; f *= 2.1; } return t / n; };
+  const { hash, vnoise, fbm, ridged } = TN;   // 잡음 함수는 terrain.js (규칙과 같이 쓴다)
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
   const dith = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
-  const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
-  const sstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const { clamp01, sstep } = TN;
 
   // ---------- 색 ----------
   const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
@@ -46,14 +40,14 @@ const PIX = (() => {
     blossom: P('#c4909a'),
     pine: ramp('#1b3022', '#263f2b', '#335136'),
     trunk: P('#36281d'),
-    dry: [ramp('#5e4830', '#6f5838', '#816a45'), ramp('#7a8f3a', '#8ca244', '#9fb552'), ramp('#9a7e37', '#b29443', '#c8a952'), ramp('#7f7768', '#999283', '#b3ad9f')],
-    paddy: [ramp('#4a6f6c', '#5c8380', '#73978a'), ramp('#5f8f3a', '#70a244', '#86b552'), ramp('#a3883b', '#bb9f47', '#d0b455'), ramp('#7c7462', '#958d7a', '#aea692')],
+    dry: [ramp('#6c5638', '#7c6643', '#8d7750'), ramp('#6d8236', '#7d9240', '#8fa54c'), ramp('#9a7e37', '#b29443', '#c8a952'), ramp('#7f7768', '#999283', '#b3ad9f')],
+    paddy: [ramp('#5b8279', '#6b9387', '#80a690'), ramp('#5f8f3a', '#70a244', '#86b552'), ramp('#a3883b', '#bb9f47', '#d0b455'), ramp('#7c7462', '#958d7a', '#aea692')],
     bund: P('#4a3e2c'),
     road: ramp('#6e5d44', '#8a7656', '#a28c66'), path: P('#76654a'), bridge: ramp('#4e3a28', '#6d5238'),
   };
   // 집·건물 색 (역할 문자 → 색)
   const HOUSE = {
-    o: P('#241b13'), R: P('#b99a5e'), r: P('#97784a'), s: P('#6a5434'), e: P('#2c2219'), w: P('#7a6248'), W: P('#93795a'), d: P('#2a2119'), p: P('#5a4030'),
+    o: P('#241b13'), R: P('#dcba70'), r: P('#b48e50'), s: P('#76583a'), e: P('#2c2219'), w: P('#7a6248'), W: P('#93795a'), d: P('#2a2119'), p: P('#5a4030'),
     t: P('#5f686e'), T: P('#454c52'), k: P('#30363b'), b: P('#8b877c'), B: P('#6e6a61'), c: P('#8a5a40'), C: P('#5a6270'), m: P('#7d7a72'),
     f: P('#d8701f'), F: P('#f0b040'), g: P('#8e8a83'), G: P('#b3afa7'), n: P('#c9a65a'), y: P('#3a2c20'), Y: P('#5f4630'),
   };
@@ -91,65 +85,49 @@ const PIX = (() => {
       if (x < W - 1) v = Math.min(v, d[i + 1] + a); if (y < H - 1) { v = Math.min(v, d[i + W] + a); if (x < W - 1) v = Math.min(v, d[i + W + 1] + b); if (x > 0) v = Math.min(v, d[i + W - 1] + b); } d[i] = v; }
     return d;
   }
-  const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const x = ax + t * dx - px, y = ay + t * dy - py; return Math.sqrt(x * x + y * y); };
-  const lineDist = (px, py, pts) => { let m = 1e9; for (let k = 0; k < pts.length - 1; k++) m = Math.min(m, segDist(px, py, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1])); return m; };
-  const TERR_E = { mountain: 0.92, forest: 0.5, hill: 0.52, plain: 0.12, river: 0.06, coast: 0.12, marsh: 0.04 };
-  const TERR_F = { mountain: 0.6, forest: 1, hill: 0.62, plain: 0.12, river: 0.06, coast: 0.14, marsh: 0.08 };
+  const { segDist, lineDist } = TN;
 
   function build() {
     const t0 = performance.now();
     const ids = REGIONS.map(d => d.id), seeds = ids.map(id => GEO.center[id]), terr = REGIONS.map(d => d.terrain);
-    const land = maskOf(g => { polyPath(g, GEO.mainland); g.fill(); polyPath(g, GEO.jeju); g.fill(); });
+    const land = maskOf(g => { polyPath(g, GEO.mainland); g.fill(); polyPath(g, GEO.jeju); g.fill(); polyPath(g, GEO.north); g.fill(); });
+    const landN = maskOf(g => { polyPath(g, GEO.north); g.fill(); });   // 만주 땅: 칸 나누기를 한반도와 따로 한다 (geo.js와 같게)
     const foreign = maskOf(g => { for (const k in FOREIGN_LL) { polyPath(g, FOREIGN_LL[k].map(p => proj(p[0], p[1]))); g.fill(); } });
     // 하천: 상류는 가늘고 하류로 갈수록 넓다. 게임과 같은 잡음 곡선을 쓴다
-    const riverPolys = [];
-    RIVERS_LL.forEach(r => { const pts = r.pts.map(p => proj(p[0], p[1])), n = pts.length - 1; for (let i = 0; i < n; i++) riverPolys.push({ pts: noisyLine(pts[i], pts[i + 1], 0.15, 2, seededRng(r.name + i)), w: r.border ? 1.6 : 0.55 + 1.0 * (n > 1 ? i / (n - 1) : 1), name: r.name }); });
+    const riverPolys = RIVER_POLYS;
     const riverA = maskOf(g => { g.lineCap = 'round'; g.lineJoin = 'round'; for (const rp of riverPolys) { g.lineWidth = rp.w; g.beginPath(); rp.pts.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); } });
     const isLand = i => land[i] > 127, isRiver = i => riverA[i] > 110;
     const seaDist = distField(i => isLand(i)), coastDist = distField(i => !isLand(i));
-    // 굵은 격자: 지형 성분 (뒤틀린 좌표로 섞어 보로노이 경계가 드러나지 않게)
-    const cE = new Float32Array(CW * CH), cF = new Float32Array(CW * CH), cM = new Float32Array(CW * CH), cCold = new Float32Array(CW * CH);
-    const ridge = RIDGE_LL.map(p => proj(p[0], p[1])), ranges = RANGES_LL.map(r => r.map(p => proj(p[0], p[1]))), peaks = PEAKS.map(p => [p[0], ...proj(p[1], p[2])]);
-    const rivXY = riverPolys.map(r => r.pts);
-    const cRiv = new Float32Array(CW * CH);
-    for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) {
-      const x = cx * C * T, y = cy * C * T, j = cy * CW + cx;
-      const wx = x + (fbm(x / 45, y / 45, 11) - 0.5) * 34, wy = y + (fbm(x / 45, y / 45, 23) - 0.5) * 34;
-      // 가까운 4곳의 지형을 거리 가중으로 섞는다
-      const near = [];
-      for (let k = 0; k < seeds.length; k++) { const dx = seeds[k][0] - wx, dy = seeds[k][1] - wy, d = dx * dx + dy * dy; if (near.length < 4 || d < near[3][0]) { near.push([d, k]); near.sort((a, b) => a[0] - b[0]); if (near.length > 4) near.pop(); } }
-      let sw = 0, e = 0, f = 0, m = 0;
-      for (const [d, k] of near) { const w = 1 / Math.pow(d + 40, 1.6); sw += w; e += w * TERR_E[terr[k]]; f += w * TERR_F[terr[k]]; m += w * (terr[k] === 'marsh' ? 1 : terr[k] === 'coast' || terr[k] === 'river' ? 0.25 : 0); }
-      e /= sw; f /= sw; m /= sw;
-      const dR = lineDist(x, y, ridge); let rg = 0.42 * Math.exp(-(((dR / 26)) ** 2));
-      for (const rr of ranges) rg = Math.max(rg, 0.26 * Math.exp(-((lineDist(x, y, rr) / 14) ** 2)));
-      for (const [nm, px, py] of peaks) { const d = Math.hypot(x - px, y - py), big = nm === '한라산' || nm === '백두산'; rg += (big ? 0.55 : 0.3) * Math.exp(-((d / (big ? 9 : 8)) ** 2)); }
-      let dRiv = 1e9; for (const rp of rivXY) dRiv = Math.min(dRiv, lineDist(x, y, rp));
-      cRiv[j] = dRiv;
-      cE[j] = 0.62 * e + rg + 0.16 * (fbm(x / 30, y / 30, 5) - 0.5) - 0.12 * Math.exp(-dRiv / 9);
-      cF[j] = f; cM[j] = m;
-      cCold[j] = clamp01((y - 120) / 700);                                // 0 = 북쪽(추움) … 1 = 남쪽
-    }
-    const bil = (arr, x, y) => { const fx = x / C, fy = y / C, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, j = y0 * CW + x0;
-      return (arr[j] * (1 - tx) + arr[j + 1] * tx) * (1 - ty) + (arr[j + CW] * (1 - tx) + arr[j + CW + 1] * tx) * ty; };
+    // 굵은 격자: 지형 성분은 규칙 쪽 고도장(TERRAIN_FIELD, terrain.js)을 그대로 읽는다. 격자 간격(2단위)이 텍셀 4개와 같다
+    const TF = TERRAIN_FIELD;
+    const bil = (arr, x, y) => TF.bil(arr, x * T, y * T);
     // 텍셀 단위 고도
     const elev = new Float32Array(N), forest = new Float32Array(N), marsh = new Float32Array(N), south = new Float32Array(N), rivD = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!isLand(i)) { elev[i] = -1; continue; }
-      let e = bil(cE, x, y); const mtn = sstep(0.35, 0.7, e);
+      let e = bil(TF.base, x, y); const mtn = sstep(0.35, 0.7, e);
       e += 0.2 * mtn * (ridged(x / 22, y / 22, 7) - 0.55) + 0.035 * (fbm(x / 6, y / 6, 9) - 0.5);
       e *= 0.3 + 0.7 * sstep(0, 14, coastDist[i]);
-      elev[i] = e; forest[i] = bil(cF, x, y); marsh[i] = bil(cM, x, y); south[i] = bil(cCold, x, y); rivD[i] = bil(cRiv, x, y) / T;
+      elev[i] = e; forest[i] = bil(TF.forestW, x, y); marsh[i] = bil(TF.marshW, x, y); south[i] = bil(TF.cold, x, y); rivD[i] = Math.min(bil(TF.rivD, x, y), 1e6) / T;
     }
-    // 텍셀이 속한 생활권 칸 (게임의 보로노이와 같다)
-    const rid = new Int16Array(N).fill(-1);
-    const BK = 16, bw = Math.ceil(W / BK), bh = Math.ceil(H / BK), cand = [];
-    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
-      const x = (bx + 0.5) * BK * T, y = (by + 0.5) * BK * T, ds = seeds.map((s, k) => [Math.hypot(s[0] - x, s[1] - y), k]).sort((a, b) => a[0] - b[0]);
-      const lim = ds[0][0] + BK * T * 1.5; cand.push(ds.filter(d => d[0] <= lim).map(d => d[1]));
-    }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue; const cs = cand[Math.floor(y / BK) * bw + Math.floor(x / BK)], wx = x * T, wy = y * T; let b = -1, bd = 1e9;
-      for (const k of cs) { const d = (seeds[k][0] - wx) ** 2 + (seeds[k][1] - wy) ** 2; if (d < bd) { bd = d; b = k; } } rid[i] = b; }
+    // 언덕 음영(입체감): 두 축척의 경사로 면의 기울기를 구하고, 북서쪽 위에서 비치는 빛과 견준다.
+    // 0.5 = 평지, 1에 가까울수록 해를 받는 비탈, 0에 가까울수록 그늘진 비탈
+    const shade = new Float32Array(N).fill(0.5);
+    { const E = (x, y) => { x = x < 0 ? 0 : x >= W ? W - 1 : x; y = y < 0 ? 0 : y >= H ? H - 1 : y; const v = elev[y * W + x]; return v < 0 ? 0 : v; };
+      const Lx = -0.62, Ly = -0.62, Lz = 0.48, flat = Lz;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue;
+        let gx = 0, gy = 0;
+        for (const [r, wgt] of [[1, 0.3], [3, 0.3], [7, 0.22], [14, 0.18]]) { gx += wgt * (E(x + r, y) - E(x - r, y)) / (2 * r); gy += wgt * (E(x, y + r) - E(x, y - r)) / (2 * r); }
+        const Z = 40, nx = -gx * Z, ny = -gy * Z, nl = Math.sqrt(nx * nx + ny * ny + 1);
+        const d = (nx * Lx + ny * Ly + Lz) / nl;
+        shade[i] = clamp01(0.5 + (d - flat) * 1.5); } }
+    // 텍셀이 속한 생활권 칸: 규칙 쪽 칸 나누기(GEO.labelSea, 자연경계 격자 라벨)를 읽는다. 가장 가까운 격자점의 라벨, 없으면 둘레 격자
+    const rid = new Int16Array(N).fill(-1), GR = GEO.grid;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!isLand(i)) continue;
+      const L = GEO.labelSea[landN[i] > 127 ? 1 : 0], fx = x * T / GR.GS, fy = y * T / GR.GS, ci = Math.round(fx), cj = Math.round(fy);
+      let k = (ci >= 0 && cj >= 0 && ci < GR.GW && cj < GR.GH) ? L[cj * GR.GW + ci] : -1;
+      if (k < 0) { let bd = 1e9; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = ci + di, jj = cj + dj; if (ii < 0 || jj < 0 || ii >= GR.GW || jj >= GR.GH) continue; const kk = L[jj * GR.GW + ii], d = (ii - fx) ** 2 + (jj - fy) ** 2; if (kk >= 0 && d < bd) { bd = d; k = kk; } } }
+      rid[i] = k; }
     // 작은 개울: 산에서 내려와 강이나 바다로 (경사를 따라)
     const stream = new Uint8Array(N);
     const rng = seededRng('streams');
@@ -168,7 +146,7 @@ const PIX = (() => {
       if (ok && path.length > 12) for (const p of path) if (isLand(p) && !isRiver(p)) stream[p] = 1;
     }
     // 바다 쪽 하천 끝: 강 마스크는 육지 안에서만 쓴다
-    S = { land, foreign, riverA, seaDist, coastDist, elev, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
+    S = { land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
     // 산 봉우리 자리 (지역 극대값) · 나무 자리 (지터 격자)
     const mts = [];
     for (let y = 4; y < H - 4; y += 6) for (let x = 4; x < W - 4; x += 6) {
@@ -209,14 +187,21 @@ const PIX = (() => {
   const inClip = (x, y) => x >= clip[0] && y >= clip[1] && x < clip[2] && y < clip[3];
   const put = (x, y, v) => { if (inClip(x, y)) buf[y * W + x] = v; };
   function shadow(rows, x0, y0) { for (let r = 0; r < rows.length; r++) { const row = rows[r]; for (let c = 0; c < row.length; c++) { if (row[c] === '.') continue; const x = x0 + c + 1, y = y0 + r + 1; if (inClip(x, y) && (row[c + 1] === undefined || row[c + 1] === '.' || r === rows.length - 1)) buf[y * W + x] = blendP(buf[y * W + x], [16, 14, 10], 0.38); } } }
+  // 집 둘레의 어두운 테두리: 땅과 맞붙어 보이지 않고 한 채 한 채가 사물로 떨어져 보이게
+  function outline(rows, x0, y0) { const at = (r, c) => r >= 0 && r < rows.length && c >= 0 && c < rows[r].length && rows[r][c] !== '.';
+    for (let r = -1; r <= rows.length; r++) for (let c = -1; c <= (rows[0] || '').length; c++) { if (at(r, c)) continue;
+      if (at(r - 1, c) || at(r + 1, c) || at(r, c - 1) || at(r, c + 1)) { const x = x0 + c, y = y0 + r; if (inClip(x, y)) buf[y * W + x] = blendP(buf[y * W + x], [22, 16, 10], 0.55); } } }
   function blit(rows, x0, y0, colorOf) { for (let r = 0; r < rows.length; r++) { const row = rows[r]; for (let c = 0; c < row.length; c++) { const ch = row[c]; if (ch === '.') continue; const v = colorOf(ch, r, c); if (v != null) put(x0 + c, y0 + r, v); } } }
-  // 그늘(언덕 음영): 북서쪽에서 빛
-  function shadeAt(i, x, y) {
-    const e = S.elev; const l = e[i - 1] ?? e[i], rr = e[i + 1] ?? e[i], u = e[i - W] ?? e[i], d = e[i + W] ?? e[i];
-    return clamp01(0.55 + ((l < -0.5 ? e[i] : l) - (rr < -0.5 ? e[i] : rr) + (u < -0.5 ? e[i] : u) - (d < -0.5 ? e[i] : d)) * 9);
+  // 빛과 그늘의 색: 해 받는 비탈은 따뜻하게, 그늘진 비탈은 푸르스름하게. 높은 곳은 조금 서늘하게
+  const SUN = [246, 226, 170], SHADOW = [14, 24, 40];
+  function lightTint(v, sh, e) {
+    if (sh > 0.52) v = blendP(v, SUN, Math.min(0.3, (sh - 0.52) * 0.6));
+    else if (sh < 0.48) v = blendP(v, SHADOW, Math.min(0.4, (0.48 - sh) * 0.9));
+    if (e > 0.45) v = blendP(v, [70, 84, 96], Math.min(0.16, (e - 0.45) * 0.4));
+    return v;
   }
   const lvl = (v, x, y, n = 4) => Math.min(n - 1, Math.floor(v * n + (dith(x, y) - 0.5)));
-  function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.72 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
+  function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.84 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
 
   // 계절 바탕: 땅·바다·강·눈. 게임 상태와 무관하므로 계절마다 한 번만 칠해 둔다
   const groundCache = [];
@@ -244,11 +229,13 @@ const PIX = (() => {
         const nz = fbm(x / 14, y / 7, 43); if (k > 2 && k < 7 && nz > 0.66 && ((x + y) & 1)) k--;
         if (d >= 2 && d < 3.5 && hash(x, y, 44) < 0.35) { buf[i] = PAL.foam; continue; }
         buf[i] = PAL.sea[k]; if (k <= 4 && hash(x >> 1, y, 45) < 0.004) buf[i] = PAL.sea[k + 2];
+        // 물가 그늘: 북서쪽 빛을 받은 땅이 남동쪽 물에 드리우는 그림자 (뭍이 물 위로 솟아 보이게)
+        if (d0 < 6 && x > 2 && y > 2 && (isLand(i - W - 1) || isLand(i - 2 * W - 2) || isLand(i - 3 * W - 2))) buf[i] = blendP(buf[i], [8, 16, 24], 0.32);
         continue;
       }
       if (isRiver(i)) { const cold = season === 3 && south[i] < 0.45; buf[i] = (cold ? PAL.ice : PAL.river)[hash(x, y, 46) < 0.15 ? 2 : (x + y) & 1 ? 1 : 0]; continue; }
       if (stream[i]) { buf[i] = season === 3 && south[i] < 0.5 ? PAL.ice[1] : PAL.river[1]; continue; }
-      const e = elev[i], sh = shadeAt(i, x, y), mtn = sstep(0.55, 0.72, e + (fbm(x / 9, y / 9, 47) - 0.5) * 0.1);
+      const e = elev[i], sh = S.shade[i], mtn = sstep(0.55, 0.72, e + (fbm(x / 9, y / 9, 47) - 0.5) * 0.1);
       let r;
       if (e > snowLine(i, season) + (fbm(x / 7, y / 7, 48) - 0.5) * 0.12) r = PAL.snow;
       else if (mtn > 0.5) r = e > 0.86 + (fbm(x / 10, y / 10, 49) - 0.5) * 0.16 ? PAL.rock : PAL.rockG[season];
@@ -257,14 +244,14 @@ const PIX = (() => {
       else r = fbm(x / 26, y / 26, 52) > 0.55 ? PAL.meadow[season] : PAL.grass[season];
       // 남쪽 겨울: 눈이 드문드문
       if (season === 3 && r !== PAL.snow && r !== PAL.rock) { const cover = clamp01(1.25 - 1.35 * south[i] + e * 0.6); if (fbm(x / 9, y / 9, 53) * 0.6 + dith(x, y) * 0.4 < cover) { buf[i] = PAL.snow[lvl(sh, x, y)]; continue; } }
-      { const v2 = sh * 0.85 + 0.08 + (fbm(x / 16, y / 16, 54) - 0.5) * 0.35 + (hash(x, y, 57) - 0.5) * 0.08; buf[i] = r[Math.min(3, Math.max(0, Math.floor(v2 * 4 + (dith(x, y) - 0.5) * 0.45)))]; }
+      { const v2 = sh * 1.1 - 0.05 + (fbm(x / 16, y / 16, 54) - 0.5) * 0.3 + (hash(x, y, 57) - 0.5) * 0.08; buf[i] = lightTint(r[Math.min(3, Math.max(0, Math.floor(v2 * 4 + (dith(x, y) - 0.5) * 0.45)))], sh, e); }
       if (r === PAL.marsh[season]) { const w = fbm(x / 4, y / 3, 55); if (w > 0.62) buf[i] = season === 3 ? PAL.ice[0] : PAL.river[w > 0.7 ? 1 : 0]; else if (hash(x, y, 56) < 0.06 && season !== 3) buf[i] = PAL.dry[2][1]; }
     }
   }
 
   // 경작지: 칸의 농지 비중 × 넓이만큼, 중심 취락과 마을에서 가까운 곳부터 채운다.
   // FIELD_SHOW: 데이터의 농지 비중을 얼마나 그대로 그릴지 (1 = 전부). 들판이 논밭으로만 덮이지 않게 줄여 그린다
-  const FIELD_SHOW = 0.65, FIELD_WILD = 0.15;
+  const FIELD_SHOW = 0.45, FIELD_WILD = 0.1;
   function fieldCount(r, k) { const L = landOf(r); return Math.round(S.landN[k] * L.farm * (r.wild ? FIELD_WILD : FIELD_SHOW)); }
   function fieldsFor(r, k, core) {
     const n = fieldCount(r, k);
@@ -272,12 +259,16 @@ const PIX = (() => {
     const pts = [GEO.center[r.id]].concat((r.vil || []).map(v => [v.x, v.y]));
     const [ccx, ccy] = GEO.center[r.id], cand = S.cand[k], mul = S.cMul[k], add = S.cAdd[k], sc = [];
     for (let j = 0; j < cand.length; j++) { const i = cand[j], x = (i % W) * T, y = ((i / W) | 0) * T;
+      if (plotFallow(i)) continue;                                   // 묵정밭·덤불: 논밭이 한 덩어리로 붙지 않게 사이를 비운다
       if (((x - ccx) / 1.3) ** 2 + ((y - ccy) / 0.8) ** 2 <= core * core) continue;
       let d = 1e9; for (const p of pts) { const dd = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (dd < d) d = dd; }
       sc.push([Math.sqrt(d) * mul[j] + add[j], i]); }
     sc.sort((a, b) => a[0] - b[0]);
     return sc.slice(0, n).map(s => s[1]);
   }
+  // 논밭 한 뙈기(7×5 텍셀)의 자리와 그 뙈기를 비워 둘지
+  const plotOf = i => { const x = i % W, y = (i / W) | 0, off = Math.floor(hash(0, (y / 5) | 0, 62) * 7); return [Math.floor((x + off) / 7), (y / 5) | 0, off]; };
+  const plotFallow = i => { const [px, py] = plotOf(i); return hash(px, py, 66) < 0.22; };
   function paintFields(season, fieldSet, k2w) {
     for (const [i, irr, k] of fieldSet) {
       const x = i % W, y = (i / W) | 0; if (!inClip(x, y)) continue;
@@ -287,12 +278,20 @@ const PIX = (() => {
       const R = (paddy ? PAL.paddy : PAL.dry)[wk === 'drought' && season < 3 ? 2 : season];
       const bund = y % 5 === 0 || (x + off) % 7 === 0;
       let v = R[h < 0.33 ? 0 : h < 0.66 ? 1 : 2];
-      if (bund) v = season === 3 && S.south[i] < 0.6 ? PAL.snow[2] : blendP(R[0], [60, 48, 34], 0.45);
+      if (bund) v = season === 3 && S.south[i] < 0.6 ? PAL.snow[2] : blendP(R[0], season === 2 ? [110, 96, 56] : [78, 100, 52], 0.5);   // 두렁: 풀이 난 둑
       else if (wk === 'drought' && season < 3 && hash(x, y, 65) < 0.18) v = PAL.dry[0][0];                 // 가뭄: 갈라진 흙
       else if (!paddy && season < 2 && (y & 1)) v = R[0];
       else if (paddy && season === 0 && hash(x, y, 64) < 0.12) v = PAL.river[2];
       else if (season === 3 && fbm(x / 9, y / 9, 53) * 0.6 + dith(x, y) * 0.4 < clamp01(1.25 - 1.35 * S.south[i])) v = PAL.snow[3];
       buf[i] = v;
+    }
+  }
+  function paintYard(cx, cy, rx, ry, season) {
+    const C2 = season === 3 ? [196, 196, 190] : [152, 130, 90];
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      if (!inClip(x, y)) continue; const i = y * W + x; if (!S.isLand(i) || S.isRiver(i) || S.stream[i]) continue;
+      const d = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2); if (d > 1) continue;
+      if (d < 0.7 || dith(x, y) < (1 - d) * 3.3) buf[i] = blendP(buf[i], C2, 0.42 + (hash(x, y, 91) - 0.5) * 0.12);
     }
   }
   // 물의 해: 큰물은 강가 낮은 땅을 물에 잠기게, 가뭄은 풀빛을 누렇게 바랜다 (칸 단위, 그해의 물)
@@ -378,14 +377,14 @@ const PIX = (() => {
   const SMOKE = ['#9a958c', '#b5b0a6', '#cbc6bc'].map(P);
   const RING_C = ['#b49a68', '#a68d5e', '#7e6844', '#4f4129', '#6f6250'].map(P), INK = P('#1d1812');
   function treeSprite(t, season) {
-    const x = t.x, y = t.y;
+    const x = t.x, y = t.y, sh = S.shade[t.i], tint = v => lightTint(v, sh, 0);
     if (t.conifer) {
       const g = PAL.pine; const rows = TREE_C;
-      shadow(rows, x - 2, y - 6); blit(rows, x - 2, y - 6, ch => ch === 't' ? PAL.trunk : season === 3 && (ch === 'a') ? PAL.snow[3] : ch === 'a' ? g[2] : ch === 'b' ? g[1] : g[0]);
+      shadow(rows, x - 2, y - 6); blit(rows, x - 2, y - 6, ch => ch === 't' ? PAL.trunk : tint(season === 3 && (ch === 'a') ? PAL.snow[3] : ch === 'a' ? g[2] : ch === 'b' ? g[1] : g[0]));
     } else {
       const g = season === 2 ? PAL.autumn[t.k] : PAL.leaf[season];
       const rows = season === 3 ? TREE_W : TREE_D;
-      shadow(rows, x - 2, y - 4); blit(rows, x - 2, y - 4, ch => ch === 't' ? PAL.trunk : g[ch === 'a' ? 2 : ch === 'b' ? 1 : 0]);
+      shadow(rows, x - 2, y - 4); blit(rows, x - 2, y - 4, ch => ch === 't' ? PAL.trunk : tint(g[ch === 'a' ? 2 : ch === 'b' ? 1 : 0]));
       if (season === 0 && t.r < 0.12) put(x - 1, y - 3, PAL.blossom);           // 봄: 진달래·산벚
     }
   }
@@ -401,7 +400,7 @@ const PIX = (() => {
         const rocky = bare ? t < 0.45 + (hash(x, y, 72) - 0.5) * 0.2 : t < 0.12; let v = snow ? PAL.snow[lit ? 3 : 1] : (rocky ? L : G2)[lit ? (c < mid - half * 0.5 ? 3 : 2) : (c > half - 1 ? 0 : 1)];
         if (!snow && !rocky && hash(x, y, 73) < 0.18) v = PAL.pine[lit ? 2 : 0];
         if (c === half || (c === -half && r > 0)) v = snow ? PAL.snow[0] : rocky ? L[0] : PAL.pine[0];
-        buf[y * W + x] = v;
+        buf[y * W + x] = lightTint(v, S.shade[y * W + x], 0);
       }
     }
   }
@@ -445,9 +444,12 @@ const PIX = (() => {
       for (const k of ks) { const r = G.regions[S.ids[k]]; const wk = waterKind(waterOf(r)); k2w[k] = wk;
         if (r.wild) continue; const c = settlementSprites(r, season, list, mode); cores[k] = c; clearE(c.cx, c.cy, (c.outer + 3) * 1.3, (c.outer + 3) * 0.8);
         for (const v of r.vil || []) clearE(v.x / T, v.y / T, 5, 4); }
+      // 취락 마당: 집들 아래만 다져진 흙빛. 가장자리는 점점이 풀로 흩어져 땅과 구분된다
+      for (const k in cores) { const c = cores[k], r = G.regions[S.ids[k]]; paintYard(c.cx, c.cy, (c.outer + 1.5) * 1.3, (c.outer + 1.5) * 0.8, season);
+        for (const v of r.vil || []) paintYard(Math.round(v.x / T), Math.round(v.y / T), 4.5, 3, season); }
       const fieldSet = [];
       for (const k of ks) { const r = G.regions[S.ids[k]], irr = bl(r, 'irrigation') > 0, c = cores[k];
-        for (const i of fieldsFor(r, k, c ? (c.outer + 3) * T : 0)) { if (occ[i]) continue; fieldSet.push([i, irr, k]); occ[i] = 1; } }
+        for (const i of fieldsFor(r, k, c ? (c.outer + 4.5) * T : 0)) { if (occ[i]) continue; fieldSet.push([i, irr, k]); occ[i] = 1; } }
       paintFields(season, fieldSet, k2w);
       paintWater(k2w, season);
       // 길: 같은 세력의 이웃 취락 사이. 도로 시설이 있으면 큰길
@@ -469,7 +471,7 @@ const PIX = (() => {
       else if (o2.ring) drawRing(o2, season);
       else if (o2.pier) { pline([o2.pier[0] + (o2.pier[2] - o2.pier[0]) * 0.6, o2.pier[1] + (o2.pier[3] - o2.pier[1]) * 0.6], [o2.pier[2] + 2, o2.pier[3] + 1], (x, y) => { put(x, y, PAL.bridge[1]); put(x, y + 1, PAL.bridge[0]); }); }
       else if (o2.spr === 'flag') { for (let k = 0; k < 7; k++) put(o2.x, o2.y + k, HOUSE.y); const fc = pack(o2.color), fd = pack(mixc(o2.color, [0, 0, 0], 0.35)); for (let k = 0; k < 4; k++) { put(o2.x + 1 + k, o2.y, fc); put(o2.x + 1 + k, o2.y + 1, k === 3 ? fd : fc); put(o2.x + 1 + k, o2.y + 2, fd); } }
-      else { const tone = hash(o2.x, o2.y, 90); if (o2.spr !== 'sotdae') shadow(SPR[o2.spr], o2.x, o2.y); blit(SPR[o2.spr], o2.x, o2.y, (ch, r) => { const v = SPR_COLOR(season, ch, r); return (ch === 'R' || ch === 'r' || ch === 's') && v === HOUSE[ch] ? (tone < 0.3 ? blendP(v, [70, 60, 40], 0.25) : tone > 0.75 ? blendP(v, [210, 190, 140], 0.18) : v) : v; });
+      else { const tone = hash(o2.x, o2.y, 90); if (o2.spr !== 'sotdae') { shadow(SPR[o2.spr], o2.x, o2.y); outline(SPR[o2.spr], o2.x, o2.y); } blit(SPR[o2.spr], o2.x, o2.y, (ch, r) => { const v = SPR_COLOR(season, ch, r); return (ch === 'R' || ch === 'r' || ch === 's') && v === HOUSE[ch] ? (tone < 0.3 ? blendP(v, [70, 60, 40], 0.25) : tone > 0.75 ? blendP(v, [210, 190, 140], 0.18) : v) : v; });
         if (o2.smoke === 3) { const cx = o2.x + o2.sw - 2; put(cx, o2.y - 1, SMOKE[0]); put(cx + 1, o2.y - 3, SMOKE[1]); put(cx, o2.y - 5, SMOKE[2]); }
         else if (o2.smoke) for (let k = 0; k < 4; k++) put(o2.x + 1 + (k & 1), o2.y - 2 - k * 2, o2.smoke === 2 && k === 0 ? HOUSE.F : HOUSE[k < 2 ? 'g' : 'G']); }
     }

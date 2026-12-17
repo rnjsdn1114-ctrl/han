@@ -38,7 +38,7 @@ const PROV_CULTURE = {
   p_mangyeong: 'mahan', p_yeongsan: 'mahan', p_seomjin: 'mahan', p_naepo: 'mahan', p_geum: 'mahan', p_han_low: 'mahan',
   p_namhan: 'ye', p_bukhan: 'ye', p_yeongdong: 'ye', p_wonsan: 'ye',
   p_hamhung: 'okjeo', p_gwanbuk: 'okjeo', p_gaema: 'okjeo',
-  p_amnok: 'maek', p_chongchon: 'maek',
+  p_amnok: 'maek', p_chongchon: 'maek', p_hun_amnok: 'maek', p_songhua: 'maek', p_liaodong: 'han', // 부여는 맥 문화로 두고 지역 이름만 붙인다 (DECISIONS_north)
   p_daedong: 'han', p_imjin: 'han', p_tamna: 'tamna',
 };
 function baseCulture(r) { const p = provinceOf(r.id); return (p && PROV_CULTURE[p.id]) || 'jin'; }
@@ -179,6 +179,7 @@ function remember(f, k, title, text, o = {}) {
   const c = f.civ; if (!c) return;
   c.mem.push({ y: G.year, k, title, text, legit: o.legit || 0, faith: o.faith || null, w: 1, keep: !!o.keep });
   if (c.mem.length > 40) { const i = c.mem.findIndex(m => !m.keep); if (i >= 0) c.mem.splice(i, 1); }
+  if (G.turn > 0) annalCiv(f, k, title, text, o.cause); // 연대기 (annals.js)
   if (f.isPlayer && G.turn > 0) log(`📜 역사의 기억: ${title}`, 'info', null, 'civ');
 }
 
@@ -207,6 +208,11 @@ function civFxAll(f) {
   if (c.char) add(PATHS[c.char].fx, 0.5 + 0.5 * (c.charStr || 0));
   // 전통
   for (const k in c.trad) add(TRADITIONS[k].fx);
+  // 결속 → 사기·동원 (dynasty.js) [가설]
+  if (typeof cohOf === 'function') { const k = cohOf(f) - 50; add({ morale: k / 5, levy: k / 2500 }); }
+  // 기술 방식 (inst.js)
+  add(varFxAll(f));
+  add(techCivFx(f)); // 기술의 모습·공명 (techciv.js)
   // 정당성 → 영향력
   add({ infl: (c.legit - 50) / 400 });
   return v;
@@ -224,8 +230,17 @@ const TECH_COND = {
   kiln: f => hasBuilding(f, 'workshop') ? null : '수공업 시설이 있어야 한다',
   masonry: f => f.stock.stone >= 20 ? null : '석재 20 이상 비축',
   tools: f => f.stock.iron >= 5 || hasTech(f, 'iron') ? null : '철 5 이상 비축 또는 철기 기술',
+  // 지역 기술 (data.js region: true, 근거 docs/RESEARCH_north.md) — 지리·문화 조건이라 '어려운 길'이 없다
+  maekBow: f => cultureShare(f, 'maek') >= 0.2 || contacts(f).some(o => o.civ && o.civ.court === 'maek') ? null : '맥 문화 20% 이상, 또는 맥 문화 세력과 교류',
+  horse: f => owned(f.id).some(r => ['cool', 'cold'].includes(natureOf(r).climate)) && tcRegs(f).pasture >= 0.15 ? null : '북방(냉량·한랭) 칸과 초지 15% 이상',
+  sanseong: f => { const rs = owned(f.id), n = rs.filter(r => ['hill', 'mountain', 'forest'].includes(r.terrain)).length; return n >= 2 && n / Math.max(1, rs.length) >= 0.4 ? null : '구릉·산악·삼림 칸이 직할의 40% 이상, 2곳 이상'; },
+  ondol: f => owned(f.id).some(r => ['cool', 'cold'].includes(natureOf(r).climate)) ? null : '냉량·한랭 기후 칸을 다스려야 한다',
+  salt: f => owned(f.id).some(r => r.coastal) ? null : '해안 칸을 다스려야 한다',
+  lacquer: f => contacts(f).some(o => (o.commandery && rel(f.id, o.id).trade) || (hasTech(o, 'lacquer') && rel(f.id, o.id).trade)) || sealOf(f) ? null : '낙랑과 교역하거나 인수를 받거나, 이 기술을 아는 세력과 교역',
 };
-function techCond(f, t) { const c = TECH_COND[t.id]; return c ? c(f) : null; }
+// 직할 인구 가운데 한 문화 집단의 몫
+function cultureShare(f, k) { const rs = owned(f.id), P = rs.reduce((s, r) => s + r.pop, 0) || 1; return rs.reduce((s, r) => s + (cgOf(r)[k] || 0) * r.pop, 0) / P; }
+function techCond(f, t) { const c = TECH_COND[t.id], w = c ? c(f) : null; return w && (varBypass(f, t) || TC.hard[t.id]) ? null : w; } // 사회 조건은 '어려운 길'로 비싸게 배울 수 있다 (techciv.js)
 // 교류 상대: 교역·동맹 관계 세력과 이웃 세력
 function contacts(f) {
   const out = new Set();
@@ -237,7 +252,7 @@ function techCost(f, t) {
   let m = 1;
   if (contacts(f).some(o => hasTech(o, t.id))) m -= 0.25;
   if (f.civ && f.civ.trad.openness) m -= TRADITIONS.openness.techDisc;
-  return Math.round(t.cost * m);
+  return Math.round(t.cost * m * varCostMul(f, t) * affMul(f, t) * hardPath(f, t) * (typeof techDiffMul === 'function' ? techDiffMul(f, t) : 1)); // 기술 방식(inst.js) · 확산·첫 개발·다시 배우기 (techkeep.js)
 }
 
 // ---------- 행정 효율 · 슬롯 ----------
@@ -323,7 +338,7 @@ function civYear(f) {
   const commandery = Object.values(G.factions).find(o => o.alive && o.commandery && o.id !== f.id);
   const tradeN = contacts(f).filter(o => rel(f.id, o.id).trade).length + regionList().filter(r => r.ties[f.id] && r.ties[f.id].trade).length / 3;
   const nearCmd = commandery && (neighborsOf(f.id).includes(commandery.id) || rel(f.id, commandery.id).trade);
-  const fTarget = clamp(8 + 12 * tradeN + (nearCmd ? 25 : 0) + 30 * c.faith.foreign + (hasTech(f, 'writing') ? 10 : 0) + (c.pol.commerce ? POLICY2.commerce.foreign : 0) + (c.char === 'trd' ? 8 : 0) + (f.commandery ? 70 : 0), 0, 100);
+  const fTarget = clamp(8 + 12 * tradeN + (nearCmd ? 25 : 0) + 30 * c.faith.foreign + (hasTech(f, 'writing') ? 10 : 0) + (c.pol.commerce ? POLICY2.commerce.foreign : 0) + (c.char === 'trd' ? 8 : 0) + (f.commandery ? 70 : 0) + varSum(f, 'foreign') + techCivSum(f, 'foreign') + northSum(f, 'foreign'), 0, 100);
   c.foreign += (fTarget - c.foreign) * 0.1;
   if (nearCmd) why.push(`낙랑과 맞닿거나 교역 → 외래 문물 +25`);
   // 3. 사회 구성 목표
@@ -337,8 +352,9 @@ function civYear(f) {
     merchant: 0.005 + 0.025 * Math.min(2, cnt('market') / n) + 0.015 * Math.min(2, cnt('port') / n) + Math.min(0.05, (f.last.trade || 0) / 300) + (c.pol.commerce ? 0.02 : 0),
     bonded: 0.02 + Math.min(0.12, c.captives / popAll) + (c.laws.punish === 'compensation' ? LAWS.punish.opts.compensation.bonded : 0),
     local: 0.05 + 0.08 * regs.filter(r => r.integ < 60).length / n + 0.01 * Math.min(6, subs.length) + (c.pol.indirect ? 0.03 : 0) - c.central / 1000,
-    official: (hasTech(f, 'authority') ? 0.006 : 0) + (hasTech(f, 'writing') ? 0.008 : 0) + (hasTech(f, 'records') ? 0.012 : 0) + (hasTech(f, 'admin') ? 0.01 : 0) + (c.laws.code === 'written' ? 0.01 : 0) + (c.pol.direct ? 0.01 : 0) + (f.commandery ? 0.04 : 0),
+    official: (hasTech(f, 'authority') ? 0.006 : 0) + (hasTech(f, 'writing') ? 0.008 : 0) + (hasTech(f, 'records') ? 0.012 : 0) + (hasTech(f, 'admin') ? 0.01 : 0) + (c.laws.code !== 'custom' ? 0.01 : 0) + (c.pol.direct ? 0.01 : 0) + (f.commandery ? 0.04 : 0),
   };
+  varSoc(f, T); techCivSoc(f, T); northSoc(f, T);
   let tot = 0; for (const k of SOC_KEYS) { T[k] = Math.max(0.002, T[k]); tot += T[k]; }
   for (const k of SOC_KEYS) c.soc[k] += (T[k] / tot - c.soc[k]) * 0.08;
   c.socTarget = Object.fromEntries(SOC_KEYS.map(k => [k, T[k] / tot]));
@@ -346,6 +362,7 @@ function civYear(f) {
   let cen = 5 + 3.5 * f.stage + 250 * c.soc.official + (hasTech(f, 'records') ? 8 : 0) + Math.min(10, cnt('road') * 2) - 60 * c.soc.local - 25 * c.soc.clan;
   for (const k in c.laws) cen += LAWS[k].opts[c.laws[k]].central || 0;
   for (const k in c.pol) cen += (POLICY2[k].central || 0) * c.eff;
+  cen += varSum(f, 'central') + techCivSum(f, 'central') + northSum(f, 'central');
   c.central += (clamp(cen, 0, 95) - c.central) * 0.15;
   // 5. 집단 태도 (−50~+50): 법·정책·신앙·사정
   const att = Object.fromEntries(SOC_KEYS.map(k => [k, 0]));
@@ -353,6 +370,7 @@ function civYear(f) {
   for (const k in c.laws) addA(LAWS[k].opts[c.laws[k]].att);
   if (c.pending) addA(LAWS[c.pending.k].opts[c.pending.o].att, 0.5);
   for (const k in c.pol) addA(POLICY2[k].att);
+  addA(varAtt(f)); addA(techCivAtt(f)); addA(societyAtt(f)); // 사회의 요구를 기다리거나 받아들여진 집단 (society.js)
   addA({ farmer: f.famine ? -20 : 0, bonded: -10 - 40 * c.soc.bonded, clan: c.forced && G.year - c.forced.y < 10 ? -10 : 0, local: -c.central / 8 + 5, noble: c.legit / 10 - 5, merchant: Math.min(10, (f.last.trade || 0) / 4) - 3, official: c.central / 10 - 3 });
   if (c.faith.foreign > 0.15 && !c.trad.syncretism) addA({ clan: -6, noble: -3 });
   for (const k of SOC_KEYS) att[k] = clamp(Math.round(att[k]), -50, 50);
@@ -370,6 +388,7 @@ function civYear(f) {
   if (c.char === 'rit') ft.ancestor += 0.05;
   if (c.soc.noble > 0.07) ft.ancestor += 0.04;
   if (c.foreign >= 30) ft.foreign += 0.25 * (c.foreign - 30) / 70;
+  techCivFaith(f, ft);
   let ftot = 0; for (const k in ft) ftot += ft[k];
   const fRate = c.pol.rites ? 0.08 : 0.04;
   for (const k in c.faith) c.faith[k] += (ft[k] / ftot - c.faith[k]) * fRate;
@@ -385,6 +404,7 @@ function civYear(f) {
   for (const k in c.laws) lg += LAWS[k].opts[c.laws[k]].legit || 0;
   for (const k in c.pol) lg += (POLICY2[k].legit || 0) * c.eff;
   for (const k in c.trad) lg += TRADITIONS[k].legit || 0;
+  lg += varSum(f, 'legit') + techCivSum(f, 'legit') + northSum(f, 'legit');
   for (const m of c.mem) { lg += m.legit * m.w; if (!m.keep) m.w *= 0.97; }
   if (c.char === 'rit') lg += 6;
   if (hasTech(f, 'calendar')) lg += 4;
@@ -397,6 +417,7 @@ function civYear(f) {
     trd: Math.min(1.8, ((f.last.trade || 0) + (f.last.tribIn || 0)) / Math.max(3, f.last.wealth || 1) * 2) + cnt('market') / n + cnt('port') / n + c.soc.merchant * 12 + (c.pol.commerce ? 1 : 0) + regs.filter(r => r.coastal).length / n * 0.6,
     rit: Math.min(2, cnt('altar')) * 0.5 + Math.max(0, c.legit - 45) / 25 + (c.soc.noble > 0.07 ? 0.5 : 0) + (c.pol.rites ? 1 : 0) + (c.faith[c.cult] || 0) * 2,
   };
+  techCivPath(f, inc);
   for (const k in c.path) c.path[k] = c.path[k] * 0.95 + inc[k];
   const ord = Object.keys(c.path).sort((a, b) => c.path[b] - c.path[a]), top = ord[0];
   const str = (c.path[top] - c.path[ord[1]]) / Math.max(1, c.path[top]);
@@ -422,7 +443,7 @@ function civYear(f) {
     p.prog += Math.max(4, lawSpeed(f) - opp * 2);
     if (p.prog >= 100) {
       c.laws[p.k] = p.o; c.lawSince[p.k] = G.year; c.pending = null;
-      remember(f, 'law', `제도 확립: ${LAWS[p.k].name} — ${O.name}`, O.desc + (O.hist ? ' ' + O.hist : ''), { legit: O.legit ? 2 : 0 });
+      remember(f, 'law', `제도 확립: ${LAWS[p.k].name} — ${O.name}`, O.desc + (O.hist ? ' ' + O.hist : ''), { legit: O.legit ? 2 : 0, cause: lawCause(f, p.k, p.o) });
       if (f.isPlayer) log(`⚖ ${LAWS[p.k].name}: '${O.name}'이(가) 뿌리내렸다.`, 'good', null, 'civ');
     }
   }
@@ -434,7 +455,7 @@ function civYear(f) {
   // 13. 갈등: 무게 있는 집단의 큰 불만
   for (const g of SOC_KEYS) {
     const share = c.soc[g] * SOC[g].w / W;
-    if (share < 0.12 || att[g] > -20 || Math.random() > 0.2) continue;
+    if (share < 0.12 || att[g] > -20 || rnd() > 0.2) continue;
     conflictEvent(f, g);
   }
   // 14. 이웃: 같은 국가 제례·문화는 가까워지고, 군사 국가는 경계받는다
@@ -469,7 +490,7 @@ function civYear(f) {
   c.why = why;
   civDirty(f);
 }
-function conflictEvent(f, g) {
+function conflictEvent(f, g, cause) {
   const c = f.civ, name = SOC[g].name;
   let t;
   if (g === 'noble' || g === 'local') {
@@ -485,6 +506,9 @@ function conflictEvent(f, g) {
     addMod(f, `${name}의 불만`, -3, 2);
     t = `${name}의 불만이 커졌다 — 안정도 −3 (2년)`;
   }
+  // 연대기: 갈등의 까닭 = 미뤄 둔 요구, 아니면 그 집단에 가장 불리한 현행 법·정책이 자리 잡은 기록
+  if (!cause) { const hurt = Object.keys(c.laws).map(k => [LAWS[k].opts[c.laws[k]], (LAWS[k].opts[c.laws[k]].att || {})[g] || 0]).concat(Object.keys(c.pol).map(k => [POLICY2[k], (POLICY2[k].att || {})[g] || 0])).sort((a, b) => a[1] - b[1])[0]; cause = idOf(hurt && hurt[1] < 0 ? annalFind(e => (e.k === 'law' || e.k === 'demand') && e.f.includes(f.id) && e.t.includes(hurt[0].name), 200) : null); }
+  annal('conflict', { f: f.id, t: `${f.name}: ${t}.`, c: [cause], w: 2, d: { g } });
   if (f.isPlayer) log(`🔥 사회 갈등: ${t}. (태도 ${c.att[g]})`, 'bad', null, 'civ');
 }
 
@@ -525,6 +549,7 @@ const AI_LAW = {
 };
 function civAI(f) {
   const c = civOf(f), pers = AI_POL[f.personality] ? f.personality : 'econ';
+  societyAI(f); // 사회의 요구에 먼저 답한다 (society.js)
   if (G.turn % 3 !== (f.id.length % 3)) return;
   // 정책: 상황 우선
   const want = [];
@@ -537,8 +562,8 @@ function civAI(f) {
   // 전쟁이 끝났으면 동원을 푼다
   if (c.pol.mobilize && !warsOf(f.id).length && !policyBlock(f, 'mobilize')) togglePolicy(f.id, 'mobilize');
   // 법: 불만이 크지 않을 때 한 가지씩
-  if (!c.pending && f.stab > 45) for (const [k, o] of AI_LAW[pers]) if (!lawBlock(f, k, o)) { proposeLaw(f.id, k, o); break; }
+  if (!c.pending && f.stab > 45) for (const [k, o0] of AI_LAW[pers]) { const o = lawFitPick(f, k, o0); if (lawBlock(f, k, o)) continue; proposeLaw(f.id, k, o); break; }
 }
 
 // 효과 이름 (화면 표시용)
-const FX_NAMES = { food: '식량', wealth: '재화', trade: '교역', tax: '세수', levy: '동원', adminCap: '직할 한도', integ: '통합', stab: '안정도', infl: '영향력', growth: '인구 증가', rp: '연구', labor: '노동력', morale: '사기', atk: '공격', def: '방어', prod: '목재·석재', ironMul: '철', storage: '저장', supplyDrain: '보급 소모', range: '보급 거리', buildCost: '건설비 절감', wallMax: '성벽 한도', wallMul: '성벽' };
+const FX_NAMES = { food: '식량', wealth: '재화', trade: '교역', tax: '세수', levy: '동원', adminCap: '직할 한도', integ: '통합', stab: '안정도', infl: '영향력', growth: '인구 증가', rp: '연구', labor: '노동력', morale: '사기', atk: '공격', def: '방어', prod: '목재·석재', ironMul: '철', storage: '저장', supplyDrain: '보급 소모', range: '보급 거리', buildCost: '건설비 절감', wallMax: '성벽 한도', wallMul: '성벽', arc: '궁병', cav: '기병', defRough: '험지 방어', coldAdapt: '추위 적응', garrison: '수비대' };

@@ -47,7 +47,7 @@ function soilScar(r) { const L = landOf(r); return Math.max(0, L.base - L.soil);
 function scarYears(r) { const d = soilScar(r); return d < 3 ? 0 : Math.ceil(Math.log(3 / d) / Math.log(0.88)); }
 // 다음 해의 물을 정한다 (턴이 끝날 때). 플레이어는 그해 조건을 보고 계획할 수 있다.
 function waterYear() {
-  const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2;
+  const gs = () => (rnd() + rnd() + rnd() - 1.5) * 2;
   const W = G.water || (G.water = {});
   W._g = 0.5 * (W._g || 0) + 0.5 * gs();
   const keys = new Set(regionList().map(waterKey));
@@ -56,6 +56,7 @@ function waterYear() {
   // 수계 단위로 기록 (새로 시작된 큰물·가뭄만)
   const fl = [], dr = [];
   for (const k of keys) { const now = waterKind(W[k]); if (k.startsWith('기후:')) continue; if (now === 'flood' && before[k] !== 'flood') fl.push(k); if (now === 'drought' && before[k] !== 'drought') dr.push(k); }
+  fl.forEach(k => annalWater('flood', k)); dr.forEach(k => annalWater('drought', k)); // 연대기
   if (G.player && (fl.length || dr.length)) {
     const mine = new Set(regionList().filter(r => ctlOf(r) === G.player).map(waterKey));
     const tag = k => mine.has(k) ? `${k}(우리 땅)` : k;

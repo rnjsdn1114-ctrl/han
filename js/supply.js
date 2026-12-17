@@ -28,7 +28,7 @@ function landMax(r) {
   return Math.min(0.8, LAND_T[r.terrain].max + (n.basin ? 0.08 : 0) + (n.watershed ? 0.04 : 0) - (n.climate === 'cold' ? 0.08 : n.climate === 'cool' ? 0.03 : 0));
 }
 function initLand(r) {
-  const B = LAND_T[r.terrain], n = natureOf(r), rng = seededRng('land:' + r.id);
+  const B = typeof landBaseOf === 'function' ? landBaseOf(r) : LAND_T[r.terrain], n = natureOf(r), rng = seededRng('land:' + r.id);   // 자연국경: 소지형 구성을 섞은 기본값
   const L = {}; for (const k of LAND_KEYS) L[k] = B[k] * (0.85 + rng() * 0.3);
   if (n.basin) { L.farm += 0.06; L.forest -= 0.04; }
   if (n.watershed) { L.farm += 0.03; L.wet += 0.02; }
@@ -177,7 +177,7 @@ function supplyTick(a, s) {
   const drain = 14 * clamp(1 + (fx(f, 'supplyDrain') || 0), 0.5, 1.5);
   const own = c === a.fid || (c && rel(a.fid, c).alliance);
   const starving = f.stock.food <= 0;   // 창고가 비면 보급선이 있어도 실어 보낼 식량이 없고, 굶는 우리 땅에서는 거둘 것도 적다
-  let d = 32 * (starving ? 0 : line) + 22 * fr * (starving && own ? 0.3 : 1) - drain * winterDrain(r, s, own) - (starving ? 8 : 0);
+  let d = 32 * (starving ? 0 : line) + 22 * fr * (starving && own ? 0.3 : 1) - drain * winterDrain(r, s, own, f) - (starving ? 8 : 0);
   if (own && line > 0 && !starving) d = Math.max(d, 12);
   a.supply = clamp(a.supply + d, 0, 100);
   a.sup = { line: Math.round(line * 100), forage: Math.round(fr * 100), d: Math.round(d) };

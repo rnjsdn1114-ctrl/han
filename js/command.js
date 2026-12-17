@@ -89,7 +89,7 @@ function projectSupply(a, path) {
   const tick = rid => {
     const r = G.regions[rid], c = ctlOf(r), own = c === a.fid || (c && rel(a.fid, c).alliance);
     const line = supplyLineAt(a.fid, rid), fr = clamp(forageCap(rid, s) / size, 0, 1);
-    let d = 32 * line + 22 * fr - drain0 * winterDrain(r, s, own);
+    let d = 32 * line + 22 * fr - drain0 * winterDrain(r, s, own, f);
     if (own && line > 0) d = Math.max(d, 12);
     sup = clamp(sup + d, 0, 100); low = Math.min(low, sup); s = (s + 1) % 4; n++;
   };
@@ -110,6 +110,7 @@ const PURSUE_AT = { aggr: 1.0, mob: 1.0, reck: 0, caut: 2.5, def: 2.0, none: 1.5
 function afterVictory(winners, losers) {
   for (const w of winners) {
     if (!G.armies[w.id] || !w.order || w.order.type === 'retreat' || w.order.type === 'pursue' || latOf(w) === 'strict') continue;
+    { const sg = typeof siegeAt === 'function' && siegeAt(w.loc); if (sg && sg.aFid === w.fid) continue; }   // 성을 에워싼 군대는 쫓지 않는다 (battlefx.js)
     const pers = persOf(w), lat = latOf(w);
     let best = null;
     for (const l of losers) {
@@ -151,7 +152,7 @@ function winterCost(from, to) {
   const c = climOf(to), r = G.regions[to];
   return ({ cold: 0.5, cool: 0.25 }[c] || 0) + (r.terrain === 'mountain' && c !== 'warm' ? 0.3 : 0);
 }
-function winterDrain(r, s, own) { if (s !== 3 || own) return 1; const c = natureOf(r).climate; return c === 'cold' ? 1.3 : c === 'cool' ? 1.15 : 1; }
+function winterDrain(r, s, own, f) { if (s !== 3 || own) return 1; const c = natureOf(r).climate, m = c === 'cold' ? 1.3 : c === 'cool' ? 1.15 : 1; return 1 + (m - 1) * (1 - (f ? fx(f, 'coldAdapt') : 0)); } // 쪽구들: 늘어나는 몫을 줄인다
 function coldLoss(r, s, own) {
   if (s !== 3 || own) return 0;
   const c = natureOf(r).climate;
@@ -228,7 +229,219 @@ function levyTick() {
     const r = G.regions[a.levyOf];
     a.morale = Math.min(a.morale, LEVY_MORALE);
     if (!r || r.subOf !== a.fid) levyHome(a, '복속이 풀려 고향으로 흩어졌다.');
-    else if ((r.op[a.fid] || 0) < -10 && Math.random() < 0.25) levyHome(a, '고향의 민심이 돌아서 흩어졌다.');
+    else if ((r.op[a.fid] || 0) < -10 && rnd() < 0.25) levyHome(a, '고향의 민심이 돌아서 흩어졌다.');
     else if (!warsOf(a.fid).length) levyHome(a, '전쟁이 끝나 고향으로 돌아갔다.');
   }
+}
+
+// ---------- 장수와 병사 (자율성 2단계) [가설] ----------
+// 야망(지휘관 1~10): 높을수록 공을 탐하고 보상을 요구하며, 해마다 충성이 조금씩 깎인다.
+// 유대(군대 0~100): 병사가 장수를 따르는 정도. 같은 장수 아래 해가 쌓이고 이기고 빼앗을수록 오른다.
+//   장수가 바뀌거나 지거나 굶거나 급료가 밀리면 내린다. 높으면 사기 상한이 오르고 잘 무너지지 않는다.
+//   대신 병사는 나라보다 장수를 따른다: 장수가 이탈하면 유대만큼 병사가 함께 떠난다.
+// 공적(지휘관): 승리·점령으로 쌓인다. 야망 높은 장수는 공이 쌓이면 보상(재화·봉토·원정 재량)을 요구한다.
+const AMB_BASE = { reck: 6, aggr: 6, mob: 5, def: 3, caut: 3 };
+const BOND_LOYAL = 60;                       // 이 이상이면 병사가 나라보다 장수를 따른다
+const DEMAND_AMB = 6, DEMAND_MERIT = 6, DEMAND_GAP = 5;
+function ambOf(c) { if (c.amb === undefined) c.amb = clamp(Math.round((AMB_BASE[c.pers] || 4) + rand(-1, 2)), 1, 10); return c.amb; }
+function bondOf(a) { if (a.bond === undefined) { a.bond = a.cmd ? 30 : 0; a.bondCmd = a.cmd || null; } return a.bond; }
+function addBond(a, d) { bondOf(a); a.bond = clamp(Math.round(a.bond + d), 0, 100); }
+function addMerit(c, d) { c.merit = Math.max(0, Math.round((c.merit || 0) + d)); }
+function armyMoraleCap(a) { return Math.min(100, moraleCap(G.factions[a.fid]) + Math.round(bondOf(a) / 10)); }
+// 여러 군대의 병력 가중 평균 유대 (전투 측)
+function sideBond(arr) { const n = arr.reduce((s, a) => s + armySize(a), 0); return n ? arr.reduce((s, a) => s + bondOf(a) * armySize(a), 0) / n : 0; }
+// 지휘관이 바뀌면 병사와의 유대는 30%만 남는다
+function bondOnCmd(a, c) {
+  bondOf(a);
+  const id = c ? c.id : null;
+  if (id && a.bondCmd !== id) { a.bond = Math.round(a.bond * 0.3); a.bondCmd = id; }
+}
+// 해마다: 같은 장수 아래 +2~4, 장수 없음 −8, 급료 체불 −12, 굶주림 −5. 동원군은 고향을 따르므로 오르지 않는다
+function bondYear() {
+  for (const a of Object.values(G.armies)) {
+    const f = G.factions[a.fid]; if (!f) continue;
+    const c = cmdOf(a);
+    let d = c ? 2 + Math.floor(ambOf(c) / 4) : -8;
+    if (f.stock.wealth < 0) d -= 12;
+    if (a.supply < 30) d -= 5;
+    if (a.levyOf) d = Math.min(d, 0);
+    addBond(a, d);
+  }
+}
+function bondText(a) {
+  const b = bondOf(a);
+  return b >= BOND_LOYAL ? '병사들이 나라보다 장수를 따른다' : b >= 30 ? '병사들이 장수를 믿는다' : '병사들이 장수를 잘 모른다';
+}
+// 봉토: 지휘관에게 내린 직할 칸. 장수가 죽거나 떠나거나 땅 주인이 바뀌면 풀린다
+function fiefHolder(r) { const c = r.fief && G.chars && G.chars[r.fief]; return c && c.fid === r.owner ? c : null; }
+function fiefTick() {
+  for (const r of regionList()) if (r.fief && !fiefHolder(r)) { const c = G.chars && G.chars[r.fief]; if (c && c.fief === r.id) c.fief = null; r.fief = null; }
+  for (const c of Object.values(G.chars || {})) if (c.fief && (!G.regions[c.fief] || G.regions[c.fief].fief !== c.id)) c.fief = null;
+}
+
+// ---------- 요구 ----------
+// 무엇을 요구할지: 전쟁 중이고 재량이 위임이 아니면 원정 재량, 공이 아주 크고 줄 땅이 있으면 봉토, 아니면 재화
+function demandFor(c, a, f) {
+  const amt = 20 + 2 * Math.min(20, c.merit || 0);
+  if (warsOf(f.id).length && latOf(a) !== 'free') return { kind: 'campaign', amt: 0 };
+  if ((c.merit || 0) >= 14 && !c.fief) {
+    const land = owned(f.id).filter(r => r.id !== f.capital && !r.fief).sort((x, y) => hops(a.loc, x.id) - hops(a.loc, y.id));
+    if (owned(f.id).length >= 3 && land.length) return { kind: 'fief', amt: 0, rid: land[0].id };
+  }
+  return { kind: 'wealth', amt };
+}
+const DEMAND_KIND = {
+  wealth: { name: '재화', ask: d => `재화 ${d.amt}을(를) 상으로 달라고 한다`, grant: d => `재화 −${d.amt}, 충성 +12` },
+  fief: { name: '봉토', ask: d => `${G.regions[d.rid].name}을(를) 봉토로 달라고 한다`, grant: d => `${G.regions[d.rid].name} 통합 −15, 충성 +20 (봉토를 가진 동안 해마다 충성 +1)` },
+  campaign: { name: '원정 재량', ask: () => '전장의 일은 자기에게 맡겨 달라고 한다', grant: () => '재량이 위임으로 바뀐다, 충성 +8' },
+};
+function refuseText(c) { return `충성 −${6 + ambOf(c)}`; }
+function demandOk(f, c, a, d) {
+  if (!c || !a || c.fid !== f.id || a.fid !== f.id || a.cmd !== c.id) return false;
+  if (d.kind === 'wealth') return f.stock.wealth >= d.amt;
+  if (d.kind === 'fief') { const r = G.regions[d.rid]; return !!r && r.owner === f.id && r.id !== f.capital && !r.fief && !c.fief; }
+  return true;
+}
+function grantDemand(f, c, a, d) {
+  if (d.kind === 'wealth') { f.stock.wealth -= d.amt; c.loyalty += 12; c.merit = 0; }
+  else if (d.kind === 'fief') { const r = G.regions[d.rid]; r.fief = c.id; c.fief = r.id; r.integ = Math.max(0, r.integ - 15); c.loyalty += 20; c.merit = 0; }
+  else { a.lat = 'free'; c.loyalty += 8; c.merit = Math.round((c.merit || 0) / 2); }
+  c.loyalty = clamp(c.loyalty, 0, 100);
+}
+function refuseDemand(f, c, a, d) { c.loyalty = clamp(c.loyalty - 6 - ambOf(c), 0, 100); c.merit = Math.round((c.merit || 0) / 2); }
+// AI는 형편을 보고 정한다: 재화가 넉넉하면, 땅이 넓으면, 무모한 장수가 아니면 들어준다. 충성이 낮으면 더 쉽게 들어준다
+function aiGrants(f, c, d) {
+  const low = c.loyalty < 45;
+  if (d.kind === 'wealth') return f.stock.wealth >= d.amt * (low ? 1 : 2);
+  if (d.kind === 'fief') return owned(f.id).length >= (low ? 3 : 6);
+  return c.pers !== 'reck' || low;
+}
+function maybeDemand(c, a, f) {
+  if (!a || a.levyOf || ambOf(c) < DEMAND_AMB || (c.merit || 0) < DEMAND_MERIT) return;
+  if (c.demandY !== undefined && G.year - c.demandY < DEMAND_GAP) return;
+  if (rnd() > 0.08 * (ambOf(c) - 4)) return;
+  const d = demandFor(c, a, f);
+  if (!demandOk(f, c, a, d) && d.kind !== 'wealth') return;   // 재화가 모자라도 요구는 한다 (못 들어주면 거절과 같다)
+  c.demandY = G.year;
+  if (f.id === G.player) {
+    if (G.events.some(e => e.id === 'demand')) return;
+    G.events.push({ id: 'demand', rid: a.loc, cid: c.id, aid: a.id, kind: d.kind, amt: d.amt, target: d.rid || null });
+    return;
+  }
+  if (demandOk(f, c, a, d) && aiGrants(f, c, d)) grantDemand(f, c, a, d); else refuseDemand(f, c, a, d);
+}
+// 플레이어에게 보이는 사건 카드 (EVENT_DEFS와 같은 모양)
+function demandEvent(ev) {
+  const c = G.chars && G.chars[ev.cid], a = G.armies[ev.aid], d = { kind: ev.kind, amt: ev.amt, rid: ev.target };
+  const K = DEMAND_KIND[ev.kind];
+  return {
+    id: 'demand', title: `장수의 요구 — ${K.name}`,
+    text: () => c && a ? `${a.name}의 지휘관 ${c.name}(야망 ${ambOf(c)}, 공적 ${c.merit || 0}, 충성 ${Math.round(c.loyalty)})이(가) 세운 공을 내세우며 ${K.ask(d)}. 병사와의 유대는 ${bondOf(a)}이다 — ${bondText(a)}.` : '요구한 장수가 이제 없다.',
+    opts: [
+      { l: '들어준다', d: K.grant(d), fx: f => { if (demandOk(f, c, a, d)) { grantDemand(f, c, a, d); log(`🎖 ${c.name}의 요구를 들어주었다. (충성 ${Math.round(c.loyalty)})`, 'info', null, 'battle'); } else log('요구를 들어줄 형편이 못 되어 흐지부지되었다.', 'warn', null, 'battle'); } },
+      { l: '거절한다', d: c ? `${refuseText(c)}, 공적 절반` : '', fx: f => { if (c && a) { refuseDemand(f, c, a, d); log(`😠 ${c.name}의 요구를 거절했다. (충성 ${Math.round(c.loyalty)})`, c.loyalty < 40 ? 'warn' : 'info', null, 'battle'); } } },
+    ],
+  };
+}
+
+// ---------- 군벌 자립 (자율성 3단계) [가설] ----------
+// 충성을 잃은 야심가가 자기를 따르는 큰 군대를 쥐고 있으면, 투항하거나 흩어지는 대신 스스로 나라를 세운다.
+// 결정(2026-12): 새 세력 탄생 허용, 플레이어 군대도 자립할 수 있다. 대신 군대 카드에 미리 경고하고,
+// 회유(하사품)·소환으로 막을 수 있으며, 자립한 쪽으로 옮겨 다스리는 길도 열어 둔다.
+// 역사적 실마리(가설): 망명 무장이 기존 왕위를 차지한 이야기들. 특정 사건을 재현하지는 않는다.
+const WARLORD = { loy: 25, amb: 6, bond: BOND_LOYAL, size: 1000, p: 0.25, warn: 35, legit: 40, coh: 85, follow: 1 };
+// 자립 조건 (확률 판정 전)
+function warlordReady(c, a) {
+  return !!(c && a && !a.levyOf && a.cmd === c.id && c.loyalty < WARLORD.loy && ambOf(c) >= WARLORD.amb && bondOf(a) >= WARLORD.bond && armySize(a) >= WARLORD.size);
+}
+// 경고용: 조건 가운데 몇 개가 찼는지와 남은 것
+function warlordRisk(c, a) {
+  if (!c || !a) return null;
+  const parts = [
+    { ok: c.loyalty < WARLORD.loy, t: `충성 ${Math.round(c.loyalty)} (${WARLORD.loy} 미만이면)` },
+    { ok: ambOf(c) >= WARLORD.amb, t: `야망 ${ambOf(c)} (${WARLORD.amb} 이상)` },
+    { ok: bondOf(a) >= WARLORD.bond, t: `유대 ${bondOf(a)} (${WARLORD.bond} 이상)` },
+    { ok: armySize(a) >= WARLORD.size, t: `병력 ${fmt(armySize(a))} (${fmt(WARLORD.size)} 이상)` },
+  ];
+  return { n: parts.filter(p => p.ok).length, parts, near: parts.slice(1).every(p => p.ok) && c.loyalty < WARLORD.warn };
+}
+// 근거지: 봉토 → 군대가 선 칸 → 두 칸 안의 가장 가까운 직할 칸. 수도는 안 된다
+function warlordSeat(c, a, f) {
+  const ok = r => r && r.owner === f.id && r.id !== f.capital && !r.wild;
+  if (c.fief && ok(G.regions[c.fief]) && hops(a.loc, c.fief) <= 3) return G.regions[c.fief];
+  if (ok(G.regions[a.loc])) return G.regions[a.loc];
+  const near = owned(f.id).filter(ok).map(r => ({ r, d: hops(a.loc, r.id) })).filter(x => x.d <= 2).sort((x, y) => x.d - y.d || x.r.integ - y.r.integ);
+  return near.length ? near[0].r : null;
+}
+function riseWarlord(c, a, f) {
+  const seat = warlordSeat(c, a, f); if (!seat) return null;
+  // 이웃 직할 칸 가운데 아직 덜 묶인 곳 하나가 따라온다
+  const fol = GEO.adj[seat.id].map(n => G.regions[n]).filter(x => x.owner === f.id && x.id !== f.capital && x.integ < 50).sort((x, y) => x.integ - y.integ).slice(0, WARLORD.follow);
+  const regs = [seat, ...fol];
+  let id = 'f_w' + c.id + '_' + seat.id; while (G.factions[id]) id += 'x';
+  const base = seat.polity && !/마을|신촌/.test(seat.polity) ? seat.polity : seat.name.replace(/ 일대| 산림| 삼림| 산지| 산맥| 갯벌/g, '');
+  const name = `${base} ${c.name}`;
+  const nf = newFaction(id, name, factionColor(Object.keys(G.factions).length + 5), seat.id, c.pers === 'caut' || c.pers === 'def' ? 'econ' : 'military');
+  Object.assign(nf, { origin: f.id, born: G.year, stage: 1, techs: f.techs.slice(), stab: 55, elite: 50, influence: 10, coh: WARLORD.coh,
+    stock: { food: 50, wood: 20, stone: 10, iron: 5, wealth: 30 }, warlord: { cid: c.id, from: f.id, y: G.year } });
+  G.factions[id] = nf;
+  for (const x of regs) { x.owner = id; x.subOf = null; x.fief = null; x.infl[id] = 100; x.queue = []; x.integ = Math.max(x.integ, 50); (f.claims = f.claims || {})[x.id] = G.year; }
+  c.fief = null;
+  // 군대: 유대만큼 따라오고 나머지는 옛 나라에 남는다 (이탈과 같은 규칙)
+  const share = clamp(0.3 + bondOf(a) / 100, 0.3, 1), go = {}; for (const u in UNITS) go[u] = Math.round(a.units[u] * share);
+  const goN = go.inf + go.arc + go.cav, stayN = armySize(a) - goN;
+  let b = a;
+  if (stayN >= 50) {
+    const bond = a.bond;
+    for (const u in UNITS) a.units[u] -= go[u];
+    assignCmd(a, null); a.bond = 0; a.bondCmd = null; a.order = null; a.thought = null;
+    b = createArmy(f.id, a.loc, go); b.morale = a.morale; b.supply = a.supply; b.exp = a.exp;
+    assignCmd(b, c); b.bond = bond; b.bondCmd = c.id;
+  }
+  b.fid = id; c.fid = id; b.path = []; b.dest = null; b.fight = null; b.order = null; b.lat = undefined; b.courier = null; b.name = `${c.name}의 본군`;
+  c.loyalty = 100; c.merit = 0;
+  b.morale = Math.max(b.morale, 70);   // 자립의 기세
+  // 우두머리는 그 장수다. 정당성은 낮고 능력은 장수의 재주를 따른다
+  civOf(nf);
+  nf.ruler = { name: c.name, abil: clamp(Math.round((c.mu + c.tac + c.mob) / 3), 1, 10), age: c.age, legit: WARLORD.legit, since: G.year, warlord: true };
+  nf.warCause = 'warlord'; nf.born = G.year; for (const x of regs) x.ownSince = G.year;
+  annal('split', { f: [f.id, id], r: regs.map(x => x.id), p: [c.name], t: `${f.name}의 장수 ${c.name}이(가) 군사 ${fmt(goN)}명을 이끌고 ${regs.map(x => x.name).join('·')}에서 자립해 ${nf.name}을(를) 세웠다.`, c: [idOf(lastOf(f.id, ['conflict', 'ruler', 'peace'], 10))], w: 3 });
+  declareWar(id, f.id);
+  const rl = rel(id, f.id); rl.op = -80;
+  calcFaction(nf); calcFaction(f);
+  const where = regs.map(x => x.name).join('·');
+  remember(f, 'warlord', `${c.name}의 자립`, `장수 ${c.name}이(가) 자기를 따르는 군사 ${fmt(goN)}명을 이끌고 ${where}에서 스스로 우두머리가 되었다. 되찾아야 할 땅이다.`, { legit: -5 });
+  remember(nf, 'warlord', `${c.name}의 기병(起兵)`, `${f.name}의 장수였던 ${c.name}이(가) ${where}을(를) 근거로 나라를 세웠다.`, { legit: 3, keep: true });
+  const mine = f.id === G.player;
+  log(`👑 ${f.name}의 장수 ${c.name}이(가) 군사 ${fmt(goN)}명을 이끌고 ${where}에서 자립해 ${name}을(를) 세웠다!${stayN >= 50 ? ` 병사 ${fmt(stayN)}명은 따르지 않고 남았다.` : ''}`, mine ? 'bad' : 'warn', null, 'battle');
+  if (mine) { G.splitOffer = { id, y: G.year, warlord: true }; G.events.push({ id: 'warlord', rid: seat.id, fid: id, from: f.id, cid: c.id, n: goN }); }
+  return nf;
+}
+// 소환: 지휘관을 군대에서 떼어 도읍으로 부른다. 자립은 막지만 장수는 모욕을 느끼고(충성 −8), 병사와의 유대는 새 지휘관이 오면 30%만 남는다
+function recallCmd(fid, aid) {
+  const a = G.armies[aid], c = cmdOf(a);
+  if (!a || a.fid !== fid || !c) return { ok: false, msg: '지휘관이 없습니다.' };
+  if (a.fight) return { ok: false, msg: '전투 중에는 소환할 수 없습니다.' };
+  assignCmd(a, null); c.army = null; c.loyalty = clamp(c.loyalty - 8, 0, 100);
+  return { ok: true, msg: `${c.name}을(를) ${a.name}에서 불러들였다. (충성 ${Math.round(c.loyalty)}) 새 지휘관을 임명하세요.` };
+}
+// AI도 위험한 장수를 본다: 자립 직전이면 재화로 달래고, 못 달래면 불러들인다
+function warlordAI(f) {
+  for (const a of armiesOf(f.id)) {
+    const c = cmdOf(a), w = warlordRisk(c, a); if (!w || !w.near) continue;
+    if (f.stock.wealth >= 60) rewardCmd(f.id, a.id);
+    else if (!a.fight && rnd() < 0.5) recallCmd(f.id, a.id);
+  }
+}
+// 플레이어의 장수가 자립했을 때 뜨는 사건 카드: 되찾을지, 장수 편에 설지
+function warlordEvent(ev) {
+  const nf = G.factions[ev.fid], c = G.chars && G.chars[ev.cid], r = G.regions[ev.rid];
+  return {
+    id: 'warlord', title: '장수의 자립',
+    text: () => nf ? `${c ? c.name : '장수'}이(가) 군사 ${fmt(ev.n)}명을 이끌고 ${r ? r.name : ''}에서 스스로 우두머리가 되어 ${nf.name}을(를) 세웠다. 병사들은 나라보다 장수를 따랐다. 이제 그 땅은 되찾아야 할 땅이다.` : '자립한 장수의 나라는 이미 무너졌다.',
+    opts: [
+      { l: '반역자를 친다', d: '이 나라를 계속 다스린다. 위신 +2, 다른 장수들의 충성 +5 (본보기)', fx: f => { f.prestige += 2; for (const x of Object.values(G.chars || {})) if (x.fid === f.id) x.loyalty = clamp(x.loyalty + 5, 0, 100); } },
+      { l: '장수의 편에 선다', d: nf && nf.alive ? `${nf.name}(으)로 옮겨 다스린다. 작은 땅과 강한 군대로 다시 시작한다` : '이미 무너져 옮길 수 없다', fx: () => { if (nf && nf.alive) { switchPlayer(nf.id); calcAll(); log(`👑 ${nf.name}을(를) 이어서 다스린다. 옛 나라와는 전쟁 중이다.`, 'good'); } } },
+    ],
+  };
 }

@@ -185,7 +185,7 @@ table.eco { width: 100%; border-collapse: collapse; font-size: 12px; } .eco td, 
 .csw { width: 22px; height: 22px; border: 2px solid transparent; border-radius: 3px; cursor: pointer; } .csw.on { border-color: #fff; }
 .ssw { width: 26px; height: 26px; background: #3a2e20; border: 1px solid #5c4a33; border-radius: 3px; cursor: pointer; font-size: 14px; } .ssw.on { border-color: var(--gold); background: #5a4520; }
 
-#toasts { position: fixed; bottom: 116px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 60; pointer-events: none; }
+#toasts { position: fixed; bottom: 150px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 60; pointer-events: none; }
 .toast { background: rgba(42,34,25,.96); border: 1px solid #5c4a33; border-left: 4px solid var(--gold); padding: 6px 14px; border-radius: 4px; transition: opacity .4s; font-size: 12px; }
 .toast.good { border-left-color: var(--pos); } .toast.bad { border-left-color: var(--neg); } .toast.out { opacity: 0; }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #4a3b28; border-radius: 4px; }
@@ -199,7 +199,7 @@ body.setup #status { visibility: hidden; }
 .bar.stab.good i { background: var(--pos); } .bar.stab.mid i { background: var(--warn); } .bar.stab.low i, .bar.low i { background: var(--neg); } .bar.sup i { background: #6aa8c4; }
 .good-text { color: var(--pos); } .mid-text { color: var(--warn); } .low-text { color: var(--neg); }
 .stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 8px; }
-.stg { font-size: 9px; text-align: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 1px; color: var(--muted); line-height: 1.2; }
+.stg { cursor: help; font-size: 9px; text-align: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 1px; color: var(--muted); line-height: 1.2; }
 .stg i { display: block; font-style: normal; font-size: 12px; font-weight: 700; }
 .stg.done { color: #b8a878; background: #2e2818; } .stg.cur { color: #1a1206; background: var(--gold); border-color: #e8c060; font-weight: 700; }
 table.stab td:last-child { text-align: right; width: 40px; }
@@ -374,7 +374,11 @@ i.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; marg
 /* ===== 그림 지도(픽셀): SVG 아래 캔버스. 확대·이동은 CSS 변환으로만 ===== */
 #pixmap { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; display: none; image-rendering: auto; }
 #pixmap.crisp { image-rendering: pixelated; image-rendering: crisp-edges; }
-body.pix #pixmap { display: block; }
+body.pix #pixmap { display: block;
+  /* 캔버스 가장자리를 바깥 바다로 흐리게 녹여 네모난 경계가 보이지 않게 한다 */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent), linear-gradient(to bottom, transparent, #000 3%, #000 97%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+body.pix #center { background: #23404e; }
 #map { position: relative; }
 #pixMsg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 8px 16px; background: rgba(24,18,10,.85); border: 1px solid #6b5a2e; border-radius: 4px; color: #f3e2b0; z-index: 6; }
 #pixSeason { padding: 2px 4px; }
@@ -455,3 +459,129 @@ body.still #yearCard.open, #map.still ~ #yearCard.open { animation: none; }
 @keyframes growSpin { to { stroke-dashoffset: -36; } }
 /* 그림 지도에서는 우리 나라 취락의 고리만 남겨 깔끔하게 */
 #map.pix-base .labels > g:not(.mine) .pring, #map.pix-base .labels > g:not(.mine) .chief { display: none; }
+
+/* 기술 방식 · 기술체계 보기 (techview.js) */
+.varopt b { display: flex; justify-content: space-between; gap: 8px; }
+.vcost { color: var(--gold); font-size: 11px; font-weight: 400; margin-left: auto; }
+.mbox:has(.tvwrap) { width: min(1280px, 97vw); max-height: 94vh; padding: 14px 16px; }
+.tvhead { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; } .tvhead h2 { margin: 0; } .tvhead .btn { margin-left: auto; }
+.tvbody { display: flex; gap: 12px; align-items: flex-start; }
+.tvgraph { flex: 1 1 auto; overflow: auto; max-height: 82vh; background: #18130d; border: 1px solid var(--line); border-radius: 6px; }
+.tvside { flex: 0 0 330px; max-height: 82vh; overflow-y: auto; font-size: 12px; }
+.tvside h3 { margin: 0 0 4px; color: var(--gold); }
+.tvl { margin: 8px 0; } .tvl > b { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.chip { display: inline-block; padding: 2px 6px; margin: 2px 3px 2px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); font-size: 11px; }
+.chip.ok { border-color: var(--pos); color: var(--pos); } .chip.no { opacity: .6; }
+.tvv { border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; margin: 3px 0; display: flex; flex-direction: column; background: var(--panel2); }
+.tvv b { display: flex; } .tvv.on { border-color: var(--gold); background: #3a2e18; } .tvv.off { opacity: .6; } .tvv .why { color: var(--warn); }
+svg.tv { display: block; font-family: inherit; }
+.tv-col { fill: var(--gold); font-size: 12px; text-anchor: middle; font-weight: 700; }
+.tv-br { fill: var(--muted); font-size: 12px; font-weight: 700; }
+.tv-sep { stroke: #2c241a; }
+.tv-e { fill: none; stroke: #5a4a33; stroke-width: 1.2; } .tv-e.hot { stroke: var(--gold); stroke-width: 2.2; } .tv-e.cond { stroke: #7aa0c8; stroke-dasharray: 4 3; stroke-width: 1.6; }
+.tv-n { cursor: pointer; } .tv-n rect { fill: #2a2219; stroke: #4a3b28; }
+.tv-n .t1 { fill: var(--ink); font-size: 12px; font-weight: 700; } .tv-n .t2 { fill: var(--muted); font-size: 10.5px; }
+.tv-n.done rect { fill: #24321f; stroke: #4f6b3c; } .tv-n.open rect { stroke: var(--gold); }
+.tv-n.req, .tv-n.cond, .tv-n.stage { opacity: .6; } .tv-n.near { opacity: 1; }
+.tv-n.cur rect { fill: #3a2e18; } .tv-n.sel rect { stroke: #fff; stroke-width: 2; } .tv-n:hover rect { stroke: #fff; }
+.aq { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid #2c241a; font-size: 12px; }
+.aq select, #left-body select { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; }
+.anum { width: 64px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.achk { font-size: 12px; cursor: pointer; }
+/* 기술과 나라 (techciv.js) */
+.tctags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tctags em { font-style: normal; font-size: 10.5px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--line); }
+.aff.good { color: var(--pos); border-color: #4f6b3c; } .aff.bad { color: var(--warn); border-color: #6b4f2c; }
+.tctags .adopt { position: relative; overflow: hidden; color: var(--ink); min-width: 70px; } .tctags .adopt i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(217,165,49,.25); z-index: -1; }
+.tctags .form { color: var(--gold); border-color: #6a5434; }
+.tv-n.aff rect { fill: #33402a; } .tv-n.strange rect { fill: #2a221c; } .tv-n.done rect:first-of-type { fill: #24321f; }
+.tv-adopt { fill: none; stroke: var(--gold); stroke-width: 2.5; }
+.tv-xp { fill: var(--gold); opacity: .7; }
+.aq .bar { display: inline-block; width: 60px; vertical-align: middle; }
+/* 3차: 사회의 요구 · 연대기 단추 · 역사 지도 */
+.demand { border: 1px solid #a8743a; background: #2b2216; border-radius: 4px; padding: 6px 8px; margin: 6px 0; }
+.demand .small { margin: 3px 0; }
+#logTabs .av-open { color: #e9c46a; border-color: #7a5a2a; }
+.trade-line { fill: none; stroke: #ffd36a; stroke-width: 1.4; stroke-dasharray: 3 2; opacity: .9; display: none; filter: drop-shadow(0 0 1px #000); }
+.trade-line.ff { stroke: #fff0b0; stroke-width: 2.6; stroke-dasharray: none; opacity: .8; }
+.mig-past { fill: none; stroke: #ff8a3a; stroke-width: 1.8; display: none; filter: drop-shadow(0 0 1px #000); }
+.chg-mark { display: none; }
+.chg-mark circle { stroke-width: 2.2; fill-opacity: .28; filter: drop-shadow(0 0 1.5px #000); }
+.chg-mark.conq circle { stroke: #ff5a3c; fill: #ff5a3c; } .chg-mark.found circle { stroke: #a6e07a; fill: #a6e07a; } .chg-mark.aband circle { stroke: #b0b0b0; fill: #333; stroke-dasharray: 2 1.5; } .chg-mark.polity circle { stroke: #ffd36a; fill: #ffd36a; stroke-width: 3; } .chg-mark.split circle { stroke: #d080ff; fill: #d080ff; }
+.m-trade .trade-line, .m-trade .mig-past, .m-change .chg-mark, .m-change .mig-past { display: inline; }
+.fbar { display: inline-block; width: 60px; height: 6px; background: #3a3020; border-radius: 3px; vertical-align: 1px; overflow: hidden; }
+.fbar i { display: block; height: 100%; background: #d9a531; }
+
+/* 소지형 구역 (자연경계) */
+.zonebar { display: flex; height: 7px; border-radius: 3px; overflow: hidden; margin: 5px 0 2px; border: 1px solid rgba(0,0,0,.35); }
+.zonebar i { display: block; height: 100%; }
+.zonetxt { opacity: .85; }
+.zonelines { display: none; fill: none; stroke: rgba(255,248,225,.45); stroke-width: .35; stroke-dasharray: .9 1.1; }
+svg.m-terrain.z-near .zonelines { display: inline; }
+/* 자연국경: 세력 경계 중 강·산줄기에 걸린 구간 (가까이 볼 때만 무늬) */
+#map.z-near .bd-faction.nk-river, #map.z-near .bd-player.nk-river { stroke-width: 2.2; filter: drop-shadow(0 0 1.2px #5fb4e6); }
+#map.z-near .bd-faction.nk-river { stroke: #1d3f5c; }
+#map.z-near .bd-faction.nk-ridge, #map.z-near .bd-player.nk-ridge { stroke-dasharray: 1.6 .5 .4 .5; stroke-width: 1.9; }
+#map.z-near .bd-faction.nk-ridge { stroke: #4a2e17; }
+
+/* ===== 전투의 현장감 (battlefx.js) ===== */
+.bfx { pointer-events: none; }
+.bfx .bfx-site { pointer-events: auto; cursor: pointer; opacity: .85; }
+.bfx .bfx-site.old { opacity: .45; }
+.bfx-sitebg { fill: rgba(30,20,10,.72); stroke-width: .7; }
+.bfx-siteic { font-size: 3.6px; text-anchor: middle; fill: #f3e2b0; }
+.bfx-band { stroke-linecap: round; opacity: .95; filter: drop-shadow(0 0 .6px rgba(0,0,0,.8)); }
+.bfx-ring { fill: none; opacity: .8; }
+.bfx-dust { fill: #e6d3a4; opacity: .6; stroke: rgba(90,70,40,.35); stroke-width: .3; }
+.bfx-e.anim .bfx-dust { animation: bfxDust 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes bfxDust { 0% { opacity: .8; transform: scale(.4); } 100% { opacity: 0; transform: scale(1.8) translateY(-2px); } }
+.bfx-clash { text-anchor: middle; paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: .6px; }
+.bfx-e.anim .bfx-clash { animation: bfxPulse .7s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes bfxPulse { from { transform: scale(.85); } to { transform: scale(1.2); } }
+.bfx-rout { fill: none; stroke-dasharray: 2.4 1.6; opacity: .95; stroke-linecap: round; }
+.bfx-chase { fill: none; opacity: .9; stroke-linecap: round; }
+.bfx-e.anim .bfx-rout { animation: bfxFlow .5s linear infinite; }
+@keyframes bfxFlow { to { stroke-dashoffset: -4; } }
+.bfx-e.anim .bfx-rout, .bfx-e.anim .bfx-chase { animation-name: bfxFlow, bfxGrow; animation-duration: .5s, 1s; animation-iteration-count: infinite, 1; animation-timing-function: linear, ease-out; }
+@keyframes bfxGrow { from { opacity: 0; } to { opacity: .95; } }
+.bfx-siege { fill: none; opacity: .9; }
+.bfx-e.anim .bfx-siege { animation: bfxSpin 9s linear infinite; }
+@keyframes bfxSpin { to { transform: rotate(360deg); } }
+.bfx-smoke { fill: #6a6258; opacity: .4; }
+.bfx-smoke.dark { fill: #2e2822; }
+.bfx-e.anim .bfx-smoke { animation: bfxSmoke 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes bfxSmoke { 0% { opacity: .55; transform: translateY(0) scale(.6); } 100% { opacity: 0; transform: translateY(-7px) scale(1.7); } }
+.bfx-fire { text-anchor: middle; }
+.bfx-e.anim .bfx-fire { animation: bfxPulse .35s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center bottom; }
+.bfx-fall { fill: none; stroke-width: 1.4; }
+.bfx-e.anim .bfx-fall { animation: bfxFall 1.1s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes bfxFall { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.8); } }
+.bfx-slabel { text-anchor: middle; fill: #f6e8c0; paint-order: stroke; stroke: rgba(20,12,4,.85); stroke-width: .9px; font-weight: 600; }
+svg.still .bfx * { animation: none !important; }
+#seasonBanner .bfx-b { color: #ffc98a; margin-left: 8px; }
+
+.bscene { position: relative; margin: 6px 0 4px; border: 1px solid #6b5a2e; border-radius: 4px; overflow: hidden; background: #2a2116; }
+.bsvg { display: block; width: 100%; height: auto; }
+.bs-u { transition: transform 1.05s cubic-bezier(.45,.05,.35,1), opacity .7s; }
+.bs-u.dead { opacity: .18; }
+.bs-u.dead rect, .bs-u.dead path { fill: #3a3228 !important; }
+.bs-u.fled { opacity: .55; }
+.bsvg.instant .bs-u { transition: none; }
+.bs-arrow { fill: none; stroke: #2a1e10; stroke-width: .8; stroke-dasharray: 3 200; animation: bsArrow .9s ease-in forwards; opacity: 0; }
+@keyframes bsArrow { 0% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -190; opacity: 1; } }
+.bs-dust { fill: #e8d8b0; opacity: 0; animation: bsDust 1.3s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes bsDust { 0% { opacity: .6; transform: scale(.3); } 100% { opacity: 0; transform: scale(2.2); } }
+.bs-camp { fill: #ffb050; animation: bfxPulse .4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.bs-fire { fill: #ff7a30; opacity: .8; animation: bfxPulse .3s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center bottom; }
+.bs-flag { transition: transform .8s, opacity .8s; transform-box: fill-box; transform-origin: left bottom; }
+.bs-flag.down { transform: rotate(80deg); opacity: .4; }
+.bcap { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: linear-gradient(transparent, rgba(14,10,4,.88) 40%); color: #f3e2b0; font-size: 12.5px; min-height: 18px; }
+.bctl { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; }
+.bctl .btn { padding: 2px 8px; font-size: 11px; background: rgba(20,14,6,.7); }
+.bstory { margin: 6px 0 8px 18px; padding: 0; font-size: 12.5px; line-height: 1.5; }
+.bstory li { opacity: .35; transition: opacity .4s; }
+.bstory li.on { opacity: .85; }
+.bstory li.cur { opacity: 1; color: #f3d690; }
+.bstory li.k-season { list-style: none; margin-left: -18px; color: #b8a678; }
+.bnums summary { cursor: pointer; color: #b8a678; font-size: 12px; margin: 4px 0; }
+.bfx-card h2 { margin-top: 2px; }

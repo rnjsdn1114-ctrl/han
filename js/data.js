@@ -73,6 +73,14 @@ const REGIONS = [
   { id: 'bukcheong', name: '북청', polity: '남옥저', lon: 128.30, lat: 40.25, terrain: 'coast', pop: 2200 },
   { id: 'chongjin', name: '청진', polity: '북옥저', lon: 129.60, lat: 41.75, terrain: 'coast', pop: 2400 },
   { id: 'hyesan', name: '혜산', polity: '개마', lon: 128.20, lat: 41.35, terrain: 'forest', pop: 1600 },
+  // ── 만주 (압록강 중류 ~ 송화강 상류). north: 한반도 칸과 따로 보로노이를 나눠 한반도 칸의 모양·이웃이 바뀌지 않게 한다 (geo.js) ──
+  // climate: 평야인 요동·부여·송화강은 냉량으로 둔다 (위도만으로는 '고원 한랭') — docs/DECISIONS_north.md
+  { id: 'huanren', name: '환인', polity: '졸본', lon: 125.35, lat: 41.27, terrain: 'river', basin: true, pop: 2600, north: true },
+  { id: 'jian', name: '집안', polity: '국내', lon: 126.15, lat: 41.22, terrain: 'river', basin: true, pop: 2400, north: true },
+  { id: 'xinbin', name: '신빈', polity: '현도군', lon: 124.95, lat: 41.73, terrain: 'hill', pop: 2200, north: true },
+  { id: 'jilin', name: '길림', polity: '부여', lon: 126.55, lat: 43.85, terrain: 'river', pop: 4200, north: true, climate: 'cool' },
+  { id: 'shulan', name: '서란', polity: '송화강 읍락', lon: 126.9, lat: 44.4, terrain: 'plain', pop: 2600, north: true, climate: 'cool' },
+  { id: 'liaoyang', name: '요양', polity: '요동군', lon: 123.17, lat: 41.27, terrain: 'plain', basin: false, pop: 5500, north: true, climate: 'cool' },
 
   // ── 미개척지 (취락 없음: 산악·삼림·습지) ──
   { id: 'w_gaji', name: '가지산 일대', wild: true, lon: 129.02, lat: 35.64, terrain: 'mountain' },
@@ -120,8 +128,10 @@ const START_FACTIONS = [
   { capital: 'gangneung', personality: 'military' },
   { capital: 'hamhung', personality: 'econ' },
   { capital: 'kanggye', personality: 'military' },
+  { capital: 'huanren', personality: 'military' },
+  { capital: 'jilin', personality: 'econ' },
   { capital: 'jeju', personality: 'econ' },
-  { name: '낙랑군', capital: 'pyongyang', extra: ['sariwon', 'haeju'], personality: 'military', commandery: true, stage: 4, color: '#8a6d3b',
+  { name: '낙랑군', capital: 'pyongyang', extra: ['sariwon', 'haeju', 'xinbin'], personality: 'military', commandery: true, stage: 4, color: '#8a6d3b',
     techs: ['agri1', 'bronze', 'weapons', 'village', 'route', 'storage', 'fort', 'craft', 'iron', 'authority', 'org', 'writing', 'kiln', 'cart'] },
 ];
 // 시작 추천
@@ -131,14 +141,16 @@ const RECOMMENDED = [
   { id: 'gimhae', note: '철의 공동체 구야국, 가야 연맹을 이끈다' },
   { id: 'hanam', note: '한강 유역의 십제, 백제의 길' },
   { id: 'kanggye', note: '북방 산악의 구려, 고구려의 길' },
+  { id: 'huanren', note: '혼강 골짜기의 졸본, 현도를 몰아내고 나라를 세운다' },
+  { id: 'jilin', note: '송화강 평야의 부여, 넉넉하지만 가(加)들의 힘이 세다' },
 ];
 
 // 지형: 이동 비용, 공격(진입) 보정, 방어 보정, 보급 소모, 기병 효율, 생산 배율, 성장, 인구 한도, 색
 const TERRAIN = {
   plain: { name: '평야', move: 1, atk: 1.0, def: 0.95, supply: 10, cav: 1.3, food: 1.2, wood: 0.7, stone: 0.5, growth: 1.15, cap: 6500, color: '#a6a86a', desc: '대규모 병력 이동과 농업에 유리하다. 방어에는 불리하다.' },
   hill: { name: '구릉', move: 1.5, atk: 0.97, def: 1.1, supply: 15, cav: 0.9, food: 0.95, wood: 1.1, stone: 1.2, growth: 1.0, cap: 5000, color: '#999760', desc: '완만한 언덕. 수비군에게 다소 유리하다.' },
-  mountain: { name: '산악', move: 2.5, atk: 0.9, def: 1.3, supply: 28, cav: 0.5, food: 0.7, wood: 1.4, stone: 1.8, growth: 0.8, cap: 3500, color: '#7b7058', desc: '험준한 산지. 수비군에게 크게 유리하고 이동과 보급이 어렵다.' },
-  forest: { name: '삼림', move: 2, atk: 0.93, def: 1.18, supply: 22, cav: 0.6, food: 0.8, wood: 2.0, stone: 0.8, growth: 0.85, cap: 4000, color: '#4e6a45', desc: '울창한 숲. 목재가 풍부하고 기병이 힘을 쓰지 못한다.' },
+  mountain: { name: '산악', move: 2.5, atk: 0.9, def: 1.3, supply: 28, cav: 0.5, food: 0.7, forage: 0.4, wood: 1.4, stone: 1.8, growth: 0.8, cap: 3500, color: '#7b7058', desc: '험준한 산지. 수비군에게 크게 유리하고 이동과 보급이 어렵다. 사냥과 채집이 먹을거리를 보탠다.' },
+  forest: { name: '삼림', move: 2, atk: 0.93, def: 1.18, supply: 22, cav: 0.6, food: 0.8, forage: 0.35, wood: 2.0, stone: 0.8, growth: 0.85, cap: 4000, color: '#4e6a45', desc: '울창한 숲. 목재가 풍부하고 기병이 힘을 쓰지 못한다. 사냥과 채집이 먹을거리를 보탠다.' },
   river: { name: '하천', move: 1.2, atk: 0.95, def: 1.08, supply: 8, cav: 1.0, food: 1.35, wood: 0.8, stone: 0.5, growth: 1.2, cap: 7000, color: '#8daf78', desc: '비옥한 강 유역. 농업과 교역에 최적이며 강은 방어선이 된다.' },
   marsh: { name: '습지', move: 2.5, atk: 0.88, def: 1.15, supply: 26, cav: 0.5, food: 0.85, wood: 0.8, stone: 0.3, growth: 0.8, cap: 4000, color: '#6c806c', desc: '질척한 습지와 갯벌. 공격과 이동이 매우 어렵다.' },
   coast: { name: '해안', move: 1.2, atk: 1.0, def: 1.0, supply: 12, cav: 1.0, food: 0.95, fish: 0.3, wood: 0.8, stone: 0.7, growth: 1.05, cap: 5500, color: '#b6aa7c', desc: '어업과 해상 교역에 유리하다.' },
@@ -218,6 +230,13 @@ const TECHS = [
   { id: 'ship', br: 'trade', name: '배와 포구', stage: 1, cost: 24, req: ['route'], fx: { trade: 0.2 }, desc: '바닷길 교역: 교역 +20%, 포구 해금 (조건: 바닷가 취락)' },
   { id: 'tradeTech', br: 'trade', name: '교역 기술', stage: 2, cost: 34, req: ['market'], fx: { trade: 0.5, infl: 0.1 }, desc: '교역 수입 +50%, 영향력 +10%' },
   { id: 'extRes', br: 'trade', name: '외부 자원 확보', stage: 3, cost: 44, req: ['tradeTech'], fx: { ironFlat: 2, wealth: 0.1 }, desc: '철 +2/년, 재화 +10%' },
+  // ── 지역 기술: 지역·문화 조건이 붙는다 (조건은 civ.js TECH_COND, 근거는 docs/RESEARCH_north.md). 배울 때만 조건을 보고 잃는 조건은 두지 않는다 ──
+  { id: 'maekBow', br: 'mil', region: true, name: '맥궁', stage: 1, cost: 24, req: ['weapons'], fx: { arc: 0.25 }, desc: '맥(貊) 사람들의 단단하고 멀리 나가는 활: 궁병 전투력 +25% (조건: 맥 문화 20% 이상 또는 맥 문화 세력과 교류) [기록: 소수맥에서 좋은 활이 난다]' },
+  { id: 'horse', br: 'mil', region: true, name: '말갖춤과 기마', stage: 1, cost: 26, req: ['bronze'], fx: { cav: 0.3 }, desc: '말을 부리는 굴레·재갈과 말 타는 법: 기병 전투력 +30% (조건: 북방(냉량·한랭) 칸을 다스리고 초지 15% 이상) [고고]' },
+  { id: 'sanseong', br: 'mil', region: true, name: '산성 축조', stage: 2, cost: 32, req: ['masonry'], fx: { defRough: 0.2, garrison: 0.1 }, desc: '험한 산을 성벽 삼아 돌로 쌓는다: 구릉·산악·삼림·습지에서 방어 +20%, 수비대 +10% (조건: 험지 칸이 직할의 40% 이상·2곳 이상) [고고: 고구려 산성]' },
+  { id: 'ondol', br: 'soc', region: true, name: '쪽구들', stage: 0, cost: 16, req: ['village'], fx: { coldAdapt: 0.5 }, desc: '방 한쪽에 고래를 놓고 불을 땐다: 냉량·한랭 땅의 인구 증가 손해와 겨울 원정의 보급 소모 증가를 절반으로 (조건: 냉량·한랭 기후 칸) [고고]' },
+  { id: 'salt', br: 'prod', region: true, name: '어염', stage: 0, cost: 16, req: [], fx: { food: 0.04, wealth: 0.05 }, desc: '물고기를 말리고 바닷물로 소금을 굽는다: 식량 +4%, 재화 +5% (조건: 해안 칸) [기록: 옥저가 고구려에 어염을 바쳤다]' },
+  { id: 'lacquer', br: 'prod', region: true, name: '칠기와 비단', stage: 2, cost: 30, req: ['craft'], fx: { wealth: 0.08, infl: 0.05 }, desc: '낙랑에서 들어온 옻칠 그릇과 비단을 다루고 흉내 낸다: 재화 +8%, 영향력 +5%, 외래 문물 +8 (조건: 낙랑과 교역·인수, 또는 이 기술을 아는 세력과 교역) [고고: 낙랑 고분 출토품]' },
   // 향후 확장
   { id: 'buddhism', br: 'soc', name: '불교 수용', stage: 6, cost: 70, req: ['admin'], fx: { stab: 5 }, desc: '고대 왕국 이후 (향후 확장)', future: true },
 ];
@@ -227,7 +246,7 @@ const HISTORIC_STATES = [
   { name: '신라', core: ['gyeongju'], area: ['gyeongju', 'yeongcheon', 'pohang', 'ulsan', 'daegu', 'cheongdo', 'miryang', 'yangsan', 'yeongdeok', 'uiseong'], need: 5, color: '#2f6f4f', sym: '新', desc: '경주(사로국)를 직접 지배하고 진한 지역 5곳 이상 통합' },
   { name: '가야', coreAny: ['gimhae', 'goryeong'], area: ['gimhae', 'haman', 'goryeong', 'changwon', 'hapcheon', 'goseong', 'jinju', 'geochang', 'changnyeong', 'busan'], need: 5, color: '#3a5a8c', sym: '加', desc: '김해 또는 고령을 직접 지배하고 변한·가야 지역 5곳 이상 통합' },
   { name: '백제', core: ['hanam'], area: ['hanam', 'incheon', 'suwon', 'paju', 'yangpyeong', 'cheonan', 'cheongju', 'gongju', 'buyeo', 'daejeon', 'iksan', 'seosan'], need: 5, color: '#8c3a3a', sym: '百', desc: '하남(위례)을 직접 지배하고 한강·마한 지역 5곳 이상 통합' },
-  { name: '고구려', coreAny: ['kanggye', 'pyongyang'], area: ['kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '강계 또는 평양을 직접 지배하고 북방 지역 5곳 이상 통합' },
+  { name: '고구려', coreAny: ['kanggye', 'pyongyang', 'huanren', 'jian'], area: ['huanren', 'jian', 'xinbin', 'kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '졸본·국내·강계·평양 가운데 한 곳을 직접 지배하고 북방 지역 5곳 이상 통합' },
 ];
 
 const FLAG_COLORS = ['#b8322a', '#2f6f4f', '#3a5a8c', '#5a3a7a', '#c08a1e', '#222222', '#f2efe6', '#2a7f8f'];
@@ -265,5 +284,8 @@ const PROVINCES = [
   { id: 'p_hamhung', name: '함흥 평야', kind: 'plain', cells: ['hamhung', 'bukcheong'] },
   { id: 'p_gaema', name: '개마고원', kind: 'upland', cells: ['hyesan', 'w_gaema', 'w_baekdu'] },
   { id: 'p_gwanbuk', name: '관북 해안·두만강', kind: 'coast', cells: ['chongjin', 'w_chilbo', 'w_musan', 'w_hoeryong'] },
+  { id: 'p_hun_amnok', name: '혼강·압록 중류', kind: 'upland', cells: ['huanren', 'jian', 'xinbin'] },
+  { id: 'p_songhua', name: '송화강 상류', kind: 'plain', cells: ['jilin', 'shulan'] },
+  { id: 'p_liaodong', name: '요동', kind: 'plain', cells: ['liaoyang'] },
 ];
 const PROVINCE_KINDS = { plain: '평야', basin: '분지', coast: '해안', upland: '산간', island: '섬' };

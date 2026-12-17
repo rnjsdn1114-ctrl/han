@@ -15,7 +15,7 @@ function nationSnap(f) {
   const regs = owned(f.id);
   return {
     y: G.year, pop: totalPop(f), direct: regs.length, subs: subjects(f.id).length, food: f.stock.food, troops: f.troops || 0, stab: f.stab,
-    stage: f.stage, isState: !!f.isState, techs: [...f.techs], trad: Object.keys((f.civ && f.civ.trad) || {}), famine: !!f.famine,
+    stage: f.stage, isState: !!f.isState, techs: [...f.techs], trad: Object.keys((f.civ && f.civ.trad) || {}), res: Object.keys((f.civ && f.civ.res) || {}), famine: !!f.famine,
     regs: Object.fromEntries(regs.map(r => [r.id, { b: Object.assign({}, r.b), vil: (r.vil || []).map(v => v.name) }])),
     subIds: subjects(f.id).map(r => r.id),
   };
@@ -46,6 +46,7 @@ function chronicleYear(before) {
   const gained = Object.keys(after.regs).filter(id => !before.regs[id]).concat(after.subIds.filter(id => !before.subIds.includes(id) && !before.regs[id]));
   const lost = Object.keys(before.regs).filter(id => !after.regs[id] && !after.subIds.includes(id)).concat(before.subIds.filter(id => !after.subIds.includes(id) && !after.regs[id]));
   const techs = after.techs.filter(t => !before.techs.includes(t)).map(t => TECH_BY[t] ? TECH_BY[t].name : t);
+  const ress = (after.res || []).filter(t => !(before.res || []).includes(t)).map(t => typeof RESONANCE !== 'undefined' && RESONANCE[t] ? RESONANCE[t].name : t);
   const trads = after.trad.filter(t => !before.trad.includes(t)).map(t => (typeof TRADITIONS !== 'undefined' && TRADITIONS[t]) ? TRADITIONS[t].name : t);
   const fights = G.battles.filter(b => b.year === before.y && (b.att.fid === f.id || b.def.fid === f.id));
   const wins = fights.filter(b => b.attWin === (b.att.fid === f.id)).length, losses = fights.length - wins;
@@ -92,7 +93,7 @@ function chronicleYear(before) {
   G.yearCard = {
     y: before.y, name, tone, turn: G.turn,
     d: { pop: [after.pop, dPop], land: [after.direct + after.subs, after.direct + after.subs - before.direct - before.subs], troops: [after.troops, after.troops - before.troops], stab: [f.stab, f.stab - before.stab], food: [f.stock.food, net] },
-    months, built, newVil, lostVil, gained: gained.map(id => G.regions[id].name), lost: lost.map(id => G.regions[id].name), techs, trads,
+    months, built, newVil, lostVil, gained: gained.map(id => G.regions[id].name), lost: lost.map(id => G.regions[id].name), techs, trads, ress,
     stage: after.stage > before.stage ? STAGES[after.stage].name : null, wins, losses, raids, worries, miles,
     marks: [...new Set(built.map(b => b.rid).concat(newVil.map(v => v.rid)).concat(gained))],
   };
