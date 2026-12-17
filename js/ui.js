@@ -407,7 +407,11 @@ const UI = {
     else if (this.mapMode === 'faith') el.innerHTML = `<b>신앙 분포</b>${Object.keys(FAITHS).map(k => `<span><i style="background:${FAITHS[k].color}"></i>${FAITHS[k].name}</span>`).join('')}<small>칸마다 사는 사람들의 문화가 지닌 신앙에, 다스리는 나라의 신앙(국가 제례 포함)을 반쯤 섞은 값 · 진할수록 한 신앙이 우세</small>`;
     else if (this.mapMode === 'trade') el.innerHTML = `<b>교역과 이동</b><span><i style="background:#f0d890"></i>나라 사이 교역 (도읍과 도읍)</span><span><i style="background:#e9c46a"></i>나라와 취락의 교역</span><span><i style="background:#f07a32"></i>최근 ${HIST_YEARS}년의 이주·개척</span><small>모두 실제 교역 관계와 연대기에 남은 이주 기록에서 그린다</small>`;
     else if (this.mapMode === 'change') el.innerHTML = `<b>최근 ${HIST_YEARS}년의 변화</b><span><i style="background:#e0533a"></i>점령 (국경 변화)</span><span><i style="background:#c070e0"></i>분열·자립</span><span><i style="background:#e9c46a"></i>소국 형성</span><span><i style="background:#9fd37a"></i>새 취락</span><span><i style="background:#8a8a8a"></i>버려진 취락</span><small>연대기의 기록을 그대로 칸에 찍는다 · 진할수록 최근 · 올려 두면 무슨 일이었는지</small>`;
-    el.style.display = ['land', 'strategy', 'province', 'life', 'culture', 'faith', 'trade', 'change'].includes(this.mapMode) ? '' : 'none';
+    else if (this.mapMode === 'war') {
+      const active = Object.values(G.wars || {}).filter(w => G.factions[w.a] && G.factions[w.b]).length;
+      el.innerHTML = `<b>전쟁의 흐름</b><span><i class="war-dot start"></i>발발</span><span><i class="war-dot battle"></i>주요 전투</span><span><i class="war-dot conquest"></i>점령</span><span><i class="war-dot peace"></i>종전</span><span><i class="war-dot aftermath"></i>전후 여파</span><span><i class="war-dot rebuild"></i>재건</span><span><i class="war-dot ruin"></i>회복되지 않은 폐허</span><small>최근 ${HIST_YEARS}년의 연대기 + 현재 진행 중인 전쟁 ${active}건. 점선은 도읍 간 전쟁 관계이며 실제 전선·행군로가 아니다. 현재 전투·공성은 기존 전투 표시를 따른다.</small>`;
+    }
+    el.style.display = ['land', 'strategy', 'province', 'life', 'culture', 'faith', 'trade', 'change', 'war'].includes(this.mapMode) ? '' : 'none';
   },
   renderMap() {
     this.mapLegend();
@@ -417,6 +421,7 @@ const UI = {
     MapView.svg.classList.toggle('m-life', this.mapMode === 'life');
     MapView.svg.classList.toggle('m-trade', this.mapMode === 'trade');
     MapView.svg.classList.toggle('m-change', this.mapMode === 'change');
+    MapView.svg.classList.toggle('m-war', this.mapMode === 'war');
     MapView.svg.classList.toggle('m-ov', this.mapMode === 'political' || this.mapMode === 'relation');
     MapView.svg.classList.toggle('still', !this.motion());
     { const mb = $('#motion'); if (mb) mb.classList.toggle('on', this.motion()); }
@@ -612,16 +617,58 @@ const UI = {
   // 취락의 생애 레이어: 모촌→자촌 계보 실(오래될수록 옅게), 이주 예고 화살표
   // 역사 지도 (3차): 교역로·이주 경로·최근의 변화. 연대기와 실제 관계에서만 그린다 (꾸며 넣지 않는다)
   drawHistory() {
-    const L = MapView.lifeLayer; if (!L || !G || !['trade', 'change'].includes(this.mapMode)) return;
-    const C = id => GEO.center[id], line = (a, b, cls, tip, bend = 0.1) => { if (!C(a) || !C(b)) return; const [x1, y1] = C(a), [x2, y2] = C(b), dx = x2 - x1, dy = y2 - y1; const p = svgEl('path', { d: `M${x1.toFixed(1)},${y1.toFixed(1)}Q${((x1 + x2) / 2 - dy * bend).toFixed(1)},${((y1 + y2) / 2 + dx * bend).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`, class: cls }, L); const t = svgEl('title', {}, p); t.textContent = tip; return p; };
-    const since = G.year - HIST_YEARS;
+    const L = MapView.lifeLayer; if (!L || !G || !['trade', 'change', 'war'].includes(this.mapMode)) return;
+    const C = id => GEO.center[id], since = G.year - HIST_YEARS;
+    const line = (a, b, cls, tip, bend = 0.1) => {
+      if (!C(a) || !C(b)) return null;
+      const [x1, y1] = C(a), [x2, y2] = C(b), dx = x2 - x1, dy = y2 - y1;
+      const p = svgEl('path', { d: `M${x1.toFixed(1)},${y1.toFixed(1)}Q${((x1 + x2) / 2 - dy * bend).toFixed(1)},${((y1 + y2) / 2 + dx * bend).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`, class: cls }, L);
+      const t = svgEl('title', {}, p); t.textContent = tip; return p;
+    };
     if (this.mapMode === 'trade') {
       for (const k in G.rel) { const r = G.rel[k]; if (!r.trade) continue; const [a, b] = k.split('|').map(x => G.factions[x]); if (a && b && a.alive && b.alive && a.capital && b.capital) line(a.capital, b.capital, 'trade-line ff', `${a.name} ↔ ${b.name} 교역`, 0.08); }
       for (const r of regionList()) for (const fid in r.ties) { const f = G.factions[fid]; if (r.ties[fid].trade && f && f.alive && f.capital && !r.owner) line(f.capital, r.id, 'trade-line', `${f.name} ↔ ${r.name} 교역`, 0.12); }
     }
-    for (const e of annalsOf().list) {
+    const events = annalsOf().list;
+    if (this.mapMode === 'war') {
+      // 진행 중인 전쟁: 수도를 잇는 점선은 당사국 관계를 나타낼 뿐 전선이 아니다.
+      for (const w of Object.values(G.wars || {})) {
+        const a = G.factions[w.a], b = G.factions[w.b];
+        if (a && b && a.alive && b.alive && a.capital && b.capital) {
+          const p = line(a.capital, b.capital, 'war-link', `${a.name} ↔ ${b.name}: 진행 중인 전쟁 · 실제 전선이나 행군 경로가 아님`, 0.06);
+          if (p) p.dataset.war = 'active';
+        }
+      }
+      const kinds = { war: 'start', battle: 'battle', conquest: 'conquest', peace: 'peace', aftermath: 'aftermath', rebuild: 'rebuild' };
+      const offsets = {};
+      for (const e of events) {
+        if (e.y < since || !kinds[e.k]) continue;
+        const ids = (e.r || []).filter(id => C(id)).slice(0, e.k === 'war' ? 2 : 3);
+        for (const rid of ids) {
+          const n = offsets[rid] || 0; offsets[rid] = n + 1;
+          const [x, y] = C(rid), angle = n * 2.399, radius = n ? 3.5 + Math.min(5, n * 0.8) : 0;
+          const px = x + Math.cos(angle) * radius, py = y + Math.sin(angle) * radius;
+          const g = svgEl('g', { class: 'war-event ' + kinds[e.k], transform: `translate(${px.toFixed(1)},${py.toFixed(1)})`, opacity: (0.42 + 0.58 * clamp((e.y - since) / Math.max(1, HIST_YEARS), 0, 1)).toFixed(2) }, L);
+          if (e.k === 'battle') svgEl('path', { d: 'M-3,-3L3,3M3,-3L-3,3', class: 'war-symbol' }, g);
+          else if (e.k === 'conquest') svgEl('path', { d: 'M-3,3L-3,-3L3,-1L-3,1', class: 'war-symbol' }, g);
+          else if (e.k === 'peace') svgEl('path', { d: 'M-3,0Q0,-4 3,0Q0,4 -3,0', class: 'war-symbol' }, g);
+          else if (e.k === 'aftermath') svgEl('path', { d: 'M-3,3L-2,-1L0,1L2,-3L3,3Z', class: 'war-symbol' }, g);
+          else if (e.k === 'rebuild') svgEl('path', { d: 'M-3,2L-3,-1L0,-3L3,-1L3,2Z', class: 'war-symbol' }, g);
+          else svgEl('circle', { r: 3.4, class: 'war-symbol' }, g);
+          const t = svgEl('title', {}, g); t.textContent = `${yearStr(e.y)} · ${e.t}`;
+        }
+      }
+      // 현재까지 복구되지 않은 취락만 지속 표식으로 남긴다.
+      for (const id in G.regions) {
+        const r = G.regions[id]; if (!r.ruin || !C(id)) continue;
+        const [x, y] = C(id), g = svgEl('g', { class: 'war-event ruin', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` }, L);
+        svgEl('path', { d: 'M-4,3L-4,-1L0,-4L4,-1L4,3Z', class: 'war-symbol' }, g);
+        const t = svgEl('title', {}, g); t.textContent = `${r.name}: 아직 옛 인구를 회복하지 못한 취락 · 함락 ${yearStr(r.ruin.y)} · 당시 인구 약 ${fmt(r.ruin.pop0)}명`;
+      }
+    }
+    for (const e of events) {
       if (e.y < since) continue;
-      if (e.k === 'found' && e.d && e.d.from && e.r[0] !== e.d.from) { const p = line(e.d.from, e.r[0], 'mig-past', `${yearStr(e.y)} ${e.t}`, -0.15); if (p) p.setAttribute('stroke-opacity', (0.35 + 0.65 * (e.y - since) / HIST_YEARS).toFixed(2)); }
+      if (this.mapMode !== 'war' && e.k === 'found' && e.d && e.d.from && e.r[0] !== e.d.from) { const p = line(e.d.from, e.r[0], 'mig-past', `${yearStr(e.y)} ${e.t}`, -0.15); if (p) p.setAttribute('stroke-opacity', (0.35 + 0.65 * (e.y - since) / HIST_YEARS).toFixed(2)); }
       if (this.mapMode !== 'change') continue;
       const cls = { conquest: 'conq', split: 'split', polity: 'polity', found: 'found', abandon: 'aband' }[e.k]; if (!cls) continue;
       for (const rid of e.r.slice(0, e.k === 'found' ? 1 : 4)) { if (!C(rid)) continue; const g = svgEl('g', { class: 'chg-mark ' + cls, transform: `translate(${C(rid)[0].toFixed(1)},${C(rid)[1].toFixed(1)})`, opacity: (0.35 + 0.65 * (e.y - since) / HIST_YEARS).toFixed(2) }, L); svgEl('circle', { r: e.k === 'polity' || e.k === 'split' ? 14 : 11 }, g); const t = svgEl('title', {}, g); t.textContent = `${yearStr(e.y)} ${e.t}`; }
