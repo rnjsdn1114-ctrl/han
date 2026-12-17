@@ -742,6 +742,7 @@ function phaseMovement() {
         if (a.fid === G.player) log(`😠 ${a.name}: 지휘관 ${c.name}(충성 ${Math.round(c.loyalty)})이(가) ${SEASONS[s]} 이동 명령을 따르지 않았다.`, 'warn', null, 'battle');
       }
     }
+    const marches = []; // 화면 재생 전용: 실제 이동 순서를 기록한다. 전투 규칙·난수에는 관여하지 않는다.
     for (let step = 0; step < 6; step++) {
       const intents = [];
       for (const a of shuffle(Object.values(G.armies))) {
@@ -768,12 +769,14 @@ function phaseMovement() {
         }
       }
       // 이동 실행
-      const moved = [];
+      const moved = [], stepMarches = [];
       for (const it of intents) {
         if (blocked.has(it.a.id) || !G.armies[it.a.id] || it.a.fight) continue;
         const a = it.a; if (s === 2) autumnTouch(a, it.to); a.loc = it.to; a.path.shift(); a.mpc -= it.cost; a.fatigue = Math.min(100, (a.fatigue || 0) + it.cost * 6);
         moved.push(it);
+        stepMarches.push({ id: a.id, fid: a.fid, from: it.from, to: it.to });
       }
+      if (stepMarches.length) marches.push(stepMarches);
       // 칸 진입 조우 → ZOC
       for (const it of shuffle(moved)) {
         const a = it.a; if (!G.armies[a.id] || a.fight) continue;
@@ -788,7 +791,7 @@ function phaseMovement() {
     levyTick();
     const raids = s === 2 ? harvestRaid() : [];
     const locs = {}; for (const a of Object.values(G.armies)) locs[a.id] = a.loc;
-    SEASON_PLAY.snaps.push({ s, locs, raids });
+    SEASON_PLAY.snaps.push({ s, locs, raids, marches });
   }
   G.season = 0;
 }
