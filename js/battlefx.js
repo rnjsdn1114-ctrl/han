@@ -233,7 +233,9 @@ const BattleFX = {
         if (!f || !A || !B) continue;
         const d = `M${A[0].toFixed(1)},${A[1].toFixed(1)}L${B[0].toFixed(1)},${B[1].toFixed(1)}`;
         svgEl('path', { d, class: 'bfx-march-route', stroke: f.color }, g);
-        const unit = svgEl('g', { class: 'bfx-march-unit', transform: anim ? '' : `translate(${B[0].toFixed(1)},${B[1].toFixed(1)})` }, g);
+        const unitAttrs = { class: 'bfx-march-unit' };
+        if (!anim) unitAttrs.transform = `translate(${B[0].toFixed(1)},${B[1].toFixed(1)})`;
+        const unit = svgEl('g', unitAttrs, g);
         svgEl('path', { d: 'M-1.7,-1.4H1.7V1.2L0,2.3L-1.7,1.2Z', fill: f.color, stroke: '#241b12', 'stroke-width': 0.45 }, unit);
         svgEl('line', { x1: 0, y1: 1.5, x2: 0, y2: 4.2, stroke: '#241b12', 'stroke-width': 0.55 }, unit);
         svgEl('circle', { cx: 0, cy: -0.1, r: 0.55, fill: '#f4e6c4' }, unit);
