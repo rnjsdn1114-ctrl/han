@@ -884,7 +884,7 @@ const UI = {
       <div class="kv"><span>교역 수입</span><b>${fmt(t.trade, 1)}</b></div>
       <div class="kv"><span>공납·조공 수입</span><b>${fmt(t.tribIn, 1)}</b></div>
       <div class="kv"><span>시설 유지비</span><b>${fmt(t.upkeep, 1)}</b></div>
-      <div class="kv"><span>군대 유지 (재화 · 식량)</span><b>${fmt(t.armyWealth, 1)} · ${fmt(t.armyFood, 1)}</b></div>
+      <div class="kv"><span>군대 유지 (재화 · 식량)${armyUpkeepMul(f) > 1.05 ? ` <small class="neg" title="병력이 인구의 ${Math.round(ECO.armyShare * 100)}%를 넘으면 유지비가 가파르게 는다">대군 부담 ×${armyUpkeepMul(f).toFixed(1)}</small>` : ''}</span><b>${fmt(t.armyWealth, 1)} · ${fmt(t.armyFood, 1)}</b></div>
       <div class="kv"><span>행정 비용 (직할 ${f.regionsN}/${adminCap(f)})</span><b class="${t.admin > 3 ? 'neg' : ''}">${fmt(t.admin, 1)}</b></div>
       <div class="kv" title="단계·호족·귀족이 늘수록 거둔 재화에서 지배층이 쓰는 몫이 커진다"><span>지배층 소비 (${Math.round(eliteShare(f) * 100)}%)</span><b>${fmt(t.elite || 0, 1)}</b></div>
       <div class="kv" title="재화 ${ECO.hoardAt}을 넘게 쌓으면 넘는 몫의 ${Math.round(ECO.hoard * 100)}%가 해마다 사치·선물로 흩어진다"><span>쌓인 재물의 흩어짐</span><b>${fmt(t.hoard || 0, 1)}</b></div>
