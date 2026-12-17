@@ -585,3 +585,16 @@ svg.still .bfx * { animation: none !important; }
 .bstory li.k-season { list-style: none; margin-left: -18px; color: #b8a678; }
 .bnums summary { cursor: pointer; color: #b8a678; font-size: 12px; margin: 4px 0; }
 .bfx-card h2 { margin-top: 2px; }
+/* 건설 현황 */
+.bres { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); margin: 2px 0 6px; } .bres b { color: var(--ink); }
+.bsums { max-height: 190px; overflow-y: auto; }
+.bsum { display: grid; grid-template-columns: 64px 1fr auto; gap: 6px; align-items: center; padding: 3px 4px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 12px; }
+.bsum:hover, .bsum.on { background: var(--panel2); } .bsum.on { box-shadow: inset 2px 0 0 var(--gold); }
+.bsum > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bqs { display: flex; flex-wrap: wrap; gap: 3px 8px; } .bqs.big { margin: 4px 0; }
+.bq { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
+.bq i { display: inline-block; width: 34px; height: 5px; background: #0006; border-radius: 3px; overflow: hidden; } .bq u { display: block; height: 100%; background: var(--gold); }
+.bq small { color: var(--muted); }
+.bt .cost .lack { color: #f08a7a; font-weight: 600; }
+.bh { margin: 8px 0 4px; } .bh small { font-weight: normal; margin-left: 4px; }
+.mapq { font-size: 9px; }
