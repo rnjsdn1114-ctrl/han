@@ -534,7 +534,7 @@ const UI = {
   pixUpdate(season) {
     const on = this.pixOn(), svg = MapView.svg, base = ['terrain', 'nature', 'political', 'relation'].includes(this.mapMode);
     svg.classList.toggle('pix', on); svg.classList.toggle('pix-base', on && base); svg.classList.toggle('pix-data', on && !base);
-    svg.classList.toggle('m-nature', this.mapMode === 'nature'); svg.classList.toggle('m-land', this.mapMode === 'land');
+    svg.classList.toggle('m-nature', this.mapMode === 'nature'); svg.classList.toggle('m-terrain', this.mapMode === 'terrain'); svg.classList.toggle('m-land', this.mapMode === 'land');
     document.body.classList.toggle('pix', on);
     { const b = $('#pixel'); if (b) b.classList.toggle('on', on); const ss = $('#pixSeason'); if (ss) ss.style.display = on ? '' : 'none'; }
     if (!on) return;
@@ -994,7 +994,7 @@ const UI = {
         ${rivers.length ? `<div class="small rv">〰 강 경계 (도하 공격 ×${RIVER_CROSS}): ${rivers.join(', ')}</div>` : ''}
         ${passes.length ? `<div class="small rv">⛰ 고개 (이동 +1, 넘어 공격 ×${PASS_ATK}): ${passes.join(', ')}</div>` : ''}
         ${r.wild ? '' : `<div class="small rv">🏺 문화: ${cultureMixText(r)}</div>`}
-        <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div></div>`;
+        <div class="chips nat"><span>${CLIMATES[N.climate].name} (식량 ×${CLIMATES[N.climate].food})</span>${N.watershed ? `<span class="pos">${N.watershed} 수계</span>` : '<span>수계 밖</span>'}${N.basin ? '<span class="pos">분지 (방어 ×1.1, 수용력↑)</span>' : ''}</div>${zoneBarHTML(r.id)}</div>`;
     { const pv = provinceOf(r.id), ps = provinceStats(pv.id), links = provinceLinks(pv.id).slice(0, 4);
       const hcol = k => k === 'indep' ? '#8a7c66' : G.factions[k] ? G.factions[k].color : '#555', hname = k => k === 'indep' ? '독립 취락' : G.factions[k] ? G.factions[k].name : '?';
       const cname = id => G.regions[id].polity || G.regions[id].name;
@@ -1103,3 +1103,11 @@ function mix(c1, c2, t) {
   return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
 window.addEventListener('DOMContentLoaded', () => UI.init());
+
+// 소지형 구성비 막대 (NATURE.zones, 고도장에서 계산). 대표 지형(data.js terrain)과 따로 보여 준다
+const ZONE_LOOK = { valley: ['강변 들', '#7fae6a'], plain: ['들', '#b9c27a'], hill: ['구릉', '#a08a5a'], mountain: ['산지', '#6e6458'], wetland: ['습지·갯벌', '#5f8c8a'], shore: ['해안 띠', '#d2c290'] };
+function zoneBarHTML(id) {
+  const zs = (typeof NATURE !== 'undefined' && NATURE.zones && NATURE.zones[id]) || []; if (!zs.length) return '';
+  const bar = zs.map(z => `<i style="width:${(z.share * 100).toFixed(1)}%;background:${ZONE_LOOK[z.kind][1]}" title="${ZONE_LOOK[z.kind][0]} ${Math.round(z.share * 100)}%"></i>`).join('');
+  return `<div class="zonebar">${bar}</div><div class="small zonetxt">${zs.map(z => `${ZONE_LOOK[z.kind][0]} ${Math.round(z.share * 100)}%`).join(' · ')}</div>`;
+}

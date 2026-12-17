@@ -249,9 +249,45 @@ const NATURE = (() => {
   }
   // 고개: 산줄기를 넘는 인접 관계. 실제 경계 사슬의 능선 강도에서 정한다 (GEO.edgeKind)
   Object.assign(passEdge, GEO.passEdge);
+  // ---- 소지형 구역: 칸 안의 땅 격자를 지형 종류로 나누고, 작은 조각은 이웃 큰 덩어리에 합쳐 칸당 2~4개 구역으로 ----
+  // 분류는 고도장(TERRAIN_FIELD)에서만 한다 (출발값). data.js의 terrain(사람이 정한 대표 지형)은 덮어쓰지 않는다
+  const ZONE = { shoreD: 8, shoreE: 0.3, wet: 0.45, wetE: 0.2, valleyD: 7, valleyE: 0.3, mountain: 0.5, hill: 0.25, minShare: 0.08, max: 4 };
+  const ZK = ['valley', 'plain', 'hill', 'mountain', 'wetland', 'shore'];
+  const TF = TERRAIN_FIELD, { GW, GH, grp, elev: E } = TF, lab = GEO.label, ids = REGIONS.map(d => d.id);
+  const zk = new Int8Array(TF.N).fill(-1);
+  for (let q = 0; q < TF.N; q++) { if (grp[q] < 0) continue; const e = Math.max(0, E[q]);
+    zk[q] = TF.wet[q] > ZONE.wet && e < ZONE.wetE ? 4 : TF.coastD[q] < ZONE.shoreD && e < ZONE.shoreE ? 5 : TF.rivD[q] < ZONE.valleyD && e < ZONE.valleyE ? 0 : e > ZONE.mountain ? 3 : e > ZONE.hill ? 2 : 1; }
+  const zones = {}, zoneMix = [];
+  const cellsBy = ids.map(() => []); for (let q = 0; q < TF.N; q++) if (grp[q] >= 0) cellsBy[lab[q]].push(q);
+  ids.forEach((id, k) => {
+    const cs = cellsBy[k], tot = cs.length || 1;
+    // 종류끼리 맞닿은 길이(합칠 곳을 고를 때 쓴다)
+    const touch = () => { const t = {}; for (const q of cs) { const x = q % GW, y = (q / GW) | 0; for (const [dx, dy] of [[1, 0], [0, 1]]) { const r = (y + dy) * GW + x + dx; if (x + dx >= GW || y + dy >= GH || lab[r] !== k || grp[r] < 0 || zk[r] === zk[q]) continue; const a = Math.min(zk[q], zk[r]), b = Math.max(zk[q], zk[r]); t[a + ',' + b] = (t[a + ',' + b] || 0) + 1; } } return t; };
+    for (let guard = 0; guard < 8; guard++) {
+      const cnt = {}; for (const q of cs) cnt[zk[q]] = (cnt[zk[q]] || 0) + 1;
+      const kinds = Object.keys(cnt).map(Number).sort((a, b) => cnt[a] - cnt[b] || a - b);
+      if (kinds.length <= 1) break;
+      const small = kinds[0]; if (cnt[small] / tot >= ZONE.minShare && kinds.length <= ZONE.max) break;
+      // 가장 작은 종류를 가장 길게 맞닿은 종류에 합친다 (맞닿은 것이 없으면 가장 큰 종류)
+      const t = touch(); let to = kinds[kinds.length - 1], best = 0;
+      for (const o of kinds) { if (o === small) continue; const v = t[Math.min(o, small) + ',' + Math.max(o, small)] || 0; if (v > best) { best = v; to = o; } }
+      for (const q of cs) if (zk[q] === small) zk[q] = to;
+    }
+    const cnt = {}, sx = {}, sy = {}, nb = {};
+    for (const q of cs) { const z = zk[q], x = q % GW, y = (q / GW) | 0; cnt[z] = (cnt[z] || 0) + 1; sx[z] = (sx[z] || 0) + x * TF.GS; sy[z] = (sy[z] || 0) + y * TF.GS;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const r = yy * GW + xx; if (grp[r] !== grp[q] || lab[r] === k) continue; const m = ids[lab[r]]; if (GEO.adj[id].includes(m)) (nb[z] = nb[z] || new Set()).add(m); } }
+    zones[id] = Object.keys(cnt).map(Number).sort((a, b) => cnt[b] - cnt[a] || a - b).map(z => ({ kind: ZK[z], share: +(cnt[z] / tot).toFixed(3), center: [+(sx[z] / cnt[z]).toFixed(1), +(sy[z] / cnt[z]).toFixed(1)], edges: [...(nb[z] || [])].sort() }));
+    // 합계를 정확히 1로
+    const sum = zones[id].reduce((s, z) => s + z.share, 0); if (zones[id].length) zones[id][0].share = +(zones[id][0].share + 1 - sum).toFixed(3);
+  });
+  // 구역 종류 → 점 (격자 라벨). 마을 입지·전투 지형이 쓴다
+  const zoneAt = (x, y) => { const q = TF.idx(x, y); return q >= 0 && zk[q] >= 0 ? ZK[zk[q]] : null; };
+  const zoneShare = (id, kind) => { const z = (zones[id] || []).find(z => z.kind === kind); return z ? z.share : 0; };
+  // 공격군이 a 쪽에서 b로 들어올 때 맞닿는 b의 구역 (그 경계 옆 구역 중 가장 넓은 것)
+  const zoneFacing = (b, a) => { const zs = (zones[b] || []).filter(z => z.edges.includes(a)); return zs.length ? zs[0].kind : null; };
   // 가장 가까운 강줄기까지의 거리 (마을 입지 판단용)
   const riverDist = p => { let m = 1e9; for (const rv of rivers) for (let k = 0; k < rv.pts.length - 1; k++) m = Math.min(m, distSeg(p, rv.pts[k], rv.pts[k + 1])); return m; };
-  return { region: out, passEdge, riverDist };
+  return { region: out, passEdge, riverDist, zones, zoneKind: zk, ZONE_KINDS: ZK, zoneAt, zoneShare, zoneFacing };
 })();
 const PASS_ATK = 0.85;
 
@@ -354,6 +390,12 @@ const MapView = {
     svgEl('path', { d: toLine(RIDGE_LL.map(p => proj(p[0], p[1]))), class: 'ridge' }, mt);
     RANGES_LL.forEach(r => svgEl('path', { d: toLine(r.map(p => proj(p[0], p[1]))), class: 'ridge thin' }, mt));
     PEAKS.forEach(([n, lon, lat]) => { const [x, y] = proj(lon, lat); svgEl('path', { d: `M${x - 4},${y + 3}L${x},${y - 4}L${x + 4},${y + 3}Z`, class: 'peak' }, mt); });
+    // 소지형 구역 경계: '땅과 삶' 보기에서 가까이 볼 때만 옅은 점선 (css .zonelines)
+    { let d = ''; const TF = TERRAIN_FIELD, { GW, GH, GS } = TF, zk = NATURE.zoneKind, lab = GEO.label, h = GS / 2;
+      const diff = (p, q) => zk[p] >= 0 && zk[q] >= 0 && lab[p] === lab[q] && zk[p] !== zk[q];
+      for (let y = 0; y < GH; y++) { let run = -1; for (let x = 0; x <= GW; x++) { const on = x < GW && y + 1 < GH && diff(y * GW + x, (y + 1) * GW + x); if (on && run < 0) run = x; if (!on && run >= 0) { d += `M${(run * GS - h).toFixed(0)},${(y * GS + h).toFixed(0)}H${(x * GS - h).toFixed(0)}`; run = -1; } } }
+      for (let x = 0; x < GW; x++) { let run = -1; for (let y = 0; y <= GH; y++) { const on = y < GH && x + 1 < GW && diff(y * GW + x, y * GW + x + 1); if (on && run < 0) run = y; if (!on && run >= 0) { d += `M${(x * GS + h).toFixed(0)},${(run * GS - h).toFixed(0)}V${(y * GS - h).toFixed(0)}`; run = -1; } } }
+      svgEl('path', { d, class: 'zonelines nohit' }, svg); }
     // 고개(산줄기를 넘는 경계) 표시
     const ps = svgEl('g', { class: 'nohit passes' }, svg);
     for (const k in GEO.passAt) { const [a, b] = k.split('|'); if (a > b) continue; const m = GEO.passAt[k]; svgEl('path', { d: `M${m[0] - 1.5},${m[1] + 0.8}L${m[0]},${m[1] - 0.9}L${m[0] + 1.5},${m[1] + 0.8}`, class: 'pass' }, ps); }

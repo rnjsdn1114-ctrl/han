@@ -511,3 +511,10 @@ svg.tv { display: block; font-family: inherit; }
 .m-trade .trade-line, .m-trade .mig-past, .m-change .chg-mark, .m-change .mig-past { display: inline; }
 .fbar { display: inline-block; width: 60px; height: 6px; background: #3a3020; border-radius: 3px; vertical-align: 1px; overflow: hidden; }
 .fbar i { display: block; height: 100%; background: #d9a531; }
+
+/* 소지형 구역 (자연경계) */
+.zonebar { display: flex; height: 7px; border-radius: 3px; overflow: hidden; margin: 5px 0 2px; border: 1px solid rgba(0,0,0,.35); }
+.zonebar i { display: block; height: 100%; }
+.zonetxt { opacity: .85; }
+.zonelines { display: none; fill: none; stroke: rgba(255,248,225,.45); stroke-width: .35; stroke-dasharray: .9 1.1; }
+svg.m-terrain.z-near .zonelines { display: inline; }

@@ -46,8 +46,10 @@ const broken = [];
 for (const p of PROVINCES) { const set = new Set(p.cells), st = [p.cells[0]], seenP = new Set(st); while (st.length) { const c = st.pop(); for (const nb of GEO.adj[c]) if (set.has(nb) && !seenP.has(nb)) { seenP.add(nb); st.push(nb); } } if (seenP.size !== set.size) broken.push(p.id + ':' + p.cells.filter(c => !seenP.has(c)).join('/')); }
 if (broken.length) console.log('  (보고) 끊어진 지역: ' + broken.join(', '));
 pass++;
-// 7. 결정론: 같은 입력이면 같은 결과
+// 7. 소지형 구역: 칸마다 1~4개, 비율 합 1
+ok(ids.every(id => { const z = NATURE.zones[id]; return z && z.length >= 1 && z.length <= 4 && Math.abs(z.reduce((s, x) => s + x.share, 0) - 1) < 1e-6; }), '소지형 구역 수·비율 이상');
+// 8. 결정론: 같은 입력이면 같은 결과
 const B = load();
-ok(JSON.stringify(B.GEO.cell) === JSON.stringify(GEO.cell) && JSON.stringify(B.GEO.edgeKind) === JSON.stringify(GEO.edgeKind) && Buffer.from(B.GEO.label.buffer).equals(Buffer.from(GEO.label.buffer)), '두 번 계산한 결과가 다름');
+ok(JSON.stringify(B.GEO.cell) === JSON.stringify(GEO.cell) && JSON.stringify(B.GEO.edgeKind) === JSON.stringify(GEO.edgeKind) && JSON.stringify(B.NATURE.zones) === JSON.stringify(NATURE.zones) && Buffer.from(B.GEO.label.buffer).equals(Buffer.from(GEO.label.buffer)), '두 번 계산한 결과가 다름');
 console.log(`${pass} 통과 · ${fail} 실패`);
 process.exit(fail ? 1 : 0);
