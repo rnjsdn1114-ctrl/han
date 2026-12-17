@@ -149,7 +149,12 @@ const PIX = (() => {
       if (ok && path.length > 12) for (const p of path) if (isLand(p) && !isRiver(p)) stream[p] = 1;
     }
     // 바다 쪽 하천 끝: 강 마스크는 육지 안에서만 쓴다
-    S = { land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
+    // 기복: 주변 평균보다 높으면 능선(+), 낮으면 골짜기(-). 능선 밝은 선·골짜기 그늘에 쓴다
+    const relief = new Float32Array(N);
+    { const tmp = new Float32Array(N), R = 7, E0 = i => elev[i] < 0 ? 0 : elev[i];
+      for (let y = 0; y < H; y++) { let acc = 0; for (let x = -R; x < W + R; x++) { const xa = x + R, xr = x - R - 1; if (xa >= 0 && xa < W) acc += E0(y * W + xa); if (xr >= 0 && xr < W) acc -= E0(y * W + xr); if (x >= 0 && x < W) tmp[y * W + x] = acc / (2 * R + 1); } }
+      for (let x = 0; x < W; x++) { let acc = 0; for (let y = -R; y < H + R; y++) { const ya = y + R, yr = y - R - 1; if (ya >= 0 && ya < H) acc += tmp[ya * W + x]; if (yr >= 0 && yr < H) acc -= tmp[yr * W + x]; if (y >= 0 && y < H) { const i = y * W + x; relief[i] = elev[i] < 0 ? 0 : elev[i] - acc / (2 * R + 1); } } } }
+    S = { relief, land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
     // 산 봉우리 자리 (지역 극대값) · 나무 자리 (지터 격자)
     const mts = [];
     for (let y = 4; y < H - 4; y += 6) for (let x = 4; x < W - 4; x += 6) {
@@ -203,6 +208,8 @@ const PIX = (() => {
     if (e > 0.45) v = blendP(v, [70, 84, 96], Math.min(0.16, (e - 0.45) * 0.4));
     return v;
   }
+  // 바탕은 채도를 조금 낮춘 흙빛으로: 집·논밭·국경 같은 도트 사물이 또렷이 떠 보이게
+  const desat = v => { const [r, g, b] = unpack(v), l = r * 0.3 + g * 0.55 + b * 0.15; return pack([r, g, b].map(c => Math.round(c + (l - c) * 0.16 + (c < 128 ? -3 : 0)))); };
   const lvl = (v, x, y, n = 4) => Math.min(n - 1, Math.floor(v * n + (dith(x, y) - 0.5)));
   function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.84 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
 
@@ -232,11 +239,16 @@ const PIX = (() => {
         const nz = fbm(x / 14, y / 7, 43); if (k > 2 && k < 7 && nz > 0.66 && ((x + y) & 1)) k--;
         if (d >= 2 && d < 3.5 && hash(x, y, 44) < 0.35) { buf[i] = PAL.foam; continue; }
         buf[i] = PAL.sea[k]; if (k <= 4 && hash(x >> 1, y, 45) < 0.004) buf[i] = PAL.sea[k + 2];
+        if (d0 < 26) buf[i] = blendP(buf[i], [92, 150, 138], 0.3 * Math.pow(1 - d0 / 26, 1.5) * (0.8 + 0.4 * dith(x, y)));                       // 얕은 물: 옅은 청록
+        else if (k >= 3 && k <= 5 && y % 5 === 0 && (x + ((y / 5) | 0) * 7) % 13 < 2 && fbm(x / 18, y / 18, 47) > 0.5) buf[i] = PAL.sea[k + 1];   // 잔물결
+        // 갯벌: 서해·남해의 낮은 바닷가 (만조선 바깥 얕은 곳에 진흙빛)
+        if (d0 < 7 && x < W * 0.5 && !foreign[i] && fbm(x / 10, y / 10, 48) > 0.55 - 0.03 * (7 - d0) && season !== 3) { const m = 1 - d0 / 7; if (dith(x, y) < m * 1.4) buf[i] = blendP(buf[i], hash(x, y, 49) < 0.2 ? [96, 112, 104] : [112, 100, 78], 0.55 + 0.3 * m); }
         // 물가 그늘: 북서쪽 빛을 받은 땅이 남동쪽 물에 드리우는 그림자 (뭍이 물 위로 솟아 보이게)
         if (d0 < 6 && x > 2 && y > 2 && (isLand(i - W - 1) || isLand(i - 2 * W - 2) || isLand(i - 3 * W - 2))) buf[i] = blendP(buf[i], [8, 16, 24], 0.32);
         continue;
       }
-      if (isRiver(i)) { const cold = season === 3 && south[i] < 0.45; buf[i] = (cold ? PAL.ice : PAL.river)[hash(x, y, 46) < 0.15 ? 2 : (x + y) & 1 ? 1 : 0]; continue; }
+      if (isRiver(i)) { const cold = season === 3 && south[i] < 0.45; const ed = !isRiver(i - 1) || !isRiver(i - W);   // 북서쪽 기슭에 그늘
+        buf[i] = cold ? PAL.ice[hash(x, y, 46) < 0.15 ? 2 : (x + y) & 1] : ed ? PAL.river[0] : (x + 2 * y) % 9 === 0 && hash(x, y, 46) < 0.6 ? P('#6f9ea2') : PAL.river[(x + y) & 1 ? 1 : 2]; continue; }
       if (stream[i]) { buf[i] = season === 3 && south[i] < 0.5 ? PAL.ice[1] : PAL.river[1]; continue; }
       const e = elev[i], sh = S.shade[i], mtn = sstep(0.55, 0.72, e + (fbm(x / 9, y / 9, 47) - 0.5) * 0.1);
       let r;
@@ -247,7 +259,17 @@ const PIX = (() => {
       else r = fbm(x / 26, y / 26, 52) > 0.55 ? PAL.meadow[season] : PAL.grass[season];
       // 남쪽 겨울: 눈이 드문드문
       if (season === 3 && r !== PAL.snow && r !== PAL.rock) { const cover = clamp01(1.25 - 1.35 * south[i] + e * 0.6); if (fbm(x / 9, y / 9, 53) * 0.6 + dith(x, y) * 0.4 < cover) { buf[i] = PAL.snow[lvl(sh, x, y)]; continue; } }
-      { const v2 = sh * 1.1 - 0.05 + (fbm(x / 16, y / 16, 54) - 0.5) * 0.3 + (hash(x, y, 57) - 0.5) * 0.08; buf[i] = lightTint(r[Math.min(3, Math.max(0, Math.floor(v2 * 4 + (dith(x, y) - 0.5) * 0.45)))], sh, e); }
+      { const rl = S.relief[i], v2 = sh * 1.25 - 0.12 + rl * 2.2 + (fbm(x / 16, y / 16, 54) - 0.5) * 0.26 + (hash(x, y, 57) - 0.5) * 0.08;
+        let v = lightTint(r[Math.min(3, Math.max(0, Math.floor(v2 * 4 + (dith(x, y) - 0.5) * 0.45)))], sh, e);
+        // 골짜기·낮은 들은 살짝 그늘지고, 산 능선은 해 받는 쪽에 밝은 등줄기
+        if (rl < -0.012) v = blendP(v, SHADOW, Math.min(0.28, -rl * 5));
+        else if (rl > 0.03 && e > 0.4 && sh > 0.5 && hash(x, y, 58) < 0.55) v = blendP(v, r === PAL.snow ? [250, 250, 245] : [222, 206, 160], Math.min(0.35, (rl - 0.03) * 6));
+        else if (rl > 0.045 && e > 0.5 && sh < 0.45) v = blendP(v, [30, 28, 34], 0.3);   // 그늘진 바위 등성이
+        // 숲 가장자리: 관목·풀결 점
+        if (r !== PAL.snow && S.forest[i] > 0.22 && S.forest[i] < 0.5 && season !== 3 && hash(x, y, 59) < 0.07) v = (season === 2 ? PAL.autumn[3] : PAL.leaf[1])[hash(x, y, 60) < 0.5 ? 1 : 2];
+        // 물가는 강보다 살짝 높아 보이게: 강 바로 옆 땅에 그늘진 둑
+        if (S.rivD[i] < 1.6 && !isRiver(i)) v = blendP(v, [40, 34, 24], 0.3);
+        buf[i] = desat(v); }
       if (r === PAL.marsh[season]) { const w = fbm(x / 4, y / 3, 55); if (w > 0.62) buf[i] = season === 3 ? PAL.ice[0] : PAL.river[w > 0.7 ? 1 : 0]; else if (hash(x, y, 56) < 0.06 && season !== 3) buf[i] = PAL.dry[2][1]; }
     }
   }
@@ -281,6 +303,9 @@ const PIX = (() => {
       const R = (paddy ? PAL.paddy : PAL.dry)[wk === 'drought' && season < 3 ? 2 : season];
       const bund = y % 5 === 0 || (x + off) % 7 === 0;
       let v = R[h < 0.33 ? 0 : h < 0.66 ? 1 : 2];
+      const h2 = hash(px, py, 66);
+      if (season < 3 && !paddy && h2 < 0.14) v = blendP(PAL.dry[0][1], [120, 98, 66], 0.3);           // 쉬는 밭: 갈아엎은 흙
+      else if (season === 1 && h2 > 0.86) v = blendP(v, [196, 176, 92], 0.3);                          // 일찍 익는 뙈기
       if (bund) v = season === 3 && S.south[i] < 0.6 ? PAL.snow[2] : blendP(R[0], season === 2 ? [110, 96, 56] : [78, 100, 52], 0.5);   // 두렁: 풀이 난 둑
       else if (wk === 'drought' && season < 3 && hash(x, y, 65) < 0.18) v = PAL.dry[0][0];                 // 가뭄: 갈라진 흙
       else if (!paddy && season < 2 && (y & 1)) v = R[0];
