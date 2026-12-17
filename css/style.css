@@ -585,3 +585,24 @@ svg.still .bfx * { animation: none !important; }
 .bstory li.k-season { list-style: none; margin-left: -18px; color: #b8a678; }
 .bnums summary { cursor: pointer; color: #b8a678; font-size: 12px; margin: 4px 0; }
 .bfx-card h2 { margin-top: 2px; }
+
+/* 전쟁의 흐름 — 연대기 기록과 현재 상태를 구분 */
+.war-link { fill: none; stroke: #e6b75f; stroke-width: 1.35; stroke-dasharray: 5 4; opacity: .62; pointer-events: stroke; }
+.war-event { pointer-events: all; cursor: help; }
+.war-event .war-symbol { fill: #241a12; stroke-width: 1.7; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 1px #000); }
+.war-event.start .war-symbol { stroke: #e7bd62; fill: #5c4521; }
+.war-event.battle .war-symbol { stroke: #f0e1c4; stroke-linecap: round; stroke-width: 2.3; }
+.war-event.conquest .war-symbol { stroke: #e46b50; fill: #8f3025; }
+.war-event.peace .war-symbol { stroke: #8fc46a; fill: #344b2b; }
+.war-event.aftermath .war-symbol { stroke: #d08a68; fill: #754637; }
+.war-event.rebuild .war-symbol { stroke: #83b9a0; fill: #315c4c; }
+.war-event.ruin .war-symbol { stroke: #b7a58b; fill: #29241e; stroke-dasharray: 2 1.5; }
+.war-event:hover { filter: brightness(1.45); }
+#mapLegend .war-dot { border-radius: 50%; width: 10px; height: 10px; border: 1.5px solid #d8c7a3; background: #5c4521; }
+#mapLegend .war-dot.battle { background: #f0e1c4; }
+#mapLegend .war-dot.conquest { background: #8f3025; border-color: #e46b50; }
+#mapLegend .war-dot.peace { background: #344b2b; border-color: #8fc46a; }
+#mapLegend .war-dot.aftermath { background: #754637; border-color: #d08a68; }
+#mapLegend .war-dot.rebuild { background: #315c4c; border-color: #83b9a0; }
+#mapLegend .war-dot.ruin { background: #29241e; border-color: #b7a58b; border-style: dashed; }
+.m-war .war-link, .m-war .war-event { display: inline; }
