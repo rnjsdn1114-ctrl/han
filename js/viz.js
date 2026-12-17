@@ -701,7 +701,7 @@ Object.assign(VIZ, {
   UI.renderYearCard = function () { rCard.apply(this, arguments); try { VIZ.yearSeals(); } catch (e) { console.warn(e); } };
   UI.render = function () {
     rAll.apply(this, arguments);
-    if (VIZ.open && this.mode === 'play' && G.factions[G.player]) { try { VIZ.open === 'tech' ? VIZ.techTree() : VIZ.civTree(); } catch (e) { console.warn(e); } }
+    if (VIZ.open && this.mode === 'play' && G.factions[G.player]) { try { VIZ.open === 'tech' ? VIZ.techTree() : VIZ.open === 'annals' ? AV.render() : VIZ.civTree(); } catch (e) { console.warn(e); } }
     else if (VIZ.open && this.mode !== 'play') VIZ.close();
   };
   UI.endTurn = function () {

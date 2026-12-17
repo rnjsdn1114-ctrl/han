@@ -25,7 +25,7 @@
       <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="map-tools">
         <select id="mapMode" title="지도 보기">
-          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">땅과 삶 (지형·취락·논밭)</option><option value="nature">자연 (사람의 흔적 없이)</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="culture">문화 분포</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option>
+          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">땅과 삶 (지형·취락·논밭)</option><option value="nature">자연 (사람의 흔적 없이)</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="culture">문화 분포</option><option value="faith">신앙 분포</option><option value="trade">교역과 이동 (교역로·이주)</option><option value="change">최근의 변화 (국경·새 취락·분열)</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option>
           <option value="influence">우리 영향력</option><option value="integ">통합도</option><option value="pop">인구</option>
         </select>
         <button class="btn xs" id="zoomIn">＋</button><button class="btn xs" id="zoomOut">－</button>
@@ -36,7 +36,7 @@
     <aside id="right"></aside>
   </main>
   <footer id="bottom">
-    <div id="logWrap"><div id="logTabs"><button data-f="all">전체</button><button data-f="battle">전투</button><button data-f="event">사건</button><button data-f="civ">국가</button><button data-f="auto">위임</button></div><div id="log"></div></div>
+    <div id="logWrap"><div id="logTabs"><button class="av-open" onclick="AV.open()" title="모든 나라의 역사와 그 까닭">📜 연대기</button><button data-f="all">전체</button><button data-f="battle">전투</button><button data-f="event">사건</button><button data-f="civ">국가</button><button data-f="auto">위임</button></div><div id="log"></div></div>
     <div id="status"></div>
     <button id="btnEnd">턴 종료<small>1년 진행 · Enter</small></button>
   </footer>
@@ -68,5 +68,6 @@
   <script src="js/techview.js"></script>
   <script src="js/autoview.js"></script>
   <script src="js/viz.js"></script>
+  <script src="js/annalsview.js"></script>
 </body>
 </html>

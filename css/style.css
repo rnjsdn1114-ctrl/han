@@ -498,3 +498,16 @@ svg.tv { display: block; font-family: inherit; }
 .tv-adopt { fill: none; stroke: var(--gold); stroke-width: 2.5; }
 .tv-xp { fill: var(--gold); opacity: .7; }
 .aq .bar { display: inline-block; width: 60px; vertical-align: middle; }
+/* 3차: 사회의 요구 · 연대기 단추 · 역사 지도 */
+.demand { border: 1px solid #a8743a; background: #2b2216; border-radius: 4px; padding: 6px 8px; margin: 6px 0; }
+.demand .small { margin: 3px 0; }
+#logTabs .av-open { color: #e9c46a; border-color: #7a5a2a; }
+.trade-line { fill: none; stroke: #ffd36a; stroke-width: 1.4; stroke-dasharray: 3 2; opacity: .9; display: none; filter: drop-shadow(0 0 1px #000); }
+.trade-line.ff { stroke: #fff0b0; stroke-width: 2.6; stroke-dasharray: none; opacity: .8; }
+.mig-past { fill: none; stroke: #ff8a3a; stroke-width: 1.8; display: none; filter: drop-shadow(0 0 1px #000); }
+.chg-mark { display: none; }
+.chg-mark circle { stroke-width: 2.2; fill-opacity: .28; filter: drop-shadow(0 0 1.5px #000); }
+.chg-mark.conq circle { stroke: #ff5a3c; fill: #ff5a3c; } .chg-mark.found circle { stroke: #a6e07a; fill: #a6e07a; } .chg-mark.aband circle { stroke: #b0b0b0; fill: #333; stroke-dasharray: 2 1.5; } .chg-mark.polity circle { stroke: #ffd36a; fill: #ffd36a; stroke-width: 3; } .chg-mark.split circle { stroke: #d080ff; fill: #d080ff; }
+.m-trade .trade-line, .m-trade .mig-past, .m-change .chg-mark, .m-change .mig-past { display: inline; }
+.fbar { display: inline-block; width: 60px; height: 6px; background: #3a3020; border-radius: 3px; vertical-align: 1px; overflow: hidden; }
+.fbar i { display: block; height: 100%; background: #d9a531; }
