@@ -1,10 +1,10 @@
 // ===== HAN 게임 상태 · 시스템 (v2: 취락 · 세력권 · 독립 군대) =====
 let G = null;
-const SAVE_KEY = 'han_save_v5';   // v5: 칸 경계가 산줄기·강을 따르도록 바뀌었다(자연경계). 예전 저장은 새 게임 안내
+const SAVE_KEY = 'han_save_v6';   // v6: 만주 칸 확장·칸 안 읍락 수. v5: 칸 경계가 산줄기·강을 따르도록 바뀌었다(자연경계). 예전 저장은 새 게임 안내
 const V2_SAVE_KEY = 'han_save_v2';
 const OLD_SAVE_KEY = 'han_save_v1';
-const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3', 'han_save_v4'];
-const SAVE_VER = 5;
+const OLD_SAVE_KEYS = ['han_save_v1', 'han_save_v2', 'han_save_v3', 'han_save_v4', 'han_save_v5'];
+const SAVE_VER = 6;
 // ---------- 규칙 난수 ----------
 // 게임 규칙의 무작위는 모두 G.rng(mulberry32 상태, 저장 데이터에 들어간다)에서 나온다. 같은 저장에서 불러오면 같은 미래가 나온다.
 // 화면 표현(애니메이션 등)은 이 난수를 쓰지 않는다. 그림이 결과를 바꾸면 안 된다.
@@ -237,6 +237,13 @@ function villageDrift() {
     if (r.wild) continue;
     const full = crowding(r);
     if (full >= VIL_FOUND_AT && rnd() < 0.08) foundVillage(r);
+    // 옮겨 갈 미개척지가 없을 만큼 붐비면, 여유 있는 이웃 칸(같은 주인 또는 독립)에 사람들이 들어가 마을이 새로 생긴다 [가설]
+    else if (migrationLoad(r) >= MIGRATE_AT && r.pop >= MIGRATE_MIN_POP && !migrationTarget(r) && rnd() < 0.05) {
+      const t = GEO.adj[r.id].map(n => G.regions[n]).filter(x => !x.wild && (ctlOf(x) === ctlOf(r) || !ctlOf(x)) && x.vil.length < villageCap(x) && crowding(x) < 0.6).sort((a, b) => crowding(a) - crowding(b))[0];
+      if (t) { const m = Math.round(r.pop * 0.06); r.pop -= m; t.pop += m; const v = foundVillage(t, true); if (v) { v.share = clamp(m / t.pop, 0.06, 0.15); v.origin = r.id; landShift(t, 0.03);
+        if (typeof annal === 'function') annal('migrate', { r: [r.id, t.id], t: `${r.name}에서 넘친 사람들이 ${t.name}에 들어가 새 마을 '${v.name}'을(를) 이루었다.`, w: 1 });
+        if (G.player && ctlOf(t) === G.player) log(`🌾 ${r.name}에서 넘친 사람들이 ${t.name}에 새 마을 '${v.name}'을(를) 세웠다.`, 'good'); } }
+    }
     else if (full < VIL_ABANDON_AT && r.vil.length && rnd() < 0.15) loseVillage(r, '인구가 줄어 버려졌다');
     // 마을은 시간이 지나며 조금씩 커진다 (중심 취락 비중 40% 이상 유지)
     const tot = r.vil.reduce((s, v) => s + v.share, 0);

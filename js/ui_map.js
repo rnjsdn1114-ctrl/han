@@ -135,6 +135,8 @@ Object.assign(UI, {
         svgEl('circle', { cx: x, cy: y, r: R, class: 'pring bg' }, e.icon);
         if (isChief(r)) { const fg = svgEl('g', { class: 'chief' }, e.icon), px = R + 1, h = 6; svgEl('line', { x1: px, y1: 1.5, x2: px, y2: -h }, fg); svgEl('path', { d: `M${px},${-h}L${px + 4.4},${-h + 1.4}L${px},${-h + 2.8}Z` }, fg); const t = svgEl('title', {}, fg); t.textContent = `유력 취락 — 따르는 취락 ${followersOf(r).length}곳`; }
         svgEl('circle', { cx: x, cy: y, r: R, class: 'pring k-' + pr.k, 'stroke-dasharray': `${(C * fill).toFixed(2)} ${C.toFixed(2)}`, transform: `rotate(-90)` }, e.icon);
+        // 우리 취락의 공사 표시 (건설 탭을 열지 않아도 어디서 짓는지 보이게)
+        if (play && r.owner === G.player && r.queue.length && this.mapMode !== 'nature') { const t = svgEl('text', { x: -R - 1, y: -R + 1, class: 'mapq', 'text-anchor': 'end' }, e.icon); t.textContent = '🔨'; }
       } else if (r.colonize) svgEl('circle', { cx: x, cy: y, r: 2.4, class: 'colonize' }, e.icon);
       // 올해 우리 나라에서 자란 곳: 새 시설·새 마을·얻은 땅 (다음 턴까지)
       const yc = G.yearCard; if (play && yc && yc.turn === G.turn && yc.marks.includes(id) && this.mapMode !== 'nature') { const gm = svgEl('g', { class: 'grow' }, e.icon); svgEl('circle', { r: 7 }, gm); const t = svgEl('title', {}, gm); t.textContent = '올해 자란 곳: ' + [...yc.built.filter(b => b.rid === id).map(b => b.t), ...yc.newVil.filter(v => v.rid === id).map(v => '새 마을 ' + v.t), ...(yc.gained.includes(r.name) ? ['새로 얻은 땅'] : [])].join(', '); }
@@ -155,7 +157,7 @@ Object.assign(UI, {
     }
     this.renderArmies();
     const a = this.selArmy && G.armies[this.selArmy];
-    $('#hint').textContent = a ? `${a.name} 선택됨 — 이동·공격할 지역을 클릭하세요 · 같은 지역 클릭: 정지 · 우클릭/ESC: 선택 해제` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
+    $('#hint').innerHTML = a ? `⚑ ${a.name} 선택됨 — 갈 지역을 클릭 · 제자리 클릭: 멈추고 해제 · 깃발 다시 클릭·우클릭·ESC·다른 탭: 해제 <button class="btn xs" onclick="UI.clearArmySel();UI.render()">✕ 해제</button>` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
     $('#hint').classList.toggle('on', !!a);
   },
   // ---------- 나라의 걸음 ----------

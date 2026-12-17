@@ -1,12 +1,13 @@
 // ===== 경제의 소비처와 군사 부담 (밸런스 v2, 5단계) =====
 // 재화와 식량이 쌓이기만 하지 않게 한다: 상비군 유지비는 규모에 대해 가파르게 늘고, 동원이 많으면 농사짓는 손이 줄며,
 // 큰 무덤·제례가 재물을 쓰고, 많이 쌓인 재물은 결속을 갉아먹고(2단계) 이웃의 약탈 목표가 된다. 수치는 모두 [가설].
-const ECO = { eliteBase: 0.15, eliteStage: 0.08, eliteHj: 0.03, eliteNoble: 1.5, eliteMax: 0.75, hoardAt: 300, hoard: 0.15, armyShare: 0.03, armyCurve: 1.5, armyK: 0.6, armyMulMax: 4, levyFree: 0.02, levyFood: 1.5, levyFoodMax: 0.4, lootShare: 0.25, richAt: 500 };
-// 병력이 인구의 3%를 넘어서면 유지비가 가파르게 는다: ×(1 + 0.6 × (병력비/3%)^1.5)
+const ECO = { eliteBase: 0.15, eliteStage: 0.08, eliteHj: 0.03, eliteNoble: 1.5, eliteMax: 0.75, hoardAt: 300, hoard: 0.15, armyShare: 0.05, armyCurve: 1.5, armyK: 1.5, armyMulMax: 4, levyFree: 0.02, levyFood: 1.5, levyFoodMax: 0.4, lootShare: 0.25, richAt: 500 };
+// 병력이 인구의 5%를 넘어서면 넘는 만큼 유지비가 가파르게 는다: ×(1 + 1.5 × (병력비/5% − 1)^1.5), 5% 이하는 ×1
+// (3%였을 때는 시작 군대(도읍 인구의 4%)부터 이미 2배 넘게 물어, 조금만 모집해도 재화가 마이너스로 굴렀다)
 function armyUpkeepMul(f) {
   if (!BAL.economy) return 1;
   const q = (f.troops || 0) / Math.max(1, totalPop(f) * ECO.armyShare);
-  return Math.min(ECO.armyMulMax, 1 + ECO.armyK * Math.pow(q, ECO.armyCurve)); // 땅을 잃은 군대(인구 0)에서 끝없이 커지지 않게
+  return Math.min(ECO.armyMulMax, 1 + ECO.armyK * Math.pow(Math.max(0, q - 1), ECO.armyCurve)); // 땅을 잃은 군대(인구 0)에서 끝없이 커지지 않게
 }
 // 인구의 2%를 넘는 동원은 농사짓는 손을 뺀다: 식량 ×(1 − 1.5 × 초과분), 최대 −40%
 function levyFoodMul(f) {

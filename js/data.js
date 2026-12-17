@@ -81,8 +81,20 @@ const REGIONS = [
   { id: 'jilin', name: '길림', polity: '부여', lon: 126.55, lat: 43.85, terrain: 'river', pop: 4200, north: true, climate: 'cool' },
   { id: 'shulan', name: '서란', polity: '송화강 읍락', lon: 126.9, lat: 44.4, terrain: 'plain', pop: 2600, north: true, climate: 'cool' },
   { id: 'liaoyang', name: '요양', polity: '요동군', lon: 123.17, lat: 41.27, terrain: 'plain', basin: false, pop: 5500, north: true, climate: 'cool' },
+  // 북방 확장 (docs/DESIGN_north_expand.md): 혼강 상류·휘발하·요하 상류·송화강 서쪽·압록 하구. 위치는 오늘날 도시로 잡은 [위치 추정]
+  { id: 'tonghua', name: '통화', polity: '비류', lon: 125.93, lat: 41.73, terrain: 'river', basin: true, pop: 2000, north: true },          // [기록: 비류국 송양왕] 위치 [추정]
+  { id: 'meihekou', name: '매하구', polity: '휘발하 읍락', lon: 125.65, lat: 42.53, terrain: 'river', pop: 1800, north: true, climate: 'cool' },
+  { id: 'fushun', name: '무순', polity: '혼하 읍락', lon: 123.95, lat: 41.87, terrain: 'hill', pop: 1800, north: true, climate: 'cool' },     // 뒤에 현도군이 옮겨 온 곳 [기록: 제2·3 현도군]
+  { id: 'xianping', name: '서안평', polity: '서안평', lon: 124.1, lat: 40.55, terrain: 'hill', pop: 1600, north: true },                     // 압록강 하구 요충 [기록: 146·311년 고구려의 공격]
+  { id: 'kaiyuan', name: '개원', polity: '요하 상류 읍락', lon: 124.03, lat: 42.55, terrain: 'plain', pop: 1800, north: true, climate: 'cool' },
+  { id: 'nongan', name: '농안', polity: '부여 서북 읍락', lon: 125.17, lat: 44.43, terrain: 'plain', pop: 2200, north: true, climate: 'cool' }, // 부여 후기 중심이라는 설 [가설]
+  { id: 'dunhua', name: '돈화', polity: '목단강 읍락', lon: 128.23, lat: 43.37, terrain: 'forest', pop: 1200, north: true, climate: 'cool' },  // 읍루와 맞닿는 동쪽 숲 [가설]
 
   // ── 미개척지 (취락 없음: 산악·삼림·습지) ──
+  { id: 'w_longgang', name: '용강 산지', wild: true, north: true, lon: 126.3, lat: 42.4, terrain: 'mountain' },
+  { id: 'w_changbai', name: '장백 삼림', wild: true, north: true, lon: 127.4, lat: 42.1, terrain: 'forest' },
+  { id: 'w_hada', name: '합달령 산지', wild: true, north: true, lon: 124.9, lat: 43.2, terrain: 'forest' },
+  { id: 'w_zhang', name: '장광재령 삼림', wild: true, north: true, lon: 127.9, lat: 44.3, terrain: 'forest' },
   { id: 'w_gaji', name: '가지산 일대', wild: true, lon: 129.02, lat: 35.64, terrain: 'mountain' },
   { id: 'w_gaya', name: '가야산 일대', wild: true, lon: 128.05, lat: 35.84, terrain: 'forest' },
   { id: 'w_jiri', name: '지리산 일대', wild: true, lon: 127.73, lat: 35.33, terrain: 'mountain' },
@@ -246,7 +258,7 @@ const HISTORIC_STATES = [
   { name: '신라', core: ['gyeongju'], area: ['gyeongju', 'yeongcheon', 'pohang', 'ulsan', 'daegu', 'cheongdo', 'miryang', 'yangsan', 'yeongdeok', 'uiseong'], need: 5, color: '#2f6f4f', sym: '新', desc: '경주(사로국)를 직접 지배하고 진한 지역 5곳 이상 통합' },
   { name: '가야', coreAny: ['gimhae', 'goryeong'], area: ['gimhae', 'haman', 'goryeong', 'changwon', 'hapcheon', 'goseong', 'jinju', 'geochang', 'changnyeong', 'busan'], need: 5, color: '#3a5a8c', sym: '加', desc: '김해 또는 고령을 직접 지배하고 변한·가야 지역 5곳 이상 통합' },
   { name: '백제', core: ['hanam'], area: ['hanam', 'incheon', 'suwon', 'paju', 'yangpyeong', 'cheonan', 'cheongju', 'gongju', 'buyeo', 'daejeon', 'iksan', 'seosan'], need: 5, color: '#8c3a3a', sym: '百', desc: '하남(위례)을 직접 지배하고 한강·마한 지역 5곳 이상 통합' },
-  { name: '고구려', coreAny: ['kanggye', 'pyongyang', 'huanren', 'jian'], area: ['huanren', 'jian', 'xinbin', 'kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '졸본·국내·강계·평양 가운데 한 곳을 직접 지배하고 북방 지역 5곳 이상 통합' },
+  { name: '고구려', coreAny: ['kanggye', 'pyongyang', 'huanren', 'jian', 'tonghua'], area: ['huanren', 'jian', 'xinbin', 'tonghua', 'meihekou', 'xianping', 'fushun', 'kanggye', 'pyongyang', 'uiju', 'anju', 'hamhung', 'wonsan', 'hyesan', 'sariwon'], need: 5, color: '#5a3a7a', sym: '高', desc: '졸본·국내·비류·강계·평양 가운데 한 곳을 직접 지배하고 북방 지역 5곳 이상 통합 (혼강 골짜기만으로도 가능)' },
 ];
 
 const FLAG_COLORS = ['#b8322a', '#2f6f4f', '#3a5a8c', '#5a3a7a', '#c08a1e', '#222222', '#f2efe6', '#2a7f8f'];
@@ -284,8 +296,11 @@ const PROVINCES = [
   { id: 'p_hamhung', name: '함흥 평야', kind: 'plain', cells: ['hamhung', 'bukcheong'] },
   { id: 'p_gaema', name: '개마고원', kind: 'upland', cells: ['hyesan', 'w_gaema', 'w_baekdu'] },
   { id: 'p_gwanbuk', name: '관북 해안·두만강', kind: 'coast', cells: ['chongjin', 'w_chilbo', 'w_musan', 'w_hoeryong'] },
-  { id: 'p_hun_amnok', name: '혼강·압록 중류', kind: 'upland', cells: ['huanren', 'jian', 'xinbin'] },
-  { id: 'p_songhua', name: '송화강 상류', kind: 'plain', cells: ['jilin', 'shulan'] },
-  { id: 'p_liaodong', name: '요동', kind: 'plain', cells: ['liaoyang'] },
+  { id: 'p_hun_amnok', name: '혼강·압록 중류', kind: 'upland', cells: ['huanren', 'jian', 'xinbin', 'tonghua', 'w_changbai'] },
+  { id: 'p_huifa', name: '휘발하·용강 산지', kind: 'basin', cells: ['meihekou', 'w_longgang', 'w_hada'] },
+  { id: 'p_songhua', name: '송화강 상류', kind: 'plain', cells: ['jilin', 'shulan', 'nongan'] },
+  { id: 'p_mudan', name: '목단강 상류 삼림', kind: 'upland', cells: ['dunhua', 'w_zhang'] },
+  { id: 'p_liaodong', name: '요동', kind: 'plain', cells: ['liaoyang', 'fushun', 'xianping'] },
+  { id: 'p_liaoup', name: '요하 상류', kind: 'plain', cells: ['kaiyuan'] },
 ];
 const PROVINCE_KINDS = { plain: '평야', basin: '분지', coast: '해안', upland: '산간', island: '섬' };

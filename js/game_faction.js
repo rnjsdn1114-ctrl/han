@@ -21,6 +21,9 @@ function calcFaction(f) {
     for (const u in UNITS) t.armyWealth += a.units[u] / 100 * UNITS[u].upkeep * (1 + fx(f, 'upkeep'));
     t.armyFood += armySize(a) / 100 * ARMY_FOOD;
   }
+  // 유지비 배율은 지금 병력·인구로 셈한다 (예전에는 지난번 집계 값을 써서, 모집 직후 화면의 순수입이 실제보다 좋게 보였다)
+  f.troops = armiesOf(f.id).reduce((s, a) => s + armySize(a), 0);
+  f.pop = regs.reduce((s, r) => s + r.pop, 0); f.subPop = subs.reduce((s, r) => s + r.pop, 0);
   if (f.commandery) t.upkeep += cmdFarUpkeep(f); // 치소에서 먼 땅의 유지비 (north.js)
   t.armyWealth *= armyUpkeepMul(f); // 상비군이 크면 유지비가 가파르게 는다 (economy.js)
   t.food *= levyFoodMul(f);         // 많이 동원하면 농사짓는 손이 준다 (economy.js)
@@ -137,6 +140,18 @@ function build(fid, rid, key) {
   pay(f, B.cost, m);
   r.queue.push({ k: key, left: B.time });
   return { ok: true, msg: `${r.name}: ${B.name} 공사 시작 (${B.time}년)` };
+}
+// 건설 화면용: 못 짓는 까닭 ('' = 지을 수 있음, 'short' = 자원·노동력만 모자람)
+function buildWhy(f, r, key) {
+  const B = BUILDINGS[key];
+  if (B.future) return `향후 확장 (${STAGES[B.stage].name})`;
+  if (B.stage > f.stage) return `${STAGES[B.stage].name} 단계 필요`;
+  if (B.tech && !hasTech(f, B.tech)) return `기술: ${TECH_BY[B.tech].name}`;
+  if (B.coastal && !r.coastal) return '바닷가 취락에서만';
+  if (bl(r, key) + r.queue.filter(q => q.k === key).length >= maxLevel(f, key)) return '최대 단계';
+  if (!canAfford(f, B.cost, buildCostMult(r, key))) return 'short';
+  if (r.queue.length >= 2) return '공사 자리 꽉 참';
+  return '';
 }
 function costText(cost, m = 1) { return Object.entries(cost).map(([k, v]) => `${RES_NAMES[k]} ${fmt(v * m)}`).join(' · ') || '없음'; }
 function applyBuilding(r, key) {

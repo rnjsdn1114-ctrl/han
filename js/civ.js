@@ -38,7 +38,7 @@ const PROV_CULTURE = {
   p_mangyeong: 'mahan', p_yeongsan: 'mahan', p_seomjin: 'mahan', p_naepo: 'mahan', p_geum: 'mahan', p_han_low: 'mahan',
   p_namhan: 'ye', p_bukhan: 'ye', p_yeongdong: 'ye', p_wonsan: 'ye',
   p_hamhung: 'okjeo', p_gwanbuk: 'okjeo', p_gaema: 'okjeo',
-  p_amnok: 'maek', p_chongchon: 'maek', p_hun_amnok: 'maek', p_songhua: 'maek', p_liaodong: 'han', // 부여는 맥 문화로 두고 지역 이름만 붙인다 (DECISIONS_north)
+  p_amnok: 'maek', p_chongchon: 'maek', p_hun_amnok: 'maek', p_songhua: 'maek', p_huifa: 'maek', p_liaoup: 'maek', p_mudan: 'okjeo', p_liaodong: 'han', // 목단강 숲은 읍루 문화가 없어 옥저로 둔다 [가설] // 부여는 맥 문화로 두고 지역 이름만 붙인다 (DECISIONS_north)
   p_daedong: 'han', p_imjin: 'han', p_tamna: 'tamna',
 };
 function baseCulture(r) { const p = provinceOf(r.id); return (p && PROV_CULTURE[p.id]) || 'jin'; }

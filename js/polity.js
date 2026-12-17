@@ -50,7 +50,7 @@ function basisRaw(f) {
   };
 }
 function basisOf(f) {
-  if (!f.basis) { f.basis = basisRaw(f); }
+  if (!f.basis) { f.basis = basisRaw(f); if (typeof northBasis === 'function') northBasis(f, f.basis); }
   return f.basis;
 }
 function pathScore(f, k) { const b = basisOf(f), P = FORM_PATHS[k].parts; return 0.45 * b[P[0]] + 0.35 * b[P[1]] + 0.2 * b[P[2]]; }
@@ -83,6 +83,7 @@ const FORM_EFFECT = { confed: '정당성 +4, 결속 +4 (수장들의 합의)', c
 function polityYear(f) {
   if (!f.alive) return;
   const raw = basisRaw(f), b = basisOf(f);
+  if (typeof northBasis === 'function') northBasis(f, raw);   // 오부의 연맹 (north.js)
   for (const k in raw) b[k] = +(b[k] + (raw[k] - b[k]) * POL.ema).toFixed(3);
 }
 // 우두머리 교체가 순탄했는지 센다 (세습의 바탕)

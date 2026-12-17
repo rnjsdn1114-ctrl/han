@@ -23,7 +23,7 @@ Object.assign(UI, {
       <div><i class="lg-wild"></i>미개척지 (정착 취락 없음)</div><div><i class="lg-army"></i>군대 (깃발)</div>
       <div><i class="lg-river"></i>강 — 건너서 공격하면 불리</div><div><i class="lg-mt"></i>산악·삼림 — 수비 유리</div></div>`;
   },
-  checklist(list) { return `<ul class="check">${list.map(c => `<li class="${c.ok ? 'ok' : ''}">${c.ok ? '✔' : '○'} ${c.t} <span>${c.v}</span></li>`).join('')}</ul>`; },
+  checklist(list) { return `<ul class="check">${list.map(c => `<li class="${c.ok ? 'ok' : ''}">${c.info ? '◆' : c.ok ? '✔' : '○'} ${c.t} <span>${c.v}</span></li>`).join('')}</ul>`; },
   tab_domestic(f) {
     const ch = stageChecks(f), next = STAGES[f.stage + 1];
     const goals = HISTORIC_STATES.map(H => { const s = historicStatus(f, H); return `<div class="goal"><b>${H.name}</b> <span>${s.coreOk ? '중심지 ✔' : '중심지 ✘'} · 지역 ${s.n}/${H.need}</span>${bar(s.n / H.need * (s.coreOk ? 1 : 0.6), 1)}</div>`; }).join('');
@@ -140,27 +140,36 @@ Object.assign(UI, {
     return h;
   },
   tab_build(f) {
-    const r = G.regions[this.sel];
-    if (!r || r.owner !== f.id) return `<h3>건설</h3><p class="muted">지도에서 직접 지배하는 취락을 선택하세요.</p>${owned(f.id).map(x => `<button class="chip-btn" onclick="UI.click('${x.id}')">${x.name}</button>`).join('')}`;
-    const rows = Object.entries(BUILDINGS).map(([k, B]) => {
-      const lv = bl(r, k), q = r.queue.filter(x => x.k === k).length, m = buildCostMult(r, k), mx = maxLevel(f, k);
-      let why = '';
-      if (B.future) why = `향후 확장 (${STAGES[B.stage].name})`;
-      else if (B.stage > f.stage) why = `${STAGES[B.stage].name} 단계 필요`;
-      else if (B.tech && !hasTech(f, B.tech)) why = `기술: ${TECH_BY[B.tech].name}`;
-      else if (B.coastal && !r.coastal) why = '바닷가 취락에서만';
-      else if (lv + q >= mx) why = '최대 단계';
-      else if (r.queue.length >= 2) why = '공사 슬롯 부족';
-      else if (!canAfford(f, B.cost, m)) why = '자원 부족';
+    // 한 화면에 셋: 나라 전체 공사 현황 → 고른 취락의 공사 → 지을 수 있는 것 / 모자란 것 / 잠긴 것
+    const r = G.regions[this.sel], mine = r && r.owner === f.id, regs = owned(f.id);
+    const have = k => k === 'labor' ? f.labor : k === 'inf' ? f.influence : f.stock[k];
+    const qbar = q => { const T = BUILDINGS[q.k].time, p = clamp(1 - q.left / T, 0, 1); return `<span class="bq" title="${BUILDINGS[q.k].name}: ${q.left}년 남음 (전체 ${T}년)">${BUILDINGS[q.k].icon} ${BUILDINGS[q.k].name}<i><u style="width:${Math.round(p * 100)}%"></u></i><small>${q.left}년</small></span>`; };
+    const stat = x => { const ok = Object.keys(BUILDINGS).filter(k => buildWhy(f, x, k) === '').length; return { ok, free: 2 - x.queue.length }; };
+    // 보유 자원 (모자람 판단의 기준)
+    const resLine = `<div class="bres">${['food', 'wood', 'stone', 'iron', 'wealth', 'labor'].map(k => `<span>${RES_NAMES[k]} <b>${fmt(have(k))}</b></span>`).join('')}</div>`;
+    const rows = regs.slice().sort((a, b) => b.queue.length - a.queue.length || stat(b).ok - stat(a).ok).map(x => { const s = stat(x);
+      return `<div class="bsum ${mine && x.id === r.id ? 'on' : ''}" onclick="UI.click('${x.id}')"><b>${esc(x.name)}</b><span class="bqs">${x.queue.map(qbar).join('') || '<small class="muted">공사 없음</small>'}</span><small class="${s.free && s.ok ? 'pos' : 'muted'}">${s.free ? (s.ok ? `지을 수 있음 ${s.ok}` : '지을 것 없음') : '자리 꽉 참'}</small></div>`; }).join('');
+    let h = `<h3>건설</h3>${resLine}<details class="civ" ${mine ? '' : 'open'}><summary>나라 전체 공사 현황 — 공사 중 ${regs.reduce((n, x) => n + x.queue.length, 0)} · 취락 ${regs.length}</summary><div class="bsums">${rows}</div><p class="small muted">취락마다 공사는 동시에 2개까지. 줄을 누르면 그 취락을 고릅니다.</p></details>`;
+    if (!mine) return h + '<p class="muted">지도나 위 목록에서 직접 지배하는 취락을 고르세요.</p>';
+    const now = [], short = [], locked = [];
+    for (const [k, B] of Object.entries(BUILDINGS)) {
+      const lv = bl(r, k), q = r.queue.filter(x => x.k === k).length, m = buildCostMult(r, k), mx = maxLevel(f, k), why = buildWhy(f, r, k);
       const eff = B.eff[r.terrain];
       const effTag = eff && eff !== 1 ? `<em class="${eff > 1 ? 'pos' : 'neg'}">${TERRAIN[r.terrain].name} 효율 ×${eff}</em>` : '';
-      return `<button class="bld ${why ? 'off' : ''} ${B.future ? 'future' : ''}" ${why ? 'disabled' : ''} onclick="UI.build('${k}')">
+      const cost = Object.entries(B.cost).map(([c, v]) => { const n = v * m, lack = n - have(c); return `<span class="${lack > 0 ? 'lack' : ''}">${RES_NAMES[c]} ${fmt(n)}${lack > 0 ? ` (−${fmt(Math.ceil(lack))})` : ''}</span>`; }).join(' · ') || '없음';
+      const card = `<button class="bld ${why ? 'off' : ''}" ${why ? 'disabled' : ''} onclick="UI.build('${k}')">
         <span class="bi">${B.icon}</span><span class="bt"><b>${B.name} <span class="lv">${lv}/${mx}${q ? ` (+${q} 공사중)` : ''}</span></b><small>${B.desc} ${effTag}</small>
-        <small class="cost">${costText(B.cost, m)} · ${B.time}년 · 유지 ${B.upkeep}</small>${why ? `<small class="why">${why}</small>` : ''}</span></button>`;
-    }).join('');
-    return `<h3>건설 · ${r.name}</h3><div class="kv"><span>지형</span><b>${TERRAIN[r.terrain].name}</b></div>
-      <div class="kv"><span>공사 중</span><b>${r.queue.map(q => `${BUILDINGS[q.k].name}(${q.left}년)`).join(', ') || '없음'}</b></div>
-      <div class="kv"><span>올해 남은 노동력</span><b>${fmt(f.labor)}</b></div>${rows}`;
+        <small class="cost">${cost} · ${B.time}년 · 유지 ${B.upkeep}</small>${why && why !== 'short' ? `<small class="why">${why}</small>` : ''}</span></button>`;
+      (why === '' || why === '공사 자리 꽉 참' ? now : why === 'short' ? short : locked).push(card);
+    }
+    const lackAll = {}; for (const [k, B] of Object.entries(BUILDINGS)) if (buildWhy(f, r, k) === 'short') { const m = buildCostMult(r, k); for (const c in B.cost) { const l = B.cost[c] * m - have(c); if (l > 0) lackAll[c] = 1; } }
+    h += `<h4>${esc(r.name)} <small class="muted">${TERRAIN[r.terrain].name} · 공사 ${r.queue.length}/2</small></h4>
+      <div class="bqs big">${r.queue.map(qbar).join('') || '<small class="muted">진행 중인 공사 없음</small>'}</div>
+      <div class="blist">${Object.entries(r.b).filter(([, v]) => v > 0).map(([k, v]) => `<span title="${BUILDINGS[k].desc}">${BUILDINGS[k].icon} ${BUILDINGS[k].name} ${v}</span>`).join('') || '<span class="muted small">완성된 시설 없음</span>'}</div>
+      <h5 class="bh">지을 수 있음 (${now.length})</h5>${now.join('') || '<p class="small muted">지금 바로 지을 수 있는 시설이 없습니다.</p>'}
+      ${short.length ? `<h5 class="bh">자원이 모자람 (${short.length}) <small class="neg">${Object.keys(lackAll).map(c => RES_NAMES[c]).join('·')} 부족</small></h5>${short.join('')}` : ''}
+      ${locked.length ? `<details class="civ"><summary>잠김·최대 단계 (${locked.length})</summary>${locked.join('')}</details>` : ''}`;
+    return h;
   },
   tab_economy(f) {
     const t = f.last;
@@ -175,7 +184,7 @@ Object.assign(UI, {
       <div class="kv"><span>교역 수입</span><b>${fmt(t.trade, 1)}</b></div>
       <div class="kv"><span>공납·조공 수입</span><b>${fmt(t.tribIn, 1)}</b></div>
       <div class="kv"><span>시설 유지비</span><b>${fmt(t.upkeep, 1)}</b></div>
-      <div class="kv"><span>군대 유지 (재화 · 식량)</span><b>${fmt(t.armyWealth, 1)} · ${fmt(t.armyFood, 1)}</b></div>
+      <div class="kv"><span>군대 유지 (재화 · 식량)${armyUpkeepMul(f) > 1.05 ? ` <small class="neg" title="병력이 인구의 ${Math.round(ECO.armyShare * 100)}%를 넘으면 유지비가 가파르게 는다">대군 부담 ×${armyUpkeepMul(f).toFixed(1)}</small>` : ''}</span><b>${fmt(t.armyWealth, 1)} · ${fmt(t.armyFood, 1)}</b></div>
       <div class="kv"><span>행정 비용 (직할 ${f.regionsN}/${adminCap(f)})</span><b class="${t.admin > 3 ? 'neg' : ''}">${fmt(t.admin, 1)}</b></div>
       <div class="kv" title="단계·호족·귀족이 늘수록 거둔 재화에서 지배층이 쓰는 몫이 커진다"><span>지배층 소비 (${Math.round(eliteShare(f) * 100)}%)</span><b>${fmt(t.elite || 0, 1)}</b></div>
       <div class="kv" title="재화 ${ECO.hoardAt}을 넘게 쌓으면 넘는 몫의 ${Math.round(ECO.hoard * 100)}%가 해마다 사치·선물로 흩어진다"><span>쌓인 재물의 흩어짐</span><b>${fmt(t.hoard || 0, 1)}</b></div>
@@ -357,7 +366,8 @@ Object.assign(UI, {
     if (play && r.owner === G.player) {
       html += `<h4>시설</h4><div class="blist">${Object.entries(r.b).filter(([, v]) => v > 0).map(([k, v]) => `<span title="${BUILDINGS[k].desc}">${BUILDINGS[k].icon} ${BUILDINGS[k].name} ${v}</span>`).join('') || '<span class="muted">없음</span>'}
         ${r.queue.map(q => `<span class="q">🔨 ${BUILDINGS[q.k].name} (${q.left}년)</span>`).join('')}</div>
-        <div class="row"><button class="btn sm" onclick="UI.goTab('build')">건설</button><button class="btn sm" onclick="UI.goTab('military')">모집·군사</button></div>`;
+        <div class="row"><button class="btn sm" onclick="UI.goTab('build')">건설</button><button class="btn sm" onclick="UI.goTab('military')">모집·군사</button></div>
+        <h4>마을 ${r.vil.length}/${villageCap(r)}</h4>${(() => { const b = integBlock(G.player, r.id, 'resettle'), A = INTEG_ACTS.resettle; return `<div class="iacts"><button class="btn sm" ${b ? 'disabled' : ''} title="${A.desc}" onclick="UI.integ('resettle')">${A.name}<small>${b || costText(A.cost)}</small></button></div>`; })()}`;
     }
     if (here.length) html += `<h4>이 지역의 군대</h4>${here.map(a => a.fid === G.player ? this.armyCard(a, false) : `<div class="acard other ${play && atWar(G.player, a.fid) ? 'enemy' : ''}"><div class="ahead">${flagHTML(G.factions[a.fid], 14)} <b>${esc(a.name)}</b></div><div class="small">약 ${fmt(Math.round(armySize(a) / 50) * 50)}명</div></div>`).join('')}`;
     html += `<h4>인접 지역</h4><div class="neigh">${GEO.adj[r.id].map(a => { const x = G.regions[a], s = statusOf(x), o = s.fid ? G.factions[s.fid] : null; return `<button onclick="UI.click('${a}')"><i style="background:${o ? o.color : TERRAIN[x.terrain].color}"></i>${x.name}${GEO.riverEdge[r.id + '|' + a] ? ' <span class="rv">〰</span>' : ''}<small>${statusText(s)} · ${TERRAIN[x.terrain].name}</small></button>`; }).join('')}</div>`;
