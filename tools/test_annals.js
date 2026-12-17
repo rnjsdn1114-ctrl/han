@@ -39,6 +39,10 @@ function run(seed) {
     if (k === 'war') ok('전쟁 기록 = 전쟁 상태', F && X.atWar(f0, [].concat(o.f)[1]), o.t);
     if (k === 'tech') ok('기술 기록 = 아는 기술', F && X.TECHS.some(t => F.techs.includes(t.id) && o.t.includes(t.name)), o.t);
     if (k === 'demand' && o.d && o.d.id) ok('요구 기록 = 아직 안 들어준 요구', F && !X.demandMet(F, X.DEM_BY[o.d.id]), o.t);
+    if (k === 'aftermath' && o.d && o.d.act === 'move') ok('여파 기록 = 함락된 칸의 새 주인', Rg && Rg.owner === f0, o.t);
+    if (k === 'rebuild') ok('재건 기록 = 사람이 사는 칸', Rg && !Rg.wild && Rg.ruin && Rg.pop >= Rg.ruin.pop0 * 0.95, o.t);
+    if (k === 'cult' && o.d && o.d.act === 'center') ok('제의 중심지 기록 = 제단 있는 직할지', Rg && Rg.owner === f0 && Rg.b.altar > 0, o.t);
+    if (k === 'omen') ok('천재 기록 = 살아 있는 세력', F && F.alive && F.civ, o.t);
     if (typeof o.t !== 'string' || !o.t || /undefined|NaN|\[object/.test(o.t)) ok('문장이 온전함', false, o.t);
   };
   R(`{ const orig = annal; annal = function (k, o) { const id = annalsOf().n; CHECK(k, o, id, { G, annalById, isFree, LAWS, atWar, TECHS, demandMet, DEM_BY: typeof DEM_BY !== 'undefined' ? DEM_BY : {} }); return orig(k, o); }; }`);
