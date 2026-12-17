@@ -5,6 +5,14 @@
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), files = [], opt = {};
 for (let i = 0; i < args.length; i++) { if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i]; else files.push(args[i]); }
+// results/*.json 은 저장소에 없다(.gitignore). 먼저 sim.js --out 으로 만들거나 archive/sim-results-backup-2026-12-17 브랜치에서 꺼낸다
+const missing = files.filter(f => !fs.existsSync(f));
+if (!files.length || missing.length) {
+  console.error(files.length ? `결과 파일이 없습니다: ${missing.join(', ')}` : '비교할 결과 JSON을 지정하세요.');
+  console.error('만들기: node tools/sim.js --seeds 1-30 --years 500 --out results/x.json');
+  console.error('예전 결과: git fetch origin archive/sim-results-backup-2026-12-17 && git restore --source=FETCH_HEAD --worktree results/');
+  process.exit(1);
+}
 const sets = files.map(f => ({ name: path.basename(f, '.json'), d: JSON.parse(fs.readFileSync(f, 'utf8')) }));
 
 const q = (a, p) => { a = a.filter(x => x != null && !Number.isNaN(x)); if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
