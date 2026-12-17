@@ -6,7 +6,7 @@
 // 4) 같은 씨앗이면 같은 연대기가 나오는지 (재현)
 const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
-const files = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/<script src="js\/(\w+)\.js"/g)].map(m => m[1]).filter(f => !['ui', 'pixelmap', 'techview', 'autoview', 'viz', 'annalsview'].includes(f));
+const files = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/<script src="js\/(\w+)\.js"/g)].map(m => m[1]).filter(f => !/^ui_/.test(f) && !['ui', 'pixelmap', 'techview', 'autoview', 'viz', 'annalsview'].includes(f));
 const SRC = files.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n');
 const YEARS = +(process.argv[2] || 300), SEEDS = String(process.argv[3] || '3,8').split(',').map(Number);
 let pass = 0, fail = 0; const bad = {};

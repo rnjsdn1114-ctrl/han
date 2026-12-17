@@ -585,3 +585,68 @@ svg.still .bfx * { animation: none !important; }
 .bstory li.k-season { list-style: none; margin-left: -18px; color: #b8a678; }
 .bnums summary { cursor: pointer; color: #b8a678; font-size: 12px; margin: 4px 0; }
 .bfx-card h2 { margin-top: 2px; }
+
+/* ===== 지도 위의 전쟁 (ui_warmap.js) ===== */
+.wm { pointer-events: none; }
+.wm .wm-scar, .wm .wm-ruin, .wm .wm-supply, .wm .wm-intent, .wm .wm-cordon, .wm-march { pointer-events: visiblePainted; }
+.wm-front-glow { fill: none; stroke: rgba(200, 40, 30, .28); stroke-width: 4.5; stroke-linecap: round; }
+.wm-front { fill: none; stroke: #9e2a1e; stroke-width: 1.5; stroke-dasharray: 1.2 1.2; stroke-linecap: butt; }
+.wm-front-glow.mine { stroke: rgba(230, 60, 40, .42); stroke-width: 6; }
+.wm-front.mine { stroke: #e04a30; stroke-width: 2; }
+.wm.lite .wm-front-glow { stroke-width: 3.5; }
+.wm-supply { fill: none; stroke-dasharray: 3 2; stroke-linecap: round; opacity: .9; }
+.wm-supply.foe { opacity: .55; }
+.wm-supply.cut { stroke-dasharray: 1.4 2.6; }
+#map:not(.still) .wm-supply { animation: wmFlow 1.6s linear infinite reverse; }
+.wm-snip { text-anchor: middle; fill: #ff6a50; font-weight: 700; paint-order: stroke; stroke: #1a0f08; stroke-width: .6px; }
+.wm-intent path:first-child { fill: none; stroke-dasharray: 4 2.5; opacity: .85; }
+#map:not(.still) .wm-intent path:first-child { animation: wmFlow 1.2s linear infinite; }
+.wm-cordon { stroke-linecap: round; }
+.wm-cordon-ray { stroke-width: .6; stroke-dasharray: 1 1.6; opacity: .6; }
+.wm-ash { fill: #2b1d14; stroke: #120a05; stroke-width: .3; }
+.wm-roof { fill: none; stroke: #6a5040; stroke-width: .7; }
+.wm-smoke { fill: rgba(80, 74, 68, .5); }
+#map:not(.still) .wm-smoke { animation: bfxSmoke 2.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.wm-field { fill: #6b4a26; fill-opacity: .75; stroke: #3a2410; stroke-width: .4; }
+.wm-furrow { stroke: #2a170a; stroke-width: .5; }
+.wm-trek { fill: none; stroke: #f2e6c8; stroke-dasharray: .1 2.4; stroke-linecap: round; opacity: .9; }
+.wm-scar.capt .wm-trek { stroke: #a9b0b8; }
+#map:not(.still) .wm-trek { animation: wmFlow 2.4s linear infinite; }
+.wm-ghost { fill: none; stroke-dasharray: 2 2; opacity: .85; }
+.wm-ruin { text-anchor: middle; }
+.wm-mline-bg { fill: none; stroke: rgba(20, 12, 6, .55); stroke-linecap: round; stroke-linejoin: round; }
+.wm-mline { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 3 1.6; }
+#map:not(.still) .wm-mline { animation: wmFlow .7s linear infinite; }
+.wm-march.calm { opacity: .45; }
+@keyframes wmFlow { to { stroke-dashoffset: -9.2; } }
+#mapLegend i.lg-front { background: repeating-linear-gradient(90deg, #e04a30 0 3px, rgba(230,60,40,.35) 3px 5px); height: 4px; }
+#mapLegend i.lg-supply { background: repeating-linear-gradient(90deg, #8fcf6a 0 3px, transparent 3px 5px); height: 3px; }
+#mapLegend i.lg-intent { background: repeating-linear-gradient(90deg, #c44 0 4px, transparent 4px 6px); height: 3px; }
+#mapLegend i.lg-field { background: #6b4a26; }
+#mapLegend i.lg-trek { background: radial-gradient(circle, #f2e6c8 35%, transparent 40%); background-size: 4px 4px; }
+/* 전투 장면: 소지형 바탕·전술 그림 (battlefx.js BattleScene.ground/tactic) */
+.bs-zlabel { font-size: 7px; fill: rgba(255, 248, 225, .75); text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .45); stroke-width: 1.6px; }
+.bs-tlabel { font-size: 8px; font-weight: 700; fill: #fff3d0; text-anchor: middle; paint-order: stroke; stroke: #1a120a; stroke-width: 2px; animation: bsPop .5s ease-out; }
+.bs-hammer { fill: none; stroke: #ffe08a; stroke-width: 2; stroke-dasharray: 5 3; opacity: .9; animation: bsDraw 1s ease-out; }
+.bs-shieldwall { fill: none; stroke: #e8d8a8; stroke-width: 1.6; stroke-dasharray: 3 1.5; }
+@keyframes bsPop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bsDraw { from { stroke-dashoffset: 60; opacity: 0; } to { stroke-dashoffset: 0; opacity: .9; } }
+.bsvg.instant .bs-tlabel, .bsvg.instant .bs-hammer { animation: none; }
+/* 그림 지도: 전쟁 흔적 도트(설명용 투명 영역)·변화 표시·읽는 법 */
+.wm-hit { fill: transparent; stroke: none; }
+.wm-ruin-line { fill: none; stroke: #8b877c; stroke-width: .7; stroke-linecap: square; }
+#mapLegend i.lg-burn { background: repeating-conic-gradient(#22180f 0 25%, #4a3f36 0 50%) 0 0 / 4px 4px; }
+#mapLegend i.lg-field { background: repeating-linear-gradient(45deg, #22180f 0 2px, #5a4430 2px 4px); }
+#mapLegend i.lg-ruin { background: repeating-conic-gradient(#8b877c 0 25%, #2c2219 0 50%) 0 0 / 4px 4px; }
+.pm-mark { text-anchor: middle; font-weight: 700; paint-order: stroke; stroke: rgba(20, 14, 8, .85); pointer-events: visiblePainted; animation: pmFade 9s ease-out forwards; }
+.pm-mark .up { fill: #c8f0a0; } .pm-mark .down { fill: #ff9a7a; }
+@keyframes pmFade { 0% { opacity: 0; } 6% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+#pixGuideBox { position: absolute; right: 12px; top: 52px; width: 360px; max-height: 70%; overflow: auto; z-index: 30; background: rgba(24, 18, 12, .95); border: 1px solid #6a5232; border-radius: 6px; padding: 10px 12px; color: #e8dcc0; font-size: 12px; line-height: 1.45; }
+#pixGuideBox #pixGuideX { float: right; }
+#pixGuideBox p { margin: 6px 0; color: #cbbd9a; }
+#pixGuideBox dl { display: grid; grid-template-columns: 76px 1fr; gap: 6px 8px; margin: 6px 0; align-items: center; }
+#pixGuideBox dt { display: flex; gap: 3px; align-items: flex-end; flex-wrap: wrap; }
+#pixGuideBox dd { margin: 0; }
+#pixGuideBox img { image-rendering: pixelated; }
+#pixGuideBox .pg-sw { display: inline-block; width: 15px; height: 12px; border: 1px solid #000; }
+#pixGuideBox small { color: #a8987a; }

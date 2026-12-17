@@ -1,3 +1,4 @@
 # Generated simulation outputs: keep local, do not track
 results/*.json
 results/**/*.json
+results/*.html

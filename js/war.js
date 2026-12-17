@@ -292,7 +292,7 @@ function battle(rid, atk, def, opts = {}) {
   const melee = phases.filter(p => p.A !== undefined);
   const cmdInfo = c => c ? { name: c.name, mu: c.mu, tac: c.tac, mob: c.mob, pers: CPERS[c.pers].name } : null;
   return {
-    id: 'b' + G.turn + '_' + (G.season || 0) + '_' + Math.floor(rng() * 1e6), year: G.year, season: SEASONS[G.season || 0], rid, region: r.name, terrain: tKey, crossing, pass: !!pass, edge: !!opts.edge,
+    id: 'b' + G.turn + '_' + (G.season || 0) + '_' + Math.floor(rng() * 1e6), year: G.year, season: SEASONS[G.season || 0], rid, region: r.name, terrain: tKey, crossing, pass: !!pass, edge: !!opts.edge, from: opts.from || null,
     att: { fid: aF.id, name: aF.name, armies: atk.map(a => a.name), start: aU0, end: { ...aU }, mods: aMods, morale: [Math.round(aM0), Math.round(aM)], general: aC ? aC.name : null, cmd: cmdInfo(aC), tactic: TACTICS[tA].name },
     def: { fid: dFid, name: dF ? dF.name : `${r.polity || r.name} 주민`, armies: def.map(a => a.name), start: dU0, end: { ...dU }, garrison: [g0, gar], mods: dMods, morale: [Math.round(dM0), Math.round(dM)], general: dC ? dC.name : null, cmd: cmdInfo(dC), tactic: TACTICS[tD].name },
     tacWin: tacA > 1 ? 'att' : tacD > 1 ? 'def' : null, surprise, front: [capA, capD], broke: [brkA, brkD], phases, rounds: melee, routed, scattered, pursuit, captured, attWin, cont,
@@ -372,7 +372,7 @@ function finishFight(fgt, atk, def, rep) {
     } else if (fgt.hostileSettle && !fgt.edge) {
       merged.occupied = true; occupy(r, fgt.aFid);
       if (fgt.assault) { merged.stormed = true; BattleFX.note({ kind: 'fall', rid: r.id, aFid: fgt.aFid, dFid: fgt.dFid }); }
-      if (r.vil.length && rnd() < 0.35) { const v = loseVillage(r, '전란으로 불타 버려졌다'); if (v) merged.burned = v.name; }
+      if (r.vil.length && rnd() < 0.35) { const v = loseVillage(r, '전란으로 불타 버려졌다'); if (v) { merged.burned = v.name; warScar({ k: 'burn', rid: r.id, px: v.x, py: v.y, name: v.name }); } }
       atk.forEach(a => { if (G.armies[a.id] && a.dest === r.id) { a.path = []; a.dest = null; } });
     }
     aF.prestige += 2;
@@ -715,7 +715,7 @@ function harvestRaid() {
     const f = G.factions[t.owner]; if (!f || !f.alive || r.wild) continue;
     const foes = [{ fid: t.by }];
     const loss = regionProd(r, f).food * HARVEST_HIT;
-    f.stock.food -= loss; r.harvestHit = G.turn; hits.push(r.id);
+    f.stock.food -= loss; r.harvestHit = G.turn; hits.push(r.id); warScar({ k: 'field', rid, by: t.by });
     if (t.owner === G.player) log(`🔥 ${r.name}: 가을걷이 철에 ${G.factions[foes[0].fid].name} 군대가 들어와 수확을 망쳤다. (식량 −${fmt(loss)})`, 'bad', null, 'battle');
     else if (foes.some(a => a.fid === G.player)) log(`🔥 우리 군대가 ${r.name}의 가을걷이를 방해했다. (${f.name} 식량 −${fmt(loss)})`, 'good', null, 'battle');
   }
@@ -742,6 +742,7 @@ function phaseMovement() {
         if (a.fid === G.player) log(`😠 ${a.name}: 지휘관 ${c.name}(충성 ${Math.round(c.loyalty)})이(가) ${SEASONS[s]} 이동 명령을 따르지 않았다.`, 'warn', null, 'battle');
       }
     }
+    const marches = {}; // 화면 재생 전용: 이 계절에 군대가 실제로 지난 칸 (규칙·난수와 무관)
     for (let step = 0; step < 6; step++) {
       const intents = [];
       for (const a of shuffle(Object.values(G.armies))) {
@@ -773,6 +774,7 @@ function phaseMovement() {
         if (blocked.has(it.a.id) || !G.armies[it.a.id] || it.a.fight) continue;
         const a = it.a; if (s === 2) autumnTouch(a, it.to); a.loc = it.to; a.path.shift(); a.mpc -= it.cost; a.fatigue = Math.min(100, (a.fatigue || 0) + it.cost * 6);
         moved.push(it);
+        (marches[a.id] = marches[a.id] || { fid: a.fid, path: [it.from], t0: step }).path.push(it.to);
       }
       // 칸 진입 조우 → ZOC
       for (const it of shuffle(moved)) {
@@ -788,7 +790,7 @@ function phaseMovement() {
     levyTick();
     const raids = s === 2 ? harvestRaid() : [];
     const locs = {}; for (const a of Object.values(G.armies)) locs[a.id] = a.loc;
-    SEASON_PLAY.snaps.push({ s, locs, raids });
+    SEASON_PLAY.snaps.push({ s, locs, raids, marches });
   }
   G.season = 0;
 }
