@@ -650,3 +650,6 @@ svg.still .bfx * { animation: none !important; }
 #pixGuideBox img { image-rendering: pixelated; }
 #pixGuideBox .pg-sw { display: inline-block; width: 15px; height: 12px; border: 1px solid #000; }
 #pixGuideBox small { color: #a8987a; }
+.bs-tlabel.good { fill: #c8ffb0; }
+.bs-tlabel.bad { fill: #ffb0a0; }
+.bs-hammer.intent { opacity: .45; }
