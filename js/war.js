@@ -21,7 +21,7 @@ const TACTICS = {
   flank: { name: '기병 측면', beats: ['volley', 'delay'], desc: '기병 전투력 ×1.4 (기병 10% 이상)' },
   delay: { name: '지연 후퇴', beats: ['ambush', 'shield'], desc: '양측 손실 -30%, 전투력 ×0.85 (전투를 끈다)' },
 };
-const TAC_WIN = 1.2;
+const TAC_WIN = 1.2, TAC_READ = 1.1;
 
 // ---------- 지휘관 (독립 인물) ----------
 function newChar(fid, lv = 1) {
@@ -111,23 +111,23 @@ function defect(c, a, f) {
 
 // ---------- 전투 ----------
 function sideCmd(arr) { return arr.map(cmdOf).filter(Boolean).sort((x, y) => cmdScore(y) - cmdScore(x))[0] || null; }
-function tacticOk(k, U, terrain) {
+function tacticOk(k, U, terrain, f) {
   const n = Math.max(1, U.inf + U.arc + U.cav);
   if (k === 'volley') return U.arc >= 0.15 * n;
   if (k === 'flank') return U.cav >= 0.1 * n;
-  if (k === 'ambush') return ROUGH.includes(terrain);
+  if (k === 'ambush') return typeof fieldAllows === 'function' ? fieldAllows(k, f, terrain) : ROUGH.includes(terrain);
   return true;
 }
-function instinctTactic(c, U, terrain, rnd) {
-  const ok = Object.keys(TACTICS).filter(k => tacticOk(k, U, terrain));
+function instinctTactic(c, U, terrain, rnd, f) {
+  const ok = Object.keys(TACTICS).filter(k => tacticOk(k, U, terrain, f));
   if (!c) return ok[Math.floor(rnd() * ok.length)];
   const pref = CPERS[c.pers].pref.filter(k => ok.includes(k));
   return pref.length ? pref[Math.floor(rnd() * pref.length)] : ok.includes('charge') ? 'charge' : ok[0];
 }
 // 지휘관의 전술 능력이 높을수록 상대의 성향을 읽고 이기는 전술로 바꾼다
-function readTactic(c, mine, theirs, U, terrain, rnd) {
+function readTactic(c, mine, theirs, U, terrain, rnd, f) {
   if (!c || rnd() > c.tac / 12) return mine;
-  const counters = Object.keys(TACTICS).filter(k => TACTICS[k].beats.includes(theirs) && tacticOk(k, U, terrain));
+  const counters = Object.keys(TACTICS).filter(k => TACTICS[k].beats.includes(theirs) && tacticOk(k, U, terrain, f));
   return counters.length ? counters[Math.floor(rnd() * counters.length)] : mine;
 }
 function sumUnits(arr) { const s = { inf: 0, arc: 0, cav: 0 }; arr.forEach(a => { for (const u in UNITS) s[u] += a.units[u]; }); return s; }
@@ -209,11 +209,19 @@ function battle(rid, atk, def, opts = {}) {
   if (sr < surpA && surpA >= surpD) surprise = 'att'; else if (sr < surpD) surprise = 'def';
   if (surprise === 'att') dM -= 8; if (surprise === 'def') aM -= 8;
   phases.push({ k: 'meet', l: '조우', note: surprise ? `${surprise === 'att' ? '공격군' : '방어군'} 기습 성공 (상대 사기 -8, 첫 교전 ×1.35)` : '기습 없음' });
-  // 2. 전술 선택
-  const iA = instinctTactic(aC, aU, tKey, rng), iD = instinctTactic(dC, dU, tKey, rng);
-  const tA = readTactic(aC, iA, iD, aU, tKey, rng), tD = def.length ? readTactic(dC, iD, iA, dU, tKey, rng) : 'shield';
-  const tacA = TACTICS[tA].beats.includes(tD) ? TAC_WIN : 1, tacD = TACTICS[tD].beats.includes(tA) ? TAC_WIN : 1;
+  // 2. 전술 선택: 본능 → 상대 읽기 → 싸움터 읽기 (tactics.js)
+  const fld = typeof battleField === 'function' && TACF.on ? battleField(rid, opts.from, tKey, { crossing, pass }) : null;
+  const dUg = { ...dU, inf: dU.inf + gar };
+  const iA = instinctTactic(aC, aU, tKey, rng, fld), iD = instinctTactic(dC, dU, tKey, rng, fld);
+  let tA = readTactic(aC, iA, iD, aU, tKey, rng, fld), tD = def.length ? readTactic(dC, iD, iA, dU, tKey, rng, fld) : 'shield';
+  if (fld) { const okA = Object.keys(TACTICS).filter(k => tacticOk(k, aU, tKey, fld)), okD = Object.keys(TACTICS).filter(k => tacticOk(k, dU, tKey, fld));
+    tA = fieldTactic(aC, tA, 'a', fld, aU, dUg, okA, rng); if (def.length) tD = fieldTactic(dC, tD, 'd', fld, dU, aU, okD, rng); }
+  const noPlan = { pow: [1, 1, 1], foeCoh: [0, 0, 0], foeMor: [0, 0, 0], selfCoh: [0, 0, 0], foeLoss: [1, 1, 1], loss: 1, cav: tA === 'flank' ? 1.4 : 1, foeCav: 1, pursuit: 1, res: 'ok' };
+  const PA = typeof tacPlan === 'function' ? tacPlan('a', tA, aU, dUg, tD, fld, aC ? aC.mob : 2, dC ? dC.mob : 2, rng) : noPlan;
+  const PD = typeof tacPlan === 'function' ? tacPlan('d', tD, dUg, aU, tA, fld, dC ? dC.mob : 2, aC ? aC.mob : 2, rng) : { ...noPlan, cav: tD === 'flank' ? 1.4 : 1 };
+  const tw = fld ? TAC_READ : TAC_WIN, tacA = TACTICS[tA].beats.includes(tD) ? tw : 1, tacD = TACTICS[tD].beats.includes(tA) ? tw : 1;   // 싸움터 규칙이 켜지면 상성은 '수 읽기' 몫만 작게
   phases.push({ k: 'tac', l: '전술 선택', note: `${TACTICS[tA].name} vs ${TACTICS[tD].name} — ${tacA > 1 ? '공격군 전술 우세' : tacD > 1 ? '방어군 전술 우세' : '상성 없음'}` });
+  if (fld) phases.push({ k: 'plan', l: '싸움터와 전개', note: `싸움터: ${TZN[fld.front]}에서 맞붙고 방어군은 ${TZN[fld.main]}에 자리함${fld.high ? ' (높은 곳)' : ''}${fld.wet ? ' (진창·물)' : ''}${fld.narrow ? ' (좁은 목)' : ''}`, a: { res: PA.res, say: PA.say, at: PA.at }, d: { res: PD.res, say: PD.say, at: PD.at } });
   { const nA = uTot(aU), nD = uTot(dU) + gar;
     if (nA > capA || nD > capD) phases.push({ k: 'front', l: '전열 폭', note: `${T.name}${crossing ? '·강' : ''}${pass ? '·고개' : ''}의 전열은 약 ${fmt(capA)}${capA !== capD ? '/' + fmt(capD) : ''}명 — 공격군 ${fmt(Math.min(nA, capA))}명${nA > capA ? `(예비 ${fmt(nA - capA)})` : ''}, 방어군 ${fmt(Math.min(nD, capD))}명${nD > capD ? `(예비 ${fmt(nD - capD)})` : ''}이 맞붙는다` }); }
   const muA = aC ? aC.mu : 2, muD = dC ? dC.mu : 2;
@@ -223,7 +231,7 @@ function battle(rid, atk, def, opts = {}) {
     // 병종 값: 공격측은 공격력, 방어측은 공격·방어의 평균. 방어 이점은 주로 지형·시설 보정에서 나온다.
     const tac = side === 'a' ? tA : tD, opp = side === 'a' ? tD : tA, uv = u => side === 'a' ? UNITS[u].atk : (UNITS[u].atk + UNITS[u].def) / 2;
     // 방진을 친 보병 앞에서 기병 돌격은 힘을 잃는다
-    const cavM = T.cav * (tac === 'flank' ? 1.4 : 1) * (opp === 'shield' ? 0.75 : 1);
+    const cavM = T.cav * (side === 'a' ? PA.cav * PD.foeCav : PD.cav * PA.foeCav) * (opp === 'shield' ? 0.75 : 1);
     const arcTerr = (side === 'd' && ['hill', 'mountain', 'forest'].includes(tKey) ? 1.2 : 1) * (1 + fx(side === 'a' ? aF : dF, 'arc')); // 맥궁 (지역 기술)
     const cavT = 1 + fx(side === 'a' ? aF : dF, 'cav');                                                                             // 말갖춤과 기마
     if (kind === 'ranged') return (U.arc * 1.5 * arcTerr * (tac === 'volley' ? 1.6 : 1) + U.inf * 0.3 + U.cav * 0.2 * cavT) + g * 0.4;
@@ -234,26 +242,31 @@ function battle(rid, atk, def, opts = {}) {
   let routed = null;
   // 전투 운: 전투 전체의 기세(0.8~1.2)와 매 교전의 운(0.75~1.25)
   const fortA = 0.8 + rng() * 0.4, fortD = 0.8 + rng() * 0.4;
+  let ri = 0;
   const round = (label, kind, k, first) => {
+    const i = ri++;
     const surA = first && surprise === 'att' ? 1.35 : 1, surD = first && surprise === 'def' ? 1.35 : 1;
-    const ambA = kind === 'melee' && first && tA === 'ambush' ? 1.25 : 1, ambD = kind === 'melee' && first && tD === 'ambush' ? 1.25 : 1;
+    const ambA = PA.pow[i], ambD = PD.pow[i];   // 전술 전개 (tactics.js): 교전마다 먹힌 수·꺾인 수
     const nA = uTot(aU), nD = uTot(dU) + gar, eA = engagedShare(nA, capA), eD = engagedShare(nD, capD);
     const lineA = Math.min(1, capA / Math.max(1, nA)), lineD = Math.min(1, capD / Math.max(1, nD));
     const A = power(aU, 'a', kind, 0) * eA * statA * tacA * tacPow(tA) * surA * ambA * (0.5 + aM / 200) * (brkA ? 0.7 : 1) * fortA * (0.75 + rng() * 0.5);
     const D = power(dU, 'd', kind, gar) * eD * statD * tacD * tacPow(tD) * surD * ambD * (0.5 + dM / 200) * (brkD ? 0.7 : 1) * fortD * (0.75 + rng() * 0.5);
     const ratio = A / Math.max(1, D);
     // 손실률은 맞붙은 전열 기준. 예비대는 다치지 않는다
-    const lD = clamp(k * Math.pow(ratio, 0.75), 0.01, 0.4) * lossMul(tD, tA) * (stD ? stD.loss : 1), lA = clamp(k * Math.pow(1 / Math.max(ratio, 0.01), 0.75), 0.01, 0.4) * lossMul(tA, tD) * (stA ? stA.loss : 1);
-    const flankA = kind === 'melee' && tA === 'flank' && tacA > 1, flankD = kind === 'melee' && tD === 'flank' && tacD > 1;
+    const lD = clamp(k * Math.pow(ratio, 0.75), 0.01, 0.4) * lossMul(tD, tA) * (stD ? stD.loss : 1) * PD.loss * PA.foeLoss[i], lA = clamp(k * Math.pow(1 / Math.max(ratio, 0.01), 0.75), 0.01, 0.4) * lossMul(tA, tD) * (stA ? stA.loss : 1) * PA.loss * PD.foeLoss[i];
+    const flankA = kind === 'melee' && tA === 'flank' && (fld ? PA.res === 'hit' && i === 2 : tacA > 1), flankD = kind === 'melee' && tD === 'flank' && (fld ? PD.res === 'hit' && i === 2 : tacD > 1);
     takeLoss(aU, lA * lineA, kind, flankD ? { arc: 1.5 } : null); takeLoss(dU, lD * lineD, kind, flankA ? { arc: 1.5 } : null);
     gar = Math.round(gar * (1 - lD * lineD));
+    aM -= PD.foeMor[i]; dM -= PA.foeMor[i];
     aM -= (lA * 100 * (0.5 + 0.5 * lineA) + (ratio < 0.8 ? 6 : 0)) * (1 - 0.025 * muA) * (tA === 'delay' ? 0.7 : 1) * (brkA ? 1.5 : 1);
     dM -= (lD * 100 * (0.5 + 0.5 * lineD) + (ratio > 1.25 ? 6 : 0)) * (1 - 0.025 * muD) * (tD === 'delay' ? 0.7 : 1) * (brkD ? 1.5 : 1);
     // 대열: 손실, 기습, 전술 패배, 험지 공격, 밀리는 기세가 깎는다. 지휘관 전술이 높을수록 덜 흐트러진다
     const tacOfA = aC ? aC.tac : 2, tacOfD = dC ? dC.tac : 2, roughAtk = kind === 'melee' && !opts.edge && ROUGH.includes(tKey);
+    cA -= PD.foeCoh[i] + PA.selfCoh[i]; cD -= PA.foeCoh[i] + PD.selfCoh[i];
     cA -= (lA * 110 + (first && surprise === 'def' ? 15 : 0) + (tacD > 1 ? 8 : 0) + (roughAtk ? 6 : 0) + (ratio < 0.8 ? 6 : 0) + rng() * 24) * (1 - 0.03 * tacOfA);
     cD -= (lD * 110 + (first && surprise === 'att' ? 15 : 0) + (tacA > 1 ? 8 : 0) + (ratio > 1.25 ? 6 : 0) + rng() * 24) * (1 - 0.03 * tacOfD);
     phases.push({ k: kind, l: label, A: Math.round(A), D: Math.round(D), lossA: lA * lineA, lossD: lD * lineD, aM: Math.round(aM), dM: Math.round(dM) });
+    if (fld) for (const [sd, P, t] of [['a', PA, tA], ['d', PD, tD]]) if (P.at === i && P.res !== 'ok') phases.push({ k: 'tacfx', l: TACTICS[t].name, side: sd, res: P.res, note: `${sd === 'a' ? '공격군' : '방어군'}: ${P.say}` });
     if (!brkA && cA < COH_BREAK) { brkA = true; aM -= 6; phases.push({ k: 'coh', l: '대열 붕괴', note: `공격군 대열이 무너졌다 (이후 전투력 ×0.7, 사기 하락 ×1.5)` }); }
     if (!brkD && cD < COH_BREAK) { brkD = true; dM -= 6; phases.push({ k: 'coh', l: '대열 붕괴', note: `방어군 대열이 무너졌다 (이후 전투력 ×0.7, 사기 하락 ×1.5)` }); }
     // 5. 사기 판정
@@ -279,7 +292,7 @@ function battle(rid, atk, def, opts = {}) {
     const loserU = attWin ? dU : aU, wMob = attWin ? mobA : mobD, lMob = attWin ? mobD : mobA;
     const routK = routed ? 0.12 : 0.05;
     scattered = Math.round(uTot(loserU) * routK);
-    const pk = clamp(0.03 + 0.015 * (wMob - lMob) + (routed ? 0.05 : 0) + ((attWin ? aU : dU).cav > 0 && T.cav >= 1 ? 0.03 : 0), 0.01, 0.18);
+    const pk = clamp((0.03 + 0.015 * (wMob - lMob) + (routed ? 0.05 : 0) + ((attWin ? aU : dU).cav > 0 && T.cav >= 1 ? 0.03 : 0)) * Math.max(1, attWin ? PA.pursuit : PD.pursuit) * Math.min(1, attWin ? PD.pursuit : PA.pursuit), 0.01, 0.18);
     pursuit = Math.round(uTot(loserU) * (1 - routK) * pk); captured = Math.round(pursuit * 0.4);
     for (const u in UNITS) loserU[u] = Math.round(loserU[u] * (1 - routK));
     takeLoss(loserU, pk, 'chase');
@@ -295,7 +308,7 @@ function battle(rid, atk, def, opts = {}) {
     id: 'b' + G.turn + '_' + (G.season || 0) + '_' + Math.floor(rng() * 1e6), year: G.year, season: SEASONS[G.season || 0], rid, region: r.name, terrain: tKey, crossing, pass: !!pass, edge: !!opts.edge, from: opts.from || null,
     att: { fid: aF.id, name: aF.name, armies: atk.map(a => a.name), start: aU0, end: { ...aU }, mods: aMods, morale: [Math.round(aM0), Math.round(aM)], general: aC ? aC.name : null, cmd: cmdInfo(aC), tactic: TACTICS[tA].name },
     def: { fid: dFid, name: dF ? dF.name : `${r.polity || r.name} 주민`, armies: def.map(a => a.name), start: dU0, end: { ...dU }, garrison: [g0, gar], mods: dMods, morale: [Math.round(dM0), Math.round(dM)], general: dC ? dC.name : null, cmd: cmdInfo(dC), tactic: TACTICS[tD].name },
-    tacWin: tacA > 1 ? 'att' : tacD > 1 ? 'def' : null, surprise, front: [capA, capD], broke: [brkA, brkD], phases, rounds: melee, routed, scattered, pursuit, captured, attWin, cont,
+    tacWin: tacA > 1 ? 'att' : tacD > 1 ? 'def' : null, plan: fld ? { a: { k: tA, res: PA.res, say: PA.say }, d: { k: tD, res: PD.res, say: PD.say }, field: { front: fld.front, main: fld.main, high: fld.high, wet: fld.wet, narrow: fld.narrow } } : null, surprise, front: [capA, capD], broke: [brkA, brkD], phases, rounds: melee, routed, scattered, pursuit, captured, attWin, cont,
     powA: melee[0] ? melee[0].A : 0, powD: melee[0] ? melee[0].D : 0, finalA: Math.round(curA), finalD: Math.round(curD),
     lossA: uTot(aU0) - uTot(aU), lossD: uTot(dU0) + g0 - uTot(dU) - gar,
   };
