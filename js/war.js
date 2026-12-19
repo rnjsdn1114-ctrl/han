@@ -475,7 +475,7 @@ const ORDERS = {
   intercept: { name: '요격', icon: '🎯', need: 'cell', desc: '지정 지역 2칸 안에 들어온 적 군대를 친다' },
   pursue: { name: '추격', icon: '🏹', need: 'army', desc: '지정한 적 군대를 쫓는다' },
   retreat: { name: '후퇴', icon: '↩', need: null, desc: '가장 가까운 아군 지역으로 물러난다' },
-  siege: { name: '포위', icon: '🏯', need: 'cell', off: true, desc: 'C단계(공성 규칙) 이후 구현 예정' },
+  siege: { name: '포위', icon: '🏯', need: 'cell', desc: '적의 성·도읍으로 가서 에워싸고 굶긴다. 총공격은 성 안이 굶주리거나 압도할 때만' },
 };
 // 성격별 판단 기준: 교전을 거는 전력비 / 물러서는 전력비 (지휘관 없음 = none)
 const ENGAGE = { aggr: 0.9, caut: 1.5, def: 1.3, mob: 1.1, reck: 0.6, none: 1.2 };
@@ -566,7 +566,11 @@ function issueOrder(aid, type, target, now) {
   if (O.off) return { ok: false, msg: `${O.name}: ${O.desc}` };
   if (O.need === 'cell') {
     if (!target || !G.regions[target]) return { ok: false, msg: '목표 지역을 지정하세요.' };
-    if (type === 'advance' || type === 'detour') {
+    if (type === 'siege') {
+      const z = G.regions[target], sg = siegeAt(target);
+      if (!(sg && sg.aFid === a.fid) && !(typeof siegeable === 'function' && siegeable(z) && ctlOf(z) && ctlOf(z) !== a.fid)) return { ok: false, msg: '포위는 성(방어 시설)이 있거나 도읍인 적 취락에만 걸 수 있습니다. 다른 곳은 진격 명령을 쓰세요.' };
+    }
+    if (type === 'advance' || type === 'detour' || (type === 'siege' && target !== a.loc)) {
       if (target === a.loc) return { ok: false, msg: '이미 그 지역에 있습니다.' };
       const b = targetBlock(a.fid, target); if (b) return { ok: false, msg: b };
       if (!findPath(a.fid, a.loc, target)) return { ok: false, msg: '갈 수 있는 경로가 없습니다.' };
@@ -597,13 +601,14 @@ function commandThink(a, force) {
   const c = cmdOf(a);
   // AI 포위군은 구원군이 너무 강하지 않으면 진영을 지킨다 (battlefx.js)
   { const sg = typeof siegeAt === 'function' && siegeAt(a.loc), F = G.factions[a.fid];
-    if (sg && sg.aFid === a.fid && F && !F.isPlayer && o.type !== 'retreat') { const thr = threatNear(a); if (!thr || armyStrength(a) / thr >= FALLBACK[persOf(a)]) { holdPos(a); return; } } }
+    if (sg && sg.aFid === a.fid && F && (!F.isPlayer || o.type === 'siege') && o.type !== 'retreat') { const thr = threatNear(a); if (!thr || armyStrength(a) / thr >= FALLBACK[persOf(a)]) { holdPos(a); if (o.type === 'siege') sayThought(a, `${G.regions[a.loc].name}을(를) 에워싸고 굶긴다 (${sg.s}계절째, 성 안 식량 ${sg.food > 1 ? '남은 듯' : sg.food >= 0 ? '바닥이 보임' : '떨어짐'})`); return; } } }
   if (!c && !force && G.season !== 0 && a.path.length) return; // 지휘관이 없으면 봄에만 다시 판단
   const pers = persOf(a), lat = latOf(a), strict = lat === 'strict', free = lat === 'free';
   const eng = ENGAGE[pers] * (free ? 0.9 : 1), fb = FALLBACK[pers] * (strict ? 0.6 : 1);
   const str = armyStrength(a);
   let say = null;
-  if ((o.type === 'advance' || o.type === 'detour') && !o.started && ctlOf(G.regions[a.loc]) !== a.fid) o.started = true;
+  const adv = o.type === 'advance' || o.type === 'detour' || o.type === 'siege';
+  if (adv && !o.started && ctlOf(G.regions[a.loc]) !== a.fid) o.started = true;
   const retreatNow = why => {
     const to = nearestSafe(a);
     a.order = { type: 'retreat', target: null, since: G.year, resume: o.type === 'retreat' ? o.resume : o.type === 'pursue' && o.resume ? o.resume : o };
@@ -620,10 +625,12 @@ function commandThink(a, force) {
   }
   const fortified = o.type === 'defend' && a.loc === o.target && ctlOf(G.regions[a.loc]) === a.fid && pers !== 'caut';
   if (o.type !== 'retreat' && thr && tr < fb && !fortified) retreatNow(`적 약 ${ratioTxt(1 / tr)} 전력 확인${held > 1.1 ? ' (지형 이점을 따져도 불리)' : ''}`);
-  else if ((o.type === 'advance' || o.type === 'detour') && a.supply < 30 && pers !== 'reck' && !strict) retreatNow(`보급 ${Math.round(a.supply)}로 바닥`);
-  else if (o.type === 'advance' || o.type === 'detour') {
+  else if (adv && a.supply < 30 && pers !== 'reck' && !strict) retreatNow(`보급 ${Math.round(a.supply)}로 바닥`);
+  else if (adv) {
     const T = o.target;
-    if (targetBlock(a.fid, T)) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${G.regions[T].name} 공격 명분이 사라져 제자리 방어로 전환`; }
+    if (o.type === 'siege' && ctlOf(G.regions[T]) === a.fid) { a.order = { type: 'defend', target: T, since: G.year }; holdPos(a); say = `${G.regions[T].name}이(가) 떨어졌다, 방어로 전환`; }
+    else if (o.type === 'siege' && a.loc === T) { holdPos(a); say = `${G.regions[T].name} 성 앞에 진을 쳤다`; }
+    else if (targetBlock(a.fid, T)) { a.order = { type: 'defend', target: a.loc, since: G.year }; holdPos(a); say = `${G.regions[T].name} 공격 명분이 사라져 제자리 방어로 전환`; }
     else if (a.loc === T) { a.order = { type: 'defend', target: T, since: G.year }; holdPos(a); say = `${G.regions[T].name} 도착, 방어로 전환`; }
     else if (!o.started && G.season === 3 && !strict && pers !== 'reck' && (pers === 'caut' || pers === 'def' || climOf(a.loc) === 'cold' || climOf(T) === 'cold')) {
       holdPos(a); say = `겨울이라 ${G.regions[T].name} 진군을 봄까지 미룬다`;
@@ -696,7 +703,7 @@ function commandThink(a, force) {
   } else if (o.type === 'retreat') {
     const r = G.regions[a.loc], safe = (ctlOf(r) === a.fid || (ctlOf(r) && rel(a.fid, ctlOf(r)).alliance)) && !threatNear(a, a.loc);
     if (safe) {
-      const back = o.resume && (o.resume.type !== 'advance' && o.resume.type !== 'detour' || (a.supply >= 50 && a.morale >= 40));
+      const back = o.resume && (o.resume.type !== 'advance' && o.resume.type !== 'detour' && o.resume.type !== 'siege' || (a.supply >= 50 && a.morale >= 40));
       if (back && a.path.length === 0 && o.since < G.year) { a.order = o.resume; a.thought = null; return commandThink(a, true); }
       holdPos(a); say = `${r.name}에서 전열을 정비한다`;
     } else {

@@ -185,6 +185,26 @@ Object.assign(UI, {
       <h4>공납을 바치는 곳</h4><p class="small">복속 취락: ${subjects(f.id).map(r => r.name).join(', ') || '없음'}<br>조공 취락: ${tieList('tribute').join(', ') || '없음'}<br>조공 세력: ${tributariesOf(f.id).map(x => esc(G.factions[x].name)).join(', ') || '없음'}</p>
       <h4>직할지 현황</h4><table class="eco small"><tr><th>취락</th><th>인구</th><th>식량</th><th>재화</th><th>통합</th></tr>${owned(f.id).map(r => { const p = regionProd(r, f); return `<tr onclick="UI.click('${r.id}')"><td>${r.name}</td><td>${fmt(r.pop)}</td><td>${fmt(p.food - p.cons, 1)}</td><td>${fmt(p.wealth, 1)}</td><td>${fmt(r.integ)}%</td></tr>`; }).join('')}</table>`;
   },
+  // 적 취락 수비대: 우리 군대가 가까이 있지 않으면 어림한 수만 (첩보 안개, battlefx.js intel과 같은 기준)
+  garText(r) {
+    const c = ctlOf(r);
+    if (this.mode !== 'play' || !c || c === G.player || !atWar(G.player, c) || typeof BattleFX === 'undefined') return `${fmt(r.garrison)}명`;
+    const err = armiesOf(G.player).reduce((e, m) => Math.min(e, scoutErr(m, r.id)), 0.4);
+    if (err < 0.12) return `${fmt(r.garrison)}명`;
+    const mid = r.garrison * (1 + err * 0.6 * (hash01(r.id + '|' + G.turn) * 2 - 1)), r10 = v => Math.max(10, Math.round(v / 50) * 50);
+    return `약 ${fmt(r10(mid * (1 - err)))}~${fmt(r10(mid * (1 + err)))}명 <small class="muted">(어림)</small>`;
+  },
+  // 포위 상황판: 우리가 에워싼 성이면 굶기기·총공격·풀기, 우리 성이면 출격·항복
+  siegeBox(r, sg) {
+    const atk = sg.aFid === G.player, def = sg.dFid === G.player, aF = G.factions[sg.aFid];
+    const camp = armiesAt(sg.rid, sg.aFid), n = camp.reduce((t, a) => t + armySize(a), 0);
+    const pl = atk ? (sg.planT === G.turn ? sg.plan : null) : (sg.dplanT === G.turn ? sg.dplan : null);
+    const btn = (k, l, t) => `<button class="btn xs ${pl === k ? 'primary' : ''}" title="${t}" onclick="UI.siegePlan('${r.id}','${k}')">${l}</button>`;
+    const food = sg.food > 1 ? '남은 듯' : sg.food >= 0 ? '바닥이 보임' : '떨어져 굶주림';
+    return `<div class="strat-box breach"><b>🏯 포위 ${sg.s}계절째</b> — ${esc(aF ? aF.name : '')} 진영 ${atk ? fmt(n) + '명' : BattleFX.guess(camp)}, 성 안 ${def ? fmt(r.garrison) + '명' : '약 ' + fmt(Math.round(r.garrison / 50) * 50) + '명'} · 식량 ${def ? sg.food + '계절치' : food} · 성벽 ${Math.round(sg.breach * 100)}% 약해짐 · 진영의 병 ${fmt(Math.round(sg.sick / 10) * 10)}명
+      ${atk ? `<div class="row">${btn('wait', '굶긴다', '올해는 총공격 없이 포위만')}${btn('storm', '총공격', '다음 계절 성벽에 오른다')}${btn('lift', '포위를 푼다', '가까운 우리 땅으로 물린다')}${pl ? btn('', '장수에게', '장수가 형세대로') : ''}</div>` : ''}
+      ${def ? `<div class="row">${btn('sally', '⚔ 출격', `다음 계절 성문을 열고 진영을 친다 (형세 ${sallyOdds(r, camp) >= 1 ? '좋음' : sallyOdds(r, camp) >= 0.6 ? '비슷함' : '나쁨'})`)}${sg.food <= 1 ? btn('yield', '성문을 연다', '항복한다') : ''}${pl ? btn('', '버틴다', '성벽 뒤에서 기다린다') : ''}</div>` : ''}</div>`;
+  },
   armyCard(a, full) {
     const f = G.factions[a.fid], r = G.regions[a.loc];
     const sel = a.id === this.selArmy;
@@ -328,7 +348,7 @@ Object.assign(UI, {
         ${stat('식량 생산', `${fmt(p.food, 1)} (소비 ${fmt(p.cons, 1)})`)}
         ${stat('재화', fmt(p.wealth, 1) + '/년')}
         ${stat('목재·석재·철', `${fmt(p.wood, 1)} · ${fmt(p.stone, 1)} · ${fmt(p.iron, 1)}`)}
-        ${stat('수비대', `${fmt(r.garrison)}명`)}
+        ${stat('수비대', this.garText(r))}
         ${stat('방어 시설', `${bl(r, 'walls')}단계`)}
         ${stat('문화', r.culture.toFixed(1))}
         ${stat('농업 생산력', r.agri.toFixed(2))}
@@ -359,7 +379,8 @@ Object.assign(UI, {
         ${r.queue.map(q => `<span class="q">🔨 ${BUILDINGS[q.k].name} (${q.left}년)</span>`).join('')}</div>
         <div class="row"><button class="btn sm" onclick="UI.goTab('build')">건설</button><button class="btn sm" onclick="UI.goTab('military')">모집·군사</button></div>`;
     }
-    if (here.length) html += `<h4>이 지역의 군대</h4>${here.map(a => a.fid === G.player ? this.armyCard(a, false) : `<div class="acard other ${play && atWar(G.player, a.fid) ? 'enemy' : ''}"><div class="ahead">${flagHTML(G.factions[a.fid], 14)} <b>${esc(a.name)}</b></div><div class="small">약 ${fmt(Math.round(armySize(a) / 50) * 50)}명</div></div>`).join('')}`;
+    if (play && typeof siegeAt === 'function' && siegeAt(r.id)) html += this.siegeBox(r, siegeAt(r.id));
+    if (here.length) html += `<h4>이 지역의 군대</h4>${here.map(a => a.fid === G.player ? this.armyCard(a, false) : `<div class="acard other ${play && atWar(G.player, a.fid) ? 'enemy' : ''}"><div class="ahead">${flagHTML(G.factions[a.fid], 14)} <b>${esc(a.name)}</b></div><div class="small">${(() => { const iv = play && BattleFX.intel(a); return iv ? `약 ${fmt(iv[0])}~${fmt(iv[1])}명 <span class="muted">(정찰이 닿지 않아 어림한 수)</span>` : `${fmt(armySize(a))}명`; })()}</div></div>`).join('')}`;
     html += `<h4>인접 지역</h4><div class="neigh">${GEO.adj[r.id].map(a => { const x = G.regions[a], s = statusOf(x), o = s.fid ? G.factions[s.fid] : null; return `<button onclick="UI.click('${a}')"><i style="background:${o ? o.color : TERRAIN[x.terrain].color}"></i>${x.name}${GEO.riverEdge[r.id + '|' + a] ? ' <span class="rv">〰</span>' : ''}<small>${statusText(s)} · ${TERRAIN[x.terrain].name}</small></button>`; }).join('')}</div>`;
     if (this.mode === 'setup') html += r.wild ? '<p class="warn-text small">미개척지에서는 시작할 수 없습니다.</p>' : `<button class="btn full big gold" onclick="UI.start()">${r.name}의 ${esc(r.polity)}(으)로 시작</button><p class="muted small">${r.owner ? '이미 지역 유력 세력인 공동체로 시작합니다.' : '어느 세력에도 속하지 않은 독립 취락에서 시작합니다.'}</p>`;
     $('#right').innerHTML = html;
