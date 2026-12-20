@@ -169,7 +169,22 @@ Object.assign(UI, {
       <h5 class="bh">지을 수 있음 (${now.length})</h5>${now.join('') || '<p class="small muted">지금 바로 지을 수 있는 시설이 없습니다.</p>'}
       ${short.length ? `<h5 class="bh">자원이 모자람 (${short.length}) <small class="neg">${Object.keys(lackAll).map(c => RES_NAMES[c]).join('·')} 부족</small></h5>${short.join('')}` : ''}
       ${locked.length ? `<details class="civ"><summary>잠김·최대 단계 (${locked.length})</summary>${locked.join('')}</details>` : ''}`;
+    if (typeof roadWhy === 'function' && BAL.transport) h += this.roadPanel(f, r, have);
     return h;
+  },
+  // 길 잇기: 고른 취락의 경계마다 길 등급·물길·공사 단추 (transport.js)
+  roadPanel(f, r, have) {
+    const kindTxt = (a, b) => { const k = (GEO.edgeKind[a + '|' + b] || {}).kind; return (k === 'ridge' ? '⛰ 산줄기' : k === 'river' ? '〰 강 건너' : '평지') + (NATURE.passEdge[a + '|' + b] ? '·고개' : ''); };
+    const costTxt = c => Object.entries(c).map(([k, v]) => `<span class="${have(k) < v ? 'lack' : ''}">${RES_NAMES[k]} ${fmt(v)}</span>`).join(' · ');
+    const rows = GEO.adj[r.id].filter(n => G.regions[n] && GEO.group[n] === GEO.group[r.id]).map(n => {
+      const o = G.regions[n], lv = roadLvl(r.id, n), w = waterLink(r.id, n), busy = roadBusy(r.id, n);
+      const btn = how => { const why = roadWhy(f, r.id, n, how); if (why && why !== 'short') return ''; return `<button class="btn xs ${why ? 'off' : ''}" ${why ? 'disabled' : ''} onclick="UI.buildRoad('${r.id}','${n}','${how}')" title="${how === 'corvee' ? '부역: 빠르지만 안정도가 잠시 떨어진다' : '호족에게 맡김: 재화만 들지만 양쪽 호족의 힘이 커진다'}">${how === 'corvee' ? '부역' : '호족에게'} ${costTxt(roadCost(r.id, n, how))} · ${roadTime(r.id, n, how)}년</button>`; };
+      const why = roadWhy(f, r.id, n, 'corvee');
+      const act = busy ? `<small class="muted">${TR.lvlName[busy.lvl]} 공사 중 · ${busy.left}년</small>` : (btn('corvee') + btn('gentry')) || `<small class="muted">${why === 'short' ? '자원 부족' : why}</small>`;
+      return `<div class="road-row"><b>${esc(o.name)}</b> <small class="muted">${kindTxt(r.id, n)}</small> <span class="rl l${lv}">${TR.lvlName[lv]}</span>${w ? ` <span class="rw" title="같은 수계: 물길로 이어진다">⛵ 물길 ${waterCost(r.id, n).toFixed(2)}</span>` : ''} <small>육로 ${landCost(r.id, n).toFixed(2)}</small><div>${act}</div></div>`;
+    }).join('');
+    return `<h5 class="bh">🛤 길 잇기 <small class="muted">도읍까지 ${trInfo(r) || '-'}</small></h5>
+      <p class="small muted">길이 좋을수록 세금이 덜 새고(조운) 통합이 빠르다. 우리 땅만으로 도읍에 닿지 못하는 칸은 '끊긴 칸'이 된다. 시장·교역 결절끼리는 오가는 사람이 저절로 오솔길을 낸다. 수레길은 수레와 우마, 관도는 행정 체계가 필요하다.</p>${rows}`;
   },
   tab_economy(f) {
     const t = f.last;
@@ -362,6 +377,7 @@ Object.assign(UI, {
         ${stat('문화', r.culture.toFixed(1))}
         ${stat('농업 생산력', r.agri.toFixed(2))}
         ${r.owner ? stat('통합도', `<span class="${r.integ < 50 ? 'neg' : ''}">${fmt(r.integ)}%</span>${r.occ > 0 ? ` <small class="neg">점령 ${r.occ}년</small>` : ''}${fiefHolder(r) ? ` <small class="muted">봉토: ${esc(fiefHolder(r).name)}</small>` : ''}`) : ''}
+        ${r.owner && typeof trInfo === 'function' && trInfo(r) ? stat('도읍까지', trInfo(r)) : ''}
         ${play && r.owner !== G.player ? stat('우리에 대한 호감', `<span class="${(r.op[G.player] || 0) < 0 ? 'neg' : 'pos'}">${fmt(r.op[G.player] || 0)}</span>`) : ''}
       </div>`;
     if (!r.wild) html += `<h4>생활권 취락 (${1 + r.vil.length}곳 · 마을 한도 ${villageCap(r)})</h4><div class="setl"><span>◉ ${esc(r.polity || r.name)} (중심)</span><span>${fmt(mainPop(r))}명</span>${r.vil.map(v => `<span>· ${esc(v.name)}</span><span>${fmt(villagePop(r, v))}명</span>`).join('')}</div><p class="small muted">인구가 수용력의 80%를 넘으면 새 마을(농경지)이 생겨 수용력 +10%, 식량 +4%. 인구가 줄거나 전쟁에 휘말리면 마을이 사라집니다.</p>`;

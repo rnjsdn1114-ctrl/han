@@ -77,7 +77,7 @@ Object.assign(UI, {
     else if (this.mapMode === 'life') el.innerHTML = `<b>취락의 생애</b><span><i style="background:#4a5a6a"></i>사람이 적음</span><span><i style="background:#6f8a72"></i>여유</span><span><i style="background:#c8b45a"></i>새 마을이 생길 만큼 참</span><span><i style="background:#d0743a"></i>가득 참</span><span>⇢ 이주 예고</span><span>— 모촌·자촌 계보</span><small>취락 둘레 고리 = 수용력 대비 인구 · 기울임 이름 = 생긴 지 ${NEW_SETTLE_YEARS}년 안 된 신촌</small>`;
     else if (this.mapMode === 'culture') el.innerHTML = `<b>문화 분포</b>${Object.values(CULTURES).map(C => `<span><i style="background:${C.color}"></i>${C.name}</span>`).join('')}<small>가장 큰 문화 집단의 색 · 옅을수록 여러 문화가 섞인 곳 · 경계와 구분은 [가설]</small>`;
     else if (this.mapMode === 'faith') el.innerHTML = `<b>신앙 분포</b>${Object.keys(FAITHS).map(k => `<span><i style="background:${FAITHS[k].color}"></i>${FAITHS[k].name}</span>`).join('')}<small>칸마다 사는 사람들의 문화가 지닌 신앙에, 다스리는 나라의 신앙(국가 제례 포함)을 반쯤 섞은 값 · 진할수록 한 신앙이 우세</small>`;
-    else if (this.mapMode === 'trade') el.innerHTML = `<b>교역과 이동</b><span><i style="background:#f0d890"></i>나라 사이 교역 (도읍과 도읍)</span><span><i style="background:#e9c46a"></i>나라와 취락의 교역</span><span><i style="background:#f07a32"></i>최근 ${HIST_YEARS}년의 이주·개척</span><small>모두 실제 교역 관계와 연대기에 남은 이주 기록에서 그린다</small>`;
+    else if (this.mapMode === 'trade') el.innerHTML = `<b>교역과 이동</b><span><i style="background:#c9a66b"></i>오솔길</span><span><i style="background:#e2c48a"></i>수레길</span><span><i style="background:#fff0b0"></i>관도</span><span><i style="background:#5fb0e8"></i>나루·조창 물길</span><span><i style="background:#d0463a"></i>끊긴 칸</span><span><i style="background:#f0d890"></i>나라 사이 교역 (도읍과 도읍)</span><span><i style="background:#e9c46a"></i>나라와 취락의 교역</span><span><i style="background:#f07a32"></i>최근 ${HIST_YEARS}년의 이주·개척</span><small>모두 실제 교역 관계와 연대기에 남은 이주 기록에서 그린다</small>`;
     else if (this.mapMode === 'change') el.innerHTML = `<b>최근 ${HIST_YEARS}년의 변화</b><span><i style="background:#e0533a"></i>점령 (국경 변화)</span><span><i style="background:#c070e0"></i>분열·자립</span><span><i style="background:#e9c46a"></i>소국 형성</span><span><i style="background:#9fd37a"></i>새 취락</span><span><i style="background:#8a8a8a"></i>버려진 취락</span><small>연대기의 기록을 그대로 칸에 찍는다 · 진할수록 최근 · 올려 두면 무슨 일이었는지</small>`;
     else if (this.mapMode === 'war' && typeof WarMap !== 'undefined') el.innerHTML = WarMap.legend();
     el.style.display = ['war', 'land', 'strategy', 'province', 'life', 'culture', 'faith', 'trade', 'change'].includes(this.mapMode) ? '' : 'none';
@@ -118,6 +118,7 @@ Object.assign(UI, {
     this.drawHistory();
     this.drawWater();
     this.drawTrails();
+    this.drawRoads();
     if (MapView.provEls) { const cur = this.sel && provinceOf(this.sel); for (const k in MapView.provEls) MapView.provEls[k].classList.toggle('on', !!cur && cur.id === k); }
     const play = this.mode === 'play';
     const showOv = this.mapMode === 'political' || this.mapMode === 'relation' || this.mapMode === 'war';
@@ -313,6 +314,21 @@ Object.assign(UI, {
       el.setAttribute('class', 'wat ' + cls + (cls && cls !== was && G.turn > 0 ? ' fresh' : ''));
       el.dataset.k = cls; el.style.opacity = op.toFixed(2);
     }
+  },
+  // 교통망: 칸 경계마다 놓인 길과 나루가 있는 물길 (transport.js). 16비트 픽셀 느낌으로 각진 선
+  drawRoads() {
+    if (typeof roadLvl !== 'function' || !G) return;
+    let L = MapView.roadLayer;
+    if (!L) { L = MapView.roadLayer = svgEl('g', { class: 'nohit roads' }, MapView.svg); MapView.svg.insertBefore(L, MapView.trailLayer); }
+    L.innerHTML = '';
+    if (this.mapMode === 'nature' || !BAL.transport) return;
+    const C = id => GEO.center[id], seg = (a, b, cls) => { const [x1, y1] = C(a), [x2, y2] = C(b); svgEl('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), class: cls }, L); };
+    const seen = {};
+    for (const a in G.regions) { const ra = G.regions[a]; if (!bl(ra, 'ferry')) continue;
+      for (const b of GEO.adj[a]) { if (!waterLink(a, b)) continue; const k = rkey(a, b); if (seen[k]) continue; seen[k] = 1; seg(a, b, 'wroute w' + bl(ra, 'ferry')); } }
+    for (const k in (G.roads || {})) { const [a, b] = k.split('|'), lv = G.roads[k].lvl; if (lv >= 3) seg(a, b, 'road-edge'); seg(a, b, 'road l' + lv); }
+    for (const w of (G.roadWork || [])) seg(w.a, w.b, 'road work');
+    if (this.mapMode === 'trade' && G.player && G.factions[G.player]) for (const r of owned(G.player)) if (trCut(r)) { const [x, y] = C(r.id); const c = svgEl('rect', { x: (x - 4).toFixed(1), y: (y - 4).toFixed(1), width: 8, height: 8, class: 'road-cut' }, L); const t = svgEl('title', {}, c); t.textContent = `${r.name}: 끊긴 칸 — 우리 땅만으로는 도읍에 닿지 못한다 (통합 느림·상한 ${TR.cutCeil})`; }
   },
   // 지역의 무게중심 궤적: 10년 눈금 점, 오래된 점일수록 옅게, 끝에 방향 화살표 (지역 보기 전용)
   drawTrails() {

@@ -194,6 +194,7 @@ const BUILDINGS = {
   workshop: { name: '수공업 시설', icon: '🏺', cost: { wood: 10, stone: 4, labor: 10 }, time: 1, upkeep: 0.5, max: 3, stage: 1, tech: 'craft', eff: {}, desc: '재화 +2/년, 연구 +1.5/년' },
   altar: { name: '제단', icon: '⛩', cost: { wood: 8, stone: 10, wealth: 10, labor: 10 }, time: 1, upkeep: 0.5, max: 1, stage: 1, tech: 'rite', eff: {}, desc: '안정도 +3, 영향력 +0.6/년, 문화 +' },
   irrigation: { name: '관개 시설', icon: '💧', cost: { wood: 8, stone: 8, wealth: 5, labor: 14 }, time: 2, upkeep: 0.5, max: 3, stage: 1, tech: 'irrig', eff: { river: 1.6, plain: 1, hill: 0.7, mountain: 0.4, forest: 0.5, marsh: 0.8, coast: 0.7 }, desc: '식량 생산 +15%' },
+  ferry: { name: '나루·조창', icon: '⛵', cost: { wood: 10, wealth: 6, labor: 8 }, time: 1, upkeep: 0.3, max: 2, stage: 1, tech: 'route', eff: {}, river: true, desc: '강 물길: 1단계 나루, 2단계 조창(세곡을 모아 배로 보냄). 같은 수계 이웃까지 수송비 ↓ → 세금·통합 (transport.js)' },
   road: { name: '도로', icon: '🛤', cost: { stone: 10, wealth: 6, labor: 12 }, time: 1, upkeep: 0.5, max: 2, stage: 1, tech: 'route', eff: {}, desc: '진입 이동 비용 -0.4, 상업 +0.3, 통합 +2/년' },
   port: { name: '포구', icon: '⚓', cost: { wood: 12, stone: 4, wealth: 6, labor: 10 }, time: 1, upkeep: 0.5, max: 2, stage: 1, tech: 'ship', coastal: true, eff: {}, desc: '바닷가 전용: 상업력 +0.5, 어획, 외래 문물·상인 증가' },
   smelter: { name: '제련 시설', icon: '🔥', cost: { wood: 12, stone: 12, wealth: 12, labor: 16 }, time: 2, upkeep: 1, max: 3, stage: 3, tech: 'smelt', eff: {}, desc: '철 생산 (철산지 +3, 그 외 +1)' },

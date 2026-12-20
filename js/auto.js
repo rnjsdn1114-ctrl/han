@@ -56,7 +56,7 @@ function autoTurn(f) {
   for (const r of regs) {
     if (r.queue.length) continue;
     const W = GOV_FOCUS[A.gov[r.id]].w;
-    const ok = Object.keys(W).filter(k => BUILDINGS[k] && buildingAvailable(f, k) && (!BUILDINGS[k].coastal || r.coastal) && bl(r, k) < maxLevel(f, k) && affordKeep(f, BUILDINGS[k].cost, buildCostMult(r, k), A.reserve));
+    const ok = Object.keys(W).filter(k => BUILDINGS[k] && buildingAvailable(f, k) && (!BUILDINGS[k].coastal || r.coastal) && (!BUILDINGS[k].river || trOnRiver(r)) && bl(r, k) < maxLevel(f, k) && affordKeep(f, BUILDINGS[k].cost, buildCostMult(r, k), A.reserve));
     if (!ok.length) continue;
     const hungry = (f.last.netFood || 0) < (f.last.cons || 0) * 0.05;
     const k = hungry && ok.includes('farm') ? 'farm' : ok.sort((a, b) => W[b] / (1 + bl(r, b)) - W[a] / (1 + bl(r, a)))[0];
