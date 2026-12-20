@@ -82,7 +82,27 @@ Object.assign(UI, {
     else if (this.mapMode === 'war' && typeof WarMap !== 'undefined') el.innerHTML = WarMap.legend();
     el.style.display = ['war', 'land', 'strategy', 'province', 'life', 'culture', 'faith', 'trade', 'change'].includes(this.mapMode) ? '' : 'none';
   },
+  // 지도 보기 바꾸기: 빠른 버튼과 드롭다운을 한 값으로 맞춘다 (화면 전용)
+  setMapMode(m) { this.mapMode = m; this.renderMap(); },
+  syncMapTools() {
+    const sel = $('#mapMode'); if (sel && sel.value !== this.mapMode) sel.value = this.mapMode;
+    let quick = false;
+    document.querySelectorAll('.map-tools .mt-mode').forEach(b => { const on = b.dataset.mode === this.mapMode; b.classList.toggle('on', on); if (on) quick = true; });
+    if (sel) sel.classList.toggle('on', !quick);
+  },
+  // 처음 몇 해 동안 지도 위 안내 띠 — 어디를 누르고 언제 턴을 넘기는지 (닫으면 다시 안 뜸)
+  renderCoach() {
+    const el = $('#coach'); if (!el) return;
+    let off = false; try { off = localStorage.getItem('han_coach') === '0'; } catch (e) {}
+    const show = !off && this.mode === 'play' && G && !G.over && G.turn < 5;
+    document.body.classList.toggle('coach', show);
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    el.innerHTML = `<b>처음이라면</b><ol><li><em>지도</em>에서 지역을 클릭해 살펴보기</li><li><em>왼쪽 탭</em>에서 건설·기술 등 할 일 정하기</li><li>오른쪽 아래 <em>턴 종료</em>(Enter)로 1년 넘기기</li></ol><button class="btn xs ghost" onclick="UI.closeCoach()" title="안내 닫기 (다시 뜨지 않음)">✕</button>`;
+  },
+  closeCoach() { try { localStorage.setItem('han_coach', '0'); } catch (e) {} this.renderCoach(); },
   renderMap() {
+    this.syncMapTools(); this.renderCoach();
     this.mapLegend();
     this.pixUpdate();
     MapView.provAlways = this.mapMode === 'province';
@@ -157,8 +177,9 @@ Object.assign(UI, {
     }
     this.renderArmies();
     const a = this.selArmy && G.armies[this.selArmy];
-    $('#hint').innerHTML = a ? `⚑ ${a.name} 선택됨 — 갈 지역을 클릭 · 제자리 클릭: 멈추고 해제 · 깃발 다시 클릭·우클릭·ESC·다른 탭: 해제 <button class="btn xs" onclick="UI.clearArmySel();UI.render()">✕ 해제</button>` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '시작할 취락을 클릭하세요 · 휠: 확대/축소');
+    $('#hint').innerHTML = a ? `⚑ ${a.name} 선택됨 — 갈 지역을 클릭 · 제자리 클릭: 멈추고 해제 · 깃발 다시 클릭·우클릭·ESC·다른 탭: 해제 <button class="btn xs" onclick="UI.clearArmySel();UI.render()">✕ 해제</button>` : (play ? '지역 클릭: 정보 · 군대 깃발 클릭: 군대 선택 · 휠: 확대/축소 · 드래그: 이동' : '👆 시작할 취락을 지도에서 클릭하세요 · 왼쪽 추천 지역도 가능 · 휠: 확대/축소');
     $('#hint').classList.toggle('on', !!a);
+    $('#hint').classList.toggle('setup', !a && !play);
   },
   // ---------- 나라의 걸음 ----------
   // 한 해 결산 카드: 턴이 끝나면 지도 위에 뜬다. 닫으면 작은 단추로 남아 다시 열 수 있다

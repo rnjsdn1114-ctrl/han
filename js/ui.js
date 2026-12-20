@@ -27,7 +27,8 @@ const UI = {
     $('#btnSave').onclick = () => this.toast(this.mode === 'play' && saveGame() ? '저장했습니다.' : '저장할 게임이 없습니다.', 'good');
     $('#btnLoad').onclick = () => { if (loadGame()) this.enterPlay('불러왔습니다.'); else this.toast(hasOldSave() ? '칸 경계가 바뀌어(자연경계) 이전 버전 저장은 불러올 수 없습니다. 새 게임을 시작하세요.' : '저장된 게임이 없습니다.', 'bad'); };
     $('#btnNew').onclick = () => this.setup();
-    $('#mapMode').onchange = e => { this.mapMode = e.target.value; this.renderMap(); };
+    $('#mapMode').onchange = e => this.setMapMode(e.target.value);
+    document.querySelectorAll('.map-tools .mt-mode').forEach(b => b.onclick = () => this.setMapMode(b.dataset.mode));
     $('#zoomIn').onclick = () => { const [x, y, w, h] = MapView.vb; MapView.vb = [x + w * 0.15, y + h * 0.15, w * 0.7, h * 0.7]; MapView.apply(); };
     $('#zoomOut').onclick = () => { const [x, y, w, h] = MapView.vb; MapView.vb = [x - w * 0.2, y - h * 0.2, w * 1.4, h * 1.4]; MapView.apply(); };
     $('#zoomAll').onclick = () => MapView.reset();
@@ -42,8 +43,8 @@ const UI = {
       if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) return; if (this.pendingOrder) { this.pendingOrder = null; this.render(); return; } this.selArmy = null; this.render(); }
       if (e.key === 'Enter' && this.mode === 'play' && $('#modal').classList.contains('hidden') && !(e.target && e.target.tagName === 'BUTTON')) this.endTurn(); // 버튼에 초점이 있으면 버튼 클릭이 처리한다 (두 번 진행 방지)
     });
-    const tabs = [['domestic', '내정'], ['civ', '국가'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술'], ['auto', '위임']];
-    $('#tabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
+    const tabs = [['domestic', '내정', '세금·정책 등 나라 살림의 큰 방향'], ['civ', '국가', '문화·법·종교와 나라의 성격'], ['build', '건설', '지역마다 지을 건물 정하기'], ['economy', '경제', '식량·재화·자원의 흐름'], ['military', '군사', '군대 편성·징병 — 군대를 고르고 지도에서 갈 곳 클릭'], ['diplomacy', '외교', '교역·혼인·조공·복속·전쟁 선포'], ['tech', '기술', '다음에 연구할 기술 고르기'], ['auto', '위임', '반복되는 일을 규칙으로 맡기기']];
+    $('#tabs').innerHTML = tabs.map(([k, n, t]) => `<button data-t="${k}" title="${n}: ${t}">${n}</button>`).join('');
     $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.setTab(b.dataset.t); });
     document.querySelectorAll('#logTabs button[data-f]').forEach(b => b.onclick = () => { this.logFilter = b.dataset.f; this.renderBottom(); });
     this.setup();

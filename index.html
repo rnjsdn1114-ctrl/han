@@ -11,13 +11,13 @@
 </head>
 <body class="setup">
   <header id="top">
-    <div class="brand">HAN</div>
+    <div class="brand" title="HAN — 고대 한반도 대전략">HAN</div>
     <div id="year" class="year"></div>
     <div id="top-stats" class="top-stats"></div>
     <div class="top-btns">
-      <button class="btn sm ghost" id="btnSave">저장</button>
-      <button class="btn sm ghost" id="btnLoad">불러오기</button>
-      <button class="btn sm ghost" id="btnNew">새 게임</button>
+      <button class="btn sm ghost" id="btnSave" title="지금 게임을 이 브라우저에 저장">저장</button>
+      <button class="btn sm ghost" id="btnLoad" title="저장한 게임 불러오기">불러오기</button>
+      <button class="btn sm ghost" id="btnNew" title="처음 화면으로 돌아가 새로 시작">새 게임</button>
     </div>
   </header>
   <main>
@@ -25,13 +25,29 @@
     <section id="center">
       <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="map-tools">
-        <select id="mapMode" title="지도 보기">
-          <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">땅과 삶 (지형·취락·논밭)</option><option value="nature">자연 (사람의 흔적 없이)</option><option value="relation">외교 관계</option><option value="province">지역 (자연 경계)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="culture">문화 분포</option><option value="faith">신앙 분포</option><option value="trade">교역과 이동 (교역로·이주)</option><option value="change">최근의 변화 (국경·새 취락·분열)</option><option value="land">토지 이용 (농지·산림)</option><option value="strategy">보급·전략 요지</option><option value="war">전쟁 (진군·전선·보급선·흔적)</option>
-          <option value="influence">우리 영향력</option><option value="integ">통합도</option><option value="pop">인구</option>
-        </select>
-        <button class="btn xs" id="zoomIn">＋</button><button class="btn xs" id="zoomOut">－</button>
-        <button class="btn xs" id="zoomAll">전체</button><button class="btn xs" id="zoomHome">도읍</button><select id="pixSeason" title="그림 지도의 계절 (규칙과 무관한 보기)"><option value="auto">계절: 지금</option><option value="0">봄</option><option value="1">여름</option><option value="2">가을</option><option value="3">겨울</option></select><button class="btn xs" id="pixel" title="그림 지도(픽셀) 켜기/끄기 — 끄면 예전 색칠 지도">그림 지도</button><button class="btn xs" id="pixHelp" title="그림 지도에서 무엇이 무엇을 뜻하고 언제 바뀌는지">읽는 법</button><button class="btn xs" id="motion" title="지도 움직임 켜기/끄기 (꺼도 모든 정보는 정지된 표시로 남는다)">움직임</button>
+        <div class="mt-group mt-modes" role="group" aria-label="지도 보기">
+          <span class="mt-label">지도</span>
+          <button class="mt-mode" data-mode="political" title="세력권: 누가 어디를 직접 지배·복속·영향권으로 두고 있는지">세력권</button><button class="mt-mode" data-mode="terrain" title="땅과 삶: 지형·취락·논밭">땅과 삶</button><button class="mt-mode" data-mode="relation" title="외교: 우리와 각 세력의 관계">외교</button><button class="mt-mode" data-mode="war" title="전쟁: 진군로·전선·보급선·전쟁의 흔적">전쟁</button>
+          <select id="mapMode" title="모든 지도 보기 (세부 분석 포함)">
+            <optgroup label="자주 쓰는 보기">
+              <option value="political">세력권 (직접 지배·복속·영향권)</option><option value="terrain">땅과 삶 (지형·취락·논밭)</option><option value="relation">외교 관계</option><option value="war">전쟁 (진군·전선·보급선·흔적)</option>
+            </optgroup>
+            <optgroup label="우리 나라">
+              <option value="influence">우리 영향력</option><option value="integ">통합도</option><option value="pop">인구</option>
+            </optgroup>
+            <optgroup label="세부 분석">
+              <option value="strategy">보급·전략 요지</option><option value="land">토지 이용 (농지·산림)</option><option value="life">취락의 생애 (인구 압력·계보)</option><option value="trade">교역과 이동 (교역로·이주)</option><option value="change">최근의 변화 (국경·새 취락·분열)</option><option value="province">지역 (자연 경계)</option><option value="culture">문화 분포</option><option value="faith">신앙 분포</option><option value="nature">자연 (사람의 흔적 없이)</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="mt-group mt-nav" role="group" aria-label="확대와 이동">
+          <button class="btn xs" id="zoomIn" title="확대 (마우스 휠도 됨)">＋</button><button class="btn xs" id="zoomOut" title="축소">－</button><button class="btn xs" id="zoomAll" title="한반도 전체 보기">전체</button><button class="btn xs" id="zoomHome" title="우리 도읍으로 이동">도읍</button>
+        </div>
+        <div class="mt-group mt-view" role="group" aria-label="표시 설정">
+          <button class="btn xs" id="pixel" title="그림 지도(픽셀) 켜기/끄기 — 끄면 예전 색칠 지도">그림 지도</button><select id="pixSeason" title="그림 지도의 계절 (규칙과 무관한 보기)"><option value="auto">계절: 지금</option><option value="0">봄</option><option value="1">여름</option><option value="2">가을</option><option value="3">겨울</option></select><button class="btn xs" id="pixHelp" title="그림 지도에서 무엇이 무엇을 뜻하고 언제 바뀌는지">읽는 법</button><button class="btn xs" id="motion" title="지도 움직임 켜기/끄기 (꺼도 모든 정보는 정지된 표시로 남는다)">움직임</button>
+        </div>
       </div>
+      <div id="coach" class="hidden"></div>
       <div id="hint"></div>
     </section>
     <aside id="right"></aside>
@@ -39,7 +55,7 @@
   <footer id="bottom">
     <div id="logWrap"><div id="logTabs"><button class="av-open" onclick="AV.open()" title="모든 나라의 역사와 그 까닭">📜 연대기</button><button data-f="all">전체</button><button data-f="battle">전투</button><button data-f="event">사건</button><button data-f="civ">국가</button><button data-f="auto">위임</button></div><div id="log"></div></div>
     <div id="status"></div>
-    <button id="btnEnd">턴 종료<small>1년 진행 · Enter</small></button>
+    <button id="btnEnd" title="명령을 마쳤으면 눌러 1년을 넘깁니다 (단축키 Enter)">턴 종료 ▶<small>1년 진행 · Enter</small></button>
   </footer>
   <div id="modal" class="hidden"></div>
   <div id="toasts"></div>
