@@ -20,6 +20,7 @@ function endTurn() {
   fs.forEach(techCivYear);                   // 5d2. 기술과 나라: 경험·정착·모습·공명 (techciv.js)
   fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
   northYear(fs);                             // 5f. 본국의 정세·낙랑군·요동·북방 세력 (north.js)
+  if (typeof warGoalYear === 'function') warGoalYear(); // 5g. 전쟁 목적을 붙든 햇수 (wargoal.js)
   fs.filter(f => !f.isPlayer && f.alive).forEach(f => AI.turn(f)); // 6. AI 행동
   fs.filter(f => f.isPlayer && f.alive).forEach(autoTurn);           // 6b. 플레이어가 맡긴 일 (auto.js, AI와 같은 함수)
   phaseDiplomacy();                          // 7. 외교 처리

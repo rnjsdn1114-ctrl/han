@@ -1,0 +1,33 @@
+/* 전쟁 목적·강화 협상판 — 16비트 픽셀아트: 각진 모서리, 단색 면, 딱딱한 그림자, 2px 베벨 */
+.wg { margin: 8px 0; padding: 8px; background: #1c160f; border: 2px solid #000; border-radius: 0;
+  box-shadow: inset 2px 2px 0 #3d3225, inset -2px -2px 0 #0d0a06, 3px 3px 0 #000; image-rendering: pixelated; }
+.wg select { background: #2a2219; color: var(--ink); border: 2px solid #000; border-radius: 0; box-shadow: inset 1px 1px 0 #4a3c2a; font: inherit; padding: 1px 4px; }
+.wg-pick label { display: flex; gap: 6px; align-items: center; font-weight: 700; }
+.wg-pick small { display: block; margin-top: 4px; color: var(--muted); }
+.wg-h { display: flex; align-items: baseline; gap: 8px; } .wg-h b { font-size: 18px; } .wg-h small { color: var(--muted); margin-left: auto; }
+/* 점수 막대: 칸 나눔(딱딱한 띠) + 가운데 금 */
+.wg-bar { position: relative; height: 12px; margin: 4px 0; background: #0d0a06; border: 2px solid #000; box-shadow: inset 2px 2px 0 #000; }
+.wg-bar i { position: absolute; top: 0; bottom: 0; }
+.wg-bar i.pos { background: #6fa848; box-shadow: inset 0 2px 0 #9fd46e, inset 0 -2px 0 #3e6a24; }
+.wg-bar i.neg { background: #c0472f; box-shadow: inset 0 2px 0 #ec7a5c, inset 0 -2px 0 #7a2416; }
+.wg-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 9px, #000 9px 10px); opacity: .55; pointer-events: none; }
+.wg-bar u { position: absolute; left: calc(50% - 1px); top: -4px; bottom: -4px; width: 2px; background: var(--gold); }
+.wg-parts { font-size: 11px; color: var(--muted); }
+.wg-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0; }
+.wg-goals small { display: block; color: var(--muted); font-size: 10px; }
+.wg-goal { display: inline-block; padding: 1px 4px; background: #2a2219; border: 2px solid #000; font-size: 11px; }
+.wg-goal i { font-style: normal; color: var(--muted); } .wg-goal.met { background: #34401f; } .wg-goal.met i { color: var(--pos); }
+.wg-sub { margin: 6px 0 2px; font-weight: 700; } .wg-sub small { font-weight: normal; color: var(--muted); font-size: 10px; margin-left: 4px; }
+.wg-terms { max-height: 170px; overflow-y: auto; border: 2px solid #000; background: #120e09; }
+.wg-g { padding: 2px 4px; font-size: 10px; color: var(--gold); background: #000; }
+.wg-t { display: grid; grid-template-columns: auto 1fr auto; gap: 4px; align-items: center; padding: 2px 4px; font-size: 11px; cursor: pointer; border-bottom: 1px solid #2a2219; }
+.wg-t:hover { background: #2a2219; }
+.wg-t input { accent-color: var(--gold); margin: 0; }
+.wg-t em { font-style: normal; font-weight: 700; } .wg-t.gain em { color: var(--pos); } .wg-t.give em { color: var(--neg); }
+.wg-sum { margin: 6px 0; padding: 3px 6px; font-size: 12px; border: 2px solid #000; }
+.wg-sum.ok { background: #2c3a1c; } .wg-sum.no { background: #3e1d16; }
+.wg-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+.wg .btn { border-radius: 0; border: 2px solid #000; box-shadow: inset 2px 2px 0 #5c4a33, inset -2px -2px 0 #1a130b, 2px 2px 0 #000; }
+.wg .btn.gold { background: #d9a531; box-shadow: inset 2px 2px 0 #f2cf6a, inset -2px -2px 0 #8a6012, 2px 2px 0 #000; }
+.wg .btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: inset 2px 2px 0 #1a130b; }
+.wg .btn small { display: block; font-size: 10px; }
