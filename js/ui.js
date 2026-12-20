@@ -160,7 +160,8 @@ const UI = {
   },
   diplo(act) {
     const t = this.dipTarget; if (!t) return;
-    if (act === 'war') return this.confirm(`${G.factions[t].name}에 전쟁을 선포하시겠습니까?`, () => this.act(doDiplo(G.player, t, 'war')));
+    if (act === 'war') { const g = typeof WGUI !== 'undefined' && WG.on ? WAR_GOALS[WGUI.goalK] : null;
+      return this.confirm(`${G.factions[t].name}에 전쟁을 선포하시겠습니까?${g ? ` (전쟁 목적: ${g.icon} ${g.name})` : ''}`, () => { if (g) WG.pick = { k: WGUI.goalK }; const res = doDiplo(G.player, t, 'war'); WG.pick = null; this.act(res); }); }
     if (act === 'annex') return this.confirm(`${G.factions[t].name}을(를) 병합하시겠습니까? (영향력 ${annexCost(t)})`, () => this.act(doDiplo(G.player, t, 'annex')));
     this.act(doDiplo(G.player, t, act));
   },

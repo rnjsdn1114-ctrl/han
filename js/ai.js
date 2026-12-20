@@ -135,6 +135,7 @@ const AI = {
   },
   war(f) {
     for (const e of warsOf(f.id)) {
+      if (typeof WG !== 'undefined' && WG.on) { wgAIThink(f, e); continue; }   // 전쟁 목적·강화 협상 (wargoal.js)
       const r = rel(f.id, e);
       const losing = powerRatio(f.id, e) < 0.8 || warScore(f.id, e) < 0 || f.warWeary > 50 || f.stab < 30 || f.regionsN > adminCap(f) + 2;
       if ((losing || G.year - r.warStart > 6) && rnd() < 0.35) {
@@ -281,6 +282,7 @@ function answerPending(p, yes) {
     return;
   }
   if (p.act === 'peace' && !r.war) return;
+  if (p.act === 'peace' && p.terms) return wgConclude(p.from, G.player, p.terms);
   applyDiplo(p.from, G.player, p.act);
 }
 function pendingText(p) {
@@ -294,6 +296,7 @@ function pendingText(p) {
     peace: `${f.name}이(가) 휴전을 제안해 왔습니다. (5년간 전쟁 불가)`,
     seal: `${f.name}이(가) 우리 수장에게 한(漢)의 관직과 도장(인수)을 내리겠다고 합니다. 받으면 위신과 외래 문물이 오르고 낙랑과 교역이 열립니다. 다만 군현의 질서 아래 들어간다는 뜻이기도 합니다.`,
   }[p.act];
+  if (p.act === 'peace' && p.terms) return wgPendingText(p);
   if (p.salt && p.act === 'demandTribute') return `${f.name}이(가) 물고기와 소금을 바치라고 요구합니다 (어염 공납). 수락하면 매년 재화 15%와 식량 일부를 바칩니다. 거절하면 전쟁이 날 수 있습니다.`;
   return t || `${f.name}의 제안: ${DIPLO[p.act].name}`;
 }

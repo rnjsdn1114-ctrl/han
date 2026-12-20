@@ -136,6 +136,7 @@ function recordBattle(rep) {
   G.battles.unshift(rep); if (G.battles.length > 40) G.battles.length = 40;
   techXpBattle(rep);
   civBattle(rep); annalBattle(rep);
+  if (typeof wgBattle === 'function') wgBattle(rep);   // 전쟁 점수 (wargoal.js)
   const mine = rep.att.fid === G.player || rep.def.fid === G.player;
   const t = `⚔ ${rep.region} 전투: ${rep.att.name} ${fmt(uTot(rep.att.start))}명 vs ${rep.def.name} ${fmt(uTot(rep.def.start) + rep.def.garrison[0])}명 → ${rep.attWin ? '공격측 승리' : '방어측 승리'}${rep.occupied ? ' · 점령' : ''} (손실 ${fmt(rep.lossA)} / ${fmt(rep.lossD)})`;
   if (mine) { log(t, (rep.attWin === (rep.att.fid === G.player)) ? 'good' : 'bad', null, 'battle', rep.id); if (bigBattle(rep)) G.reportQueue.push(rep.id); }
@@ -152,6 +153,7 @@ function occupy(r, fid, quiet) {
   const f = G.factions[fid];
   if (pf) { const rw = rel(fid, prev); rw.gain = rw.gain || {}; rw.gain[fid] = (rw.gain[fid] || 0) + 1; }
   if (f) civConquest(r, fid, prev);
+  if (typeof wgOccupy === 'function') wgOccupy(r, fid, prev);   // 전쟁 점수: 빼앗긴 칸의 원래 주인 (wargoal.js)
   r.ownSince = G.year; annalConquest(r, fid, prev); // 연대기 (annals.js)
   lootOnOccupy(r, fid, prev); // 점령지 몫의 재물 (economy.js)
   if (!quiet) {
