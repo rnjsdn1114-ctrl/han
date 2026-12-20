@@ -415,7 +415,9 @@ body.pix #center { background: #23404e; }
 @keyframes ycIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 body.still #yearCard.open, #map.still ~ #yearCard.open { animation: none; }
 .tone-great { --yc: #f0c040; } .tone-good { --yc: #8fc46a; } .tone-calm { --yc: #c9b98a; } .tone-warn { --yc: #e0a050; } .tone-bad { --yc: #d0563c; }
-.yc-x { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #a89870; font-size: 16px; cursor: pointer; }
+.yc-x { position: sticky; top: 0; float: right; z-index: 1; margin: -4px -6px 0 8px; background: rgba(40,33,22,.95); border: 1px solid #6b5a2e; border-radius: 12px; padding: 2px 10px; color: #e9dcb8; font: inherit; font-size: 12px; cursor: pointer; }
+.yc-x:hover { border-color: #c9a65a; color: #f3e2b0; }
+.yc-head { cursor: pointer; }
 .yc-head small { color: #a89870; font-size: 12px; letter-spacing: .04em; }
 .yc-head h3 { margin: 2px 0 10px; font-size: 22px; color: var(--yc); letter-spacing: .06em; }
 .yc-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }

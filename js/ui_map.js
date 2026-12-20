@@ -188,7 +188,7 @@ Object.assign(UI, {
     let el = $('#yearCard'); if (!el) { el = document.createElement('div'); el.id = 'yearCard'; $('#center').appendChild(el); }
     const c = G && G.yearCard, f = G && G.factions[G.player];
     if (this.mode !== 'play' || !c || !f || c.turn !== G.turn || this.playing) { el.className = ''; el.innerHTML = ''; return; }
-    if (!this.yearCardOpen) { el.className = 'chip tone-' + c.tone; el.innerHTML = `<button onclick="UI.yearCardOpen=true;UI.renderYearCard()">${yearStr(c.y)} · <b>${c.name}</b> ▾</button>`; return; }
+    if (!this.yearCardOpen) { el.className = 'chip tone-' + c.tone; el.innerHTML = `<button title="한 해 결산 펼치기" onclick="UI.yearCardFolded=false;UI.yearCardOpen=true;UI.renderYearCard()">${yearStr(c.y)} · <b>${c.name}</b> ▾</button>`; return; }
     const arrow = (v, unit = '') => !v ? '<i class="flat">–</i>' : `<i class="${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '▲' : '▼'}${fmt(Math.abs(v))}${unit}</i>`;
     const m = c.months, k = reserveKind(m), mw = Math.min(100, m / 12 * 100);
     const got = [
@@ -199,8 +199,8 @@ Object.assign(UI, {
     const lostL = [...c.lost.map(n => `<span>🔥 ${n}을(를) 잃음</span>`), ...c.lostVil.map(v => `<span>🏚 마을이 비었다: ${v.t}</span>`), ...(c.losses ? [`<span>⚔ 패전 ${c.losses}</span>`] : []), ...(c.raids ? [`<span>🔥 가을걷이 피해 ${c.raids}곳</span>`] : [])];
     const ch = stageChecks(f), next = STAGES[f.stage + 1], nOk = ch ? ch.filter(x => x.ok).length : 0, todo = ch && ch.find(x => !x.ok);
     el.className = 'open tone-' + c.tone;
-    el.innerHTML = `<button class="yc-x" title="접기" onclick="UI.yearCardOpen=false;UI.renderYearCard()">▴</button>
-      <div class="yc-head"><small>${yearStr(c.y)}의 결산 · ${esc(f.name)}</small><h3>${c.name}</h3></div>
+    el.innerHTML = `<button class="yc-x" title="접기 (다음 해에도 접힌 채로)" onclick="UI.yearCardFolded=true;UI.yearCardOpen=false;UI.renderYearCard()">접기 ▴</button>
+      <div class="yc-head" title="눌러서 접기" onclick="UI.yearCardFolded=true;UI.yearCardOpen=false;UI.renderYearCard()"><small>${yearStr(c.y)}의 결산 · ${esc(f.name)}</small><h3>${c.name}</h3></div>
       <div class="yc-nums">
         <div><span>백성</span><b>${fmt(c.d.pop[0])}</b>${arrow(c.d.pop[1])}</div>
         <div><span>다스리는 곳</span><b>${c.d.land[0]}</b>${arrow(c.d.land[1])}</div>

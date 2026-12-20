@@ -187,7 +187,8 @@ const UI = {
     { const yc = $('#yearCard'); if (yc) { yc.className = ''; yc.innerHTML = ''; } }
     endTurn();
     if (this.selArmy && !G.armies[this.selArmy]) this.selArmy = null;
-    const after = () => { this.yearCardOpen = true; this.render(); this.queue(); };
+    const after = () => { this.yearCardOpen = !this.yearCardFolded;  // 접어 둔 사람에게는 다음 해에도 작은 단추로만
+      this.render(); this.queue(); };
     if (this.motion() && SEASON_PLAY.snaps.length === 4) this.playSeasons(after); else after();
   },
   // 계절 노동 달력: 지난 1년을 봄→여름→가을→겨울로 짧게 되돌려 보여 준다 (클릭·Enter로 건너뛰기, '움직임' 끄면 생략)
