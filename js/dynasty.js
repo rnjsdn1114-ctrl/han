@@ -4,7 +4,7 @@
 // 수치는 모두 [가설]이며 tools/sim.js 로 조정한다. 새 필드(f.coh, f.ruler)는 처음 필요할 때 만든다(옛 저장 호환).
 
 // 단계별 규칙 스위치: 시뮬레이션에서 하나씩 끄고 켜서 각 규칙의 효과를 따로 잰다 (node tools/sim.js --set cohesion=0)
-const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true, natborder: true }; // natborder: 자연국경 규칙(natborder.js) // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
+const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true, natborder: true, transport: true }; // transport: 교통망(transport.js) // natborder: 자연국경 규칙(natborder.js) // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
 const COH = {
   start: 72, commandery: 45,
   revert: 0.05,                // 해마다 50 쪽으로 돌아가는 비율
@@ -161,6 +161,11 @@ const GENTRY = {
 const CAPD = {};
 // 도읍에서 몇 칸 떨어졌나 (지형과 무관한 칸 수, 해마다 한 번 계산)
 function capDist(f) {
+  if (BAL.transport && typeof trDist === 'function') return trDist(f);   // 교통망: 지형·길·물길을 따진 닿는 비용 (transport.js)
+  return capHops(f);
+}
+// 지형과 무관한 칸 수 (낙랑군 '먼 땅' 등 칸 수로 정한 규칙이 쓴다)
+function capHops(f) {
   const k = f.id, e = CAPD[k];
   if (e && e.g === G && e.t === G.turn && e.cap === f.capital) return e.d;
   const d = {}; if (f.capital) { d[f.capital] = 0; let front = [f.capital]; for (let s = 1; front.length && s < 30; s++) { const nx = []; for (const id of front) for (const n of GEO.adj[id]) if (d[n] === undefined) { d[n] = s; nx.push(n); } front = nx; } }

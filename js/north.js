@@ -50,7 +50,7 @@ function commanderyOf() { return Object.values(G.factions).find(o => o.alive && 
 // 0 = 가까운 땅, 1 이상 = 치소에서 farDist칸 이상 떨어진 정도
 function cmdFar(f, r) {
   if (!f || !f.commandery || !f.capital || r.id === f.capital) return 0;
-  const d = capDist(f)[r.id];
+  const d = capHops(f)[r.id];   // 칸 수 기준 (교통망의 닿는 비용과 따로)
   return d == null ? 3 : d >= NORTH.farDist ? d - 1 : 0;
 }
 const cmdFarUpkeep = f => f && f.commandery ? owned(f.id).reduce((s, r) => s + cmdFar(f, r) * NORTH.farUpkeep, 0) : 0;

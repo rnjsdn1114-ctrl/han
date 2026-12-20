@@ -133,6 +133,7 @@ function build(fid, rid, key) {
   if (r.owner !== fid) return { ok: false, msg: '직접 지배하는 취락에만 건설할 수 있습니다.' };
   if (!buildingAvailable(f, key)) return { ok: false, msg: '아직 해금되지 않은 시설입니다.' };
   if (B.coastal && !r.coastal) return { ok: false, msg: '바닷가 취락에만 지을 수 있습니다.' };
+  if (B.river && !trOnRiver(r)) return { ok: false, msg: '강 물길이 닿는 취락에만 지을 수 있습니다.' };
   if (bl(r, key) + r.queue.filter(q => q.k === key).length >= maxLevel(f, key)) return { ok: false, msg: '최대 단계입니다.' };
   if (r.queue.length >= 2) return { ok: false, msg: '이 지역은 이미 2개 공사가 진행 중입니다.' };
   const m = buildCostMult(r, key);
@@ -148,6 +149,7 @@ function buildWhy(f, r, key) {
   if (B.stage > f.stage) return `${STAGES[B.stage].name} 단계 필요`;
   if (B.tech && !hasTech(f, B.tech)) return `기술: ${TECH_BY[B.tech].name}`;
   if (B.coastal && !r.coastal) return '바닷가 취락에서만';
+  if (B.river && !trOnRiver(r)) return '강 물길이 닿는 취락에서만';
   if (bl(r, key) + r.queue.filter(q => q.k === key).length >= maxLevel(f, key)) return '최대 단계';
   if (!canAfford(f, B.cost, buildCostMult(r, key))) return 'short';
   if (r.queue.length >= 2) return '공사 자리 꽉 참';

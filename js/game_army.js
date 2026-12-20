@@ -17,7 +17,8 @@ function armyStrength(a) { const f = G.factions[a.fid]; return unitPower(a.units
 function armyPower(f) { return armiesOf(f.id).reduce((s, a) => s + armyStrength(a), 0) + owned(f.id).reduce((s, r) => s + r.garrison * 0.5, 0); }
 function moveCost(from, to) {
   const r = G.regions[to];
-  return Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] && !riverFrozen(from, to) ? 0.5 : 0) + waterCrossCost(from, to) + (NATURE.passEdge[from + '|' + to] ? 1 : 0) + winterCost(from, to);
+  const base = Math.max(1, TERRAIN[r.terrain].move - 0.4 * bl(r, 'road')) + (GEO.riverEdge[from + '|' + to] && !riverFrozen(from, to) ? 0.5 : 0) + waterCrossCost(from, to) + (NATURE.passEdge[from + '|' + to] ? 1 : 0) + winterCost(from, to);
+  return typeof trMoveCut === 'function' ? Math.max(1, base - trMoveCut(from, to)) : base;   // 경계에 놓인 길 (transport.js)
 }
 // 이동 가능한 지역: 미개척지, 자기·동맹·전쟁 상대 지역. 중립 세력의 땅과 독립 취락은 목적지로만.
 function passable(fid, rid, dest) {
