@@ -285,7 +285,8 @@ Object.assign(UI, {
         <div class="kv"><span>군사력 (우리 대비)</span><b>${fmt(t.power)} (×${(1 / ratio).toFixed(2)})</b></div>
         ${t.commandery ? `<div class="kv" title="본국(한)의 정세. 높으면 낙랑에 재화와 병력이 들어오고, 낮으면 먼 땅을 버리거나 군 안에서 반란이 난다"><span>중원의 정세</span><b>${fmt(G.han || 0)} · ${hanText()}</b></div>${t.hanSup ? `<div class="kv"><span>본국 지원 (지난해)</span><b>재화 ${fmt(t.hanSup.w, 1)} · 병력 ${fmt(t.hanSup.n)}</b></div>` : ''}` : ''}
         <div class="tags">${status || '<span class="muted small">관계 없음</span>'}</div>
-        <div class="dacts">${acts.map(a => { const b = diploBlock(f.id, t.id, a); const inf = a === 'annex' ? annexCost(t.id) : DIPLO[a].inf; if (['peace', 'surrender'].includes(a) && !r.war) return ''; if (a === 'war' && r.war) return '';
+        ${typeof WGUI !== 'undefined' && WG.on ? (r.war ? WGUI.card(f, t) : diploBlock(f.id, t.id, 'war') ? '' : WGUI.pickHTML(f, t)) : ''}
+        <div class="dacts">${acts.map(a => { const b = diploBlock(f.id, t.id, a); const inf = a === 'annex' ? annexCost(t.id) : DIPLO[a].inf; if (['peace', 'surrender'].includes(a) && (!r.war || (typeof WGUI !== 'undefined' && WG.on))) return ''; if (a === 'war' && r.war) return '';
           return `<button class="btn sm ${a === 'war' ? 'danger' : ''}" ${b ? 'disabled' : ''} title="${b || ''}" onclick="UI.diplo('${a}')">${DIPLO[a].name}<small>${b ? b : `영향력 ${inf}${DIPLO[a].cost ? ' · 재화 ' + DIPLO[a].cost.wealth : ''}`}</small></button>`; }).join('')}</div></div>`;
     }
     const myTies = regionList().filter(r => !r.owner && (r.ties[f.id] && Object.values(r.ties[f.id]).some(Boolean) || r.subOf === f.id || sphereOf(r) === f.id));

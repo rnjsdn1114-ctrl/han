@@ -165,7 +165,7 @@ function aiAccepts(a, b, act) {
   }
   return true;
 }
-function warScore(fid, vs) { const r = rel(fid, vs); return (r.gain && r.gain[fid] || 0) - (r.gain && r.gain[vs] || 0); }
+function warScore(fid, vs) { if (typeof WG !== 'undefined' && WG.on) return wgScore(fid, vs); const r = rel(fid, vs); return (r.gain && r.gain[fid] || 0) - (r.gain && r.gain[vs] || 0); }
 function doDiplo(a, b, act, forceAccept = false) {
   const block = diploBlock(a, b, act);
   if (block) return { ok: false, msg: block };
@@ -212,6 +212,7 @@ function declareWar(a, b) {
   const r = rel(a, b), fa = G.factions[a];
   if (r.alliance || r.marriage) { addMod(fa, '맹약 파기', -10, 3); fa.elite -= 10; }
   Object.assign(r, { war: true, trade: false, access: false, alliance: false, marriage: false, tribute: null, vassal: null, op: Math.min(r.op, -60), warStart: G.year, gain: {} });
+  if (typeof wgOnWar === 'function') wgOnWar(a, b);   // 전쟁 목적 (wargoal.js)
   annalWarStart(a, b); // 연대기: 전쟁의 배경
   if (!isPlayerRel(a, b)) log(`${fa.name}이(가) ${G.factions[b].name}에 전쟁을 선포했다.`, 'warn');
   else if (b === G.player) log(`⚠ ${fa.name}이(가) 우리에게 전쟁을 선포했다!`, 'bad');
