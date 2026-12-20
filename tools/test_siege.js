@@ -27,6 +27,8 @@ ok('siege order accepted', R(`(() => { const r = issueOrder(T.a.id, 'siege', T.c
 R(`for (let i = 0; i < 2 && !siegeAt(T.cap.id) && ctlOf(T.cap) !== G.player; i++) endTurn();`);
 ok('siege started or taken', R(`!!siegeAt(T.cap.id) || ctlOf(T.cap) === G.player || JSON.stringify({ loc: G.regions[G.armies[T.a.id] ? G.armies[T.a.id].loc : T.from].name, th: G.armies[T.a.id] && G.armies[T.a.id].thought })`));
 ok('camp holds under siege order', R(`(() => { const sg = siegeAt(T.cap.id); if (!sg) return true; const a = G.armies[T.a.id]; return a && a.loc === T.cap.id && a.order.type === 'siege' && !a.path.length || a && a.thought; })()`));
+// 앞의 포위로 도읍이 떨어져 상대 세력이 사라졌을 수 있다: 아래 확인은 전쟁 중인 상대를 전제로 한다
+R(`if (!T.foe.alive) T.foe.alive = true; if (!atWar(T.me.id, T.foe.id)) declareWar(T.me.id, T.foe.id);`);
 // 출격: 성 안 수비군이 진영보다 강하면 포위가 깨질 수 있다
 ok('sally breaks siege', R(`(() => {
   G.sieges = {}; const r = T.cap; r.owner = T.foe.id;
