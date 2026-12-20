@@ -695,7 +695,8 @@ svg.still .bfx * { animation: none !important; }
 #right { padding: 12px 14px; }
 
 /* 지도 툴바: 보기(주) · 확대(보조) · 표시 설정(약) */
-.map-tools { z-index: 7; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 16px); }
+.map-tools { z-index: 7; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 16px); pointer-events: none; }
+.map-tools > * { pointer-events: auto; }   /* 빈 줄 영역이 아래 결산 카드의 접기 단추를 가리지 않게 */
 .mt-group { display: flex; align-items: center; gap: 2px; background: #17130e; border: 2px solid #4a3b28; border-radius: 0; padding: 2px; box-shadow: 2px 2px 0 #000, inset 1px 1px 0 #2e251a; }
 .mt-label { font-size: 10.5px; color: var(--muted); padding: 0 6px 0 4px; }
 .mt-mode { background: transparent; border: 2px solid transparent; border-radius: 0; padding: 2px 9px; font-size: 12.5px; font-weight: 700; color: #d8c8a6; cursor: pointer; }
