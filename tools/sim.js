@@ -28,7 +28,7 @@ function seedList(s) { const out = []; for (const part of String(s).split(',')) 
 
 // ---------- 한 판 ----------
 // 규칙 파일은 index.html 의 <script> 순서대로, 화면 전용(ui·ui_*·pixelmap 등)만 빼고 불러온다
-const RULE_FILES = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/<script src="js\/(\w+)\.js"/g)].map(m => m[1]).filter(f => !/^ui_/.test(f) && !['ui', 'pixelmap', 'techview', 'autoview', 'viz', 'annalsview'].includes(f));
+const RULE_FILES = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/<script src="js\/(\w+)\.js"/g)].map(m => m[1]).filter(f => !/^(ui|viz|pixelmap)_/.test(f) && !['ui', 'pixelmap', 'techview', 'autoview', 'viz', 'annalsview'].includes(f));
 const SRC = RULE_FILES.map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n;\n');
 const DRIVER = fs.readFileSync(path.join(ROOT, 'tools', 'sim_driver.js'), 'utf8');
 function makeCtx(opt) {
