@@ -169,6 +169,8 @@ const UI = {
   cult(k) { this.act(setCult(G.player, k)); },
   goTab(t) { this.tab = t; this.render(); },
 
+  // 한 해 카드 접힘 기억 (접으면 다음 해에도 접힌 채로)
+  ycFold(v) { if (v !== undefined) { this._ycFold = v; try { v ? localStorage.setItem('han.ycFold', '1') : localStorage.removeItem('han.ycFold'); } catch (e) {} } if (this._ycFold === undefined) { try { this._ycFold = localStorage.getItem('han.ycFold') === '1'; } catch (e) { this._ycFold = false; } } return this._ycFold; },
   endTurn() {
     if (this.mode !== 'play' || G.over) return;
     if (this.playing) { if (this.skipNow) this.skipNow(); return; }
@@ -176,7 +178,7 @@ const UI = {
     { const yc = $('#yearCard'); if (yc) { yc.className = ''; yc.innerHTML = ''; } }
     endTurn();
     if (this.selArmy && !G.armies[this.selArmy]) this.selArmy = null;
-    const after = () => { this.yearCardOpen = true; this.render(); this.queue(); };
+    const after = () => { this.yearCardOpen = !this.ycFold(); this.render(); this.queue(); };
     if (this.motion() && SEASON_PLAY.snaps.length === 4) this.playSeasons(after); else after();
   },
   // 계절 노동 달력: 지난 1년을 봄→여름→가을→겨울로 짧게 되돌려 보여 준다 (클릭·Enter로 건너뛰기, '움직임' 끄면 생략)
