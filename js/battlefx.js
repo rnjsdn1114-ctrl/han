@@ -13,8 +13,11 @@ const STANCE = {
 // 장수의 성격대로 정하는 결단 (카드를 무시하거나 AI일 때)
 function persStance(arr) { const c = sideCmd(arr); if (!c) return null; return c.pers === 'aggr' || c.pers === 'reck' ? 'commit' : c.pers === 'caut' || c.pers === 'def' ? 'hold' : null; }
 // 이어지는 전투(2계절째부터)에만 결단이 들어간다: 첫 계절 판은 기존 밸런스 그대로
+// 싸움 전 결단(맞닥뜨림 카드)으로 정한 군대의 태도: 그 해 첫 교전에만
+function armyStance(arr) { const a = arr.find(x => x.stance && x.stance.t === G.turn && STANCE[x.stance.k]); return a ? a.stance.k : null; }
 function fightStance(fgt, atk, def) {
-  if (!BFX_ON() || fgt.seasons < 2) return null;
+  if (!BFX_ON()) return null;
+  if (fgt.seasons < 2) { const a = armyStance(atk), d = armyStance(def); return a || d ? { a, d } : null; }
   const o = fgt.order || {};
   const st = { a: o.a && STANCE[o.a] ? o.a : persStance(atk), d: o.d && STANCE[o.d] ? o.d : persStance(def) };
   fgt.order = null;
@@ -98,13 +101,18 @@ function siegeTick() {
       if (sg.aFid === G.player || sg.dFid === G.player) log(`🌙 ${r.name}: 성 안 군사가 밤에 나와 포위 진영을 쳤다. (진영 ${Math.round(k * 100)}% 손실)`, sg.dFid === G.player ? 'good' : 'bad', null, 'battle');
     }
     // 항복: 식량이 떨어지면 계절마다 높아진다
-    const chosen = sg.planT === G.turn ? sg.plan : null;
-    const give = chosen === 'yield' ? 1 : sg.food < 0 ? 0.3 + 0.25 * (-sg.food - 1) + (r.garrison < 15 ? 0.4 : 0) : 0;
+    const chosen = sg.planT === G.turn ? sg.plan : null, dChosen = sg.dplanT === G.turn ? sg.dplan : null;
+    // 출격: 성 안 군사가 성문을 열고 나가 포위 진영과 들판에서 맞붙는다 (플레이어가 고르거나, AI 수비군이 형세를 보고)
+    const campMor = wAvg(camp, 'morale', 50);
+    const sallyAI = !dChosen && sg.dFid && sg.dFid !== G.player && r.garrison >= 60 && sallyOdds(r, camp) > 0.8 && rnd() < 0.3;
+    if (dChosen === 'sally' || sallyAI) { sg.dplan = null; if (siegeSally(sg, r, camp, campMor)) continue; }
+    const starve = !chosen && camp.some(a => a.order && a.order.type === 'siege' && a.order.target === sg.rid);   // 포위 명령: 굶기는 데 힘쓴다
+    const give = dChosen === 'yield' ? 1 : sg.food < 0 ? 0.3 + 0.25 * (-sg.food - 1) + (r.garrison < 15 ? 0.4 : 0) : 0;
     if (rnd() < give) { siegeFall(sg, 'yield'); continue; }
     if (chosen === 'lift') { camp.forEach(a => { a.order = null; const to = nearestSafe(a); if (to && to !== a.loc) routeTo(a, to); }); endSiege(sg, 'lift'); continue; }
     // 총공격: 플레이어가 고르거나, 장수의 성격·형세로 (굶기기로 한 해에는 치지 않는다)
     const c = sideCmd(camp), pers = c ? c.pers : 'none';
-    const storm = chosen === 'storm' || (!chosen && ((pers === 'reck' && ratio > 2) || (pers === 'aggr' && ratio > 3) || ratio > 5 || (sg.food < 0 && ratio > 2 && rnd() < 0.35) || (sg.s >= 6 && ratio > 1.6)));
+    const storm = chosen === 'storm' || (!chosen && starve ? ratio > 6 || (sg.food < -1 && ratio > 2.5) : !chosen && ((pers === 'reck' && ratio > 2) || (pers === 'aggr' && ratio > 3) || ratio > 5 || (sg.food < 0 && ratio > 2 && rnd() < 0.35) || (sg.s >= 6 && ratio > 1.6)));
     if (storm) {
       if (chosen === 'storm') sg.plan = null;
       BattleFX.note({ kind: 'assault', rid: sg.rid, aFid: sg.aFid, dFid: sg.dFid });
@@ -115,6 +123,33 @@ function siegeTick() {
     if (camp.every(a => a.morale < 15) || sg.s >= 12) { camp.forEach(a => { const to = nearestSafe(a); if (to && to !== a.loc) routeTo(a, to); }); endSiege(sg, 'lift'); continue; }
     BattleFX.note({ kind: 'siege', rid: sg.rid, aFid: sg.aFid, dFid: sg.dFid, s: sg.s, food: sg.food, food0: sg.food0 });
   }
+}
+// 출격의 형세: 성 안 군사(기습 보정 1.3) 대 지치고 병든 포위 진영
+function sallyOdds(r, camp) {
+  const campN = camp.reduce((t, a) => t + armySize(a), 0), mor = wAvg(camp, 'morale', 50);
+  return r.garrison * 1.3 / Math.max(10, campN * (0.55 + 0.45 * mor / 60));
+}
+// 출격 [가설]: 형세(q)가 좋을수록 진영을 크게 치고, 1을 넘으면 포위가 무너질 수 있다. 나쁘면 성문 앞에서 많이 잃는다
+function siegeSally(sg, r, camp, campMor) {
+  const q = sallyOdds(r, camp), mine = sg.dFid === G.player || sg.aFid === G.player;
+  const n0 = camp.reduce((t, a) => t + armySize(a), 0), g0 = r.garrison;
+  const k = clamp(0.04 + 0.12 * q, 0.04, 0.32) * (0.8 + 0.4 * rnd()), kg = clamp(0.28 - 0.12 * q, 0.06, 0.35) * (0.8 + 0.4 * rnd());
+  camp.forEach(a => { for (const u in UNITS) a.units[u] = Math.round(a.units[u] * (1 - k)); a.morale = Math.max(5, a.morale - 4 - 12 * Math.min(1.5, q)); });
+  r.garrison = Math.max(5, Math.round(g0 * (1 - kg)));
+  const lostC = n0 - camp.reduce((t, a) => t + armySize(a), 0), lostG = g0 - r.garrison;
+  const broke = q > 0.9 && rnd() < Math.min(0.8, q - 0.5);
+  const bad = !broke && q < 0.45;
+  if (bad) sg.breach = Math.min(0.5, sg.breach + 0.1);   // 출격이 꺾여 성문 앞이 흔들렸다
+  BattleFX.note({ kind: 'sally', rid: sg.rid, aFid: sg.aFid, dFid: sg.dFid, big: true });
+  const aF = G.factions[sg.aFid], t = `${r.name}: 성 안 군사 ${fmt(g0)}명이 성문을 열고 출격해 ${aF ? aF.name : ''} 진영을 쳤다. 진영 ${fmt(lostC)}명, 성 안 ${fmt(lostG)}명을 잃었다.${broke ? ' 포위 진영이 무너져 흩어졌다!' : bad ? ' 출격이 꺾여 성문 앞에서 쫓겨 들어왔다.' : ''}`;
+  if (mine) log(`⚔ ${t}`, (sg.dFid === G.player) === (broke || q >= 0.7) ? 'good' : 'bad', null, 'battle');
+  if (broke) {
+    camp.forEach(a => { a.order = null; a.morale = Math.max(5, a.morale - 10); const to = nearestSafe(a); if (to && to !== a.loc) routeTo(a, to); });
+    if (typeof annal === 'function') annal('battle', { f: [sg.aFid, sg.dFid].filter(Boolean), r: sg.rid, t, w: 1 });
+    endSiege(sg, 'lift');
+    return true;
+  }
+  return false;
 }
 function siegeFall(sg, how) {
   const r = G.regions[sg.rid], aF = G.factions[sg.aFid], prev = sg.dFid && G.factions[sg.dFid];
@@ -149,6 +184,8 @@ function battleStory(rep) {
       continue;
     }
     if (p.k === 'tac') { push('tac', `${eunn(A.general || '공격군')} ${A.tactic}, ${eunn(D.general || '방어군')} ${D.tactic}${rep.tacWin ? ` — ${rep.tacWin === 'att' ? '공격군' : '방어군'}의 수가 맞아떨어졌다` : '으로 맞섰다'}.`, p); continue; }
+    if (p.k === 'plan') { const f = rep.plan && rep.plan.field; if (f) push('plan', `싸움터는 ${BTZ(f.front)}. ${D.armies && D.armies.length ? '방어군' : '수비대'}은 ${BTZ(f.main)}${f.high ? '의 높은 곳' : ''}에 자리 잡았다${f.wet ? '. 맞붙는 곳은 진창과 물이었다' : f.narrow ? '. 길목이 좁았다' : ''}.`, p); continue; }
+    if (p.k === 'tacfx') { push('tacfx', `${p.side === 'a' ? eunn(A.general || '공격군') : eunn(D.general || '방어군')} 노린 ${p.l}: ${p.note.replace(/^(공격군|방어군): /, '')}.`, p); continue; }
     if (p.k === 'front') { push('front', `땅이 좁아 한 번에 다 맞붙지 못하고, 남은 병력은 뒤에서 교대할 차례를 기다렸다.`, p); continue; }
     if (p.k === 'ranged') { push('ranged', `${DAYW[day] || day + 1 + '일째'}, 화살비가 오갔다. 공격군 ${bfPct(p.lossA)}, 방어군 ${bfPct(p.lossD)}가 쓰러졌다.`, p); day++; continue; }
     if (p.k === 'melee') {
@@ -177,6 +214,7 @@ function battleStory(rep) {
 }
 const bfPct = x => Math.round((x || 0) * 100) + '%';
 // 연대기에 남길 한 줄: 이야기의 절정
+const BTZ = k => (typeof TZN !== 'undefined' && TZN[k]) || '들';
 function battleTale(rep) {
   if (rep.withdrew) return '한쪽이 싸움을 접고 물러났다.';
   const L = rep.attWin ? rep.def : rep.att;
@@ -341,7 +379,7 @@ const BattleFX = {
       if (!me.length) continue;
       const c = sideCmd(me), r = G.regions[f.rid], auto = persStance(me);
       const last = f.log[f.log.length - 1];
-      this.ask(ui, `${r.name} 싸움이 해를 넘긴다`, `우리 ${fmt(me.reduce((s, a) => s + armySize(a), 0))}명과 적 약 ${fmt(Math.round(foe.reduce((s, a) => s + armySize(a), 0) / 100) * 100)}명이 ${f.seasons}계절째 맞서 있다. 사기 ${Math.round(wAvg(me, 'morale', 50))}${last ? ` · 지금까지 손실 ${fmt(side === 'a' ? last.lossA : last.lossD)}명` : ''}. 장수 ${c ? c.name : '없음'}의 뜻은 "${auto ? STANCE[auto].name : '하던 대로'}".`, [
+      this.ask(ui, `${r.name} 싸움이 해를 넘긴다`, `우리 ${fmt(me.reduce((s, a) => s + armySize(a), 0))}명과 적 ${this.guess(foe)}이 ${f.seasons}계절째 맞서 있다. 사기 ${Math.round(wAvg(me, 'morale', 50))}${last ? ` · 지금까지 손실 ${fmt(side === 'a' ? last.lossA : last.lossD)}명` : ''}. 장수 ${c ? c.name : '없음'}의 뜻은 "${auto ? STANCE[auto].name : '하던 대로'}".`, [
         { l: '예비대를 모두 넣는다', d: '다음 교전 전투력 ×1.15, 손실 ×1.2', fn: () => { f.order = Object.assign(f.order || {}, { [side]: 'commit' }); } },
         { l: '진지를 지킨다', d: '전투력 ×0.9, 손실 ×0.75 — 버티며 상대가 지치기를 기다린다', fn: () => { f.order = Object.assign(f.order || {}, { [side]: 'hold' }); } },
         { l: '물러난다', d: '싸움을 접는다. 뒤를 물려 4%를 잃는다', fn: () => { f.order = Object.assign(f.order || {}, { [side]: 'withdraw' }); } },
@@ -355,7 +393,7 @@ const BattleFX = {
       if (sg.aFid === G.player) {
         sg.askT = G.turn;
         const camp = armiesAt(sg.rid, sg.aFid), n = camp.reduce((s, a) => s + armySize(a), 0);
-        this.ask(ui, `${r.name} 포위 ${sg.s}계절째`, `우리 ${fmt(n)}명이 성을 에워싸고 있다. 성 안 수비군 약 ${fmt(Math.round(r.garrison / 10) * 10)}명, 성 안 식량은 ${sg.food > 1 ? '아직 남은 듯하다' : sg.food >= 0 ? '바닥이 보인다는 소문이다' : '떨어져 굶주린다'}. 진영에서 병으로 ${fmt(sg.sick)}명을 잃었다. 성벽은 공성 작업으로 ${Math.round(sg.breach * 100)}% 약해졌다.`, [
+        this.ask(ui, `${r.name} 포위 ${sg.s}계절째`, `우리 ${fmt(n)}명이 성을 에워싸고 있다. 성 안 수비군 약 ${fmt(Math.round(r.garrison / 50) * 50)}명, 성 안 식량은 ${sg.food > 1 ? '아직 남은 듯하다' : sg.food >= 0 ? '바닥이 보인다는 소문이다' : '떨어져 굶주린다'}. 진영에서 병으로 ${fmt(sg.sick)}명을 잃었다. 성벽은 공성 작업으로 ${Math.round(sg.breach * 100)}% 약해졌다.`, [
           { l: '굶긴다', d: '올해는 총공격 없이 포위만 한다. 진영에 병이 돈다', fn: () => { sg.plan = 'wait'; sg.planT = G.turn; } },
           { l: '성벽에 오른다 (총공격)', d: '다음 계절 성을 친다. 성벽 보정이 있어 피가 많이 흐른다', fn: () => { sg.plan = 'storm'; sg.planT = G.turn; } },
           { l: '포위를 푼다', d: '군대를 가까운 우리 땅으로 물린다', fn: () => { sg.plan = 'lift'; sg.planT = G.turn; } },
@@ -363,14 +401,43 @@ const BattleFX = {
         ]);
         return true;
       }
-      if (sg.dFid === G.player && sg.food <= 1) {
+      if (sg.dFid === G.player) {
         sg.askT = G.turn;
-        this.ask(ui, `${r.name}이(가) 포위되어 굶주린다`, `${G.factions[sg.aFid].name} 군이 ${sg.s}계절째 성을 에워싸고 있다. 성 안 ${fmt(r.garrison)}명, 식량이 ${sg.food >= 1 ? '한 계절치 남았다' : '떨어졌다'}. 구원군을 보내 포위를 풀 수 있다.`, [
-          { l: '끝까지 버틴다', d: '구원군을 기다린다. 굶주림으로 항복할 수 있다', fn: () => { sg.plan = null; } },
-          { l: '성문을 연다', d: '곧바로 항복한다. 남은 사람은 살린다', fn: () => { sg.plan = 'yield'; sg.planT = G.turn; } },
-        ]);
+        const camp = armiesAt(sg.rid, sg.aFid), est = this.guess(camp), q = sallyOdds(r, camp), hungry = sg.food <= 1;
+        const opts = [
+          { l: '끝까지 버틴다', d: hungry ? '구원군을 기다린다. 굶주림으로 항복할 수 있다' : '성벽 뒤에서 구원군을 기다린다', fn: () => { sg.dplan = null; } },
+          { l: '성문을 열고 출격한다', d: `다음 계절 성 안 군사가 나가 진영을 친다. 형세 ${q >= 1 ? '좋음 — 포위를 깰 수도 있다' : q >= 0.6 ? '비슷함' : '나쁨 — 성문 앞에서 많이 잃는다'}`, fn: () => { sg.dplan = 'sally'; sg.dplanT = G.turn; } },
+        ];
+        if (hungry) opts.push({ l: '성문을 연다', d: '곧바로 항복한다. 남은 사람은 살린다', fn: () => { sg.dplan = 'yield'; sg.dplanT = G.turn; } });
+        this.ask(ui, hungry ? `${r.name}이(가) 포위되어 굶주린다` : `${r.name}이(가) 포위되었다`, `${G.factions[sg.aFid].name} 군 ${est}이 ${sg.s}계절째 성을 에워싸고 있다. 성 안 ${fmt(r.garrison)}명, 식량이 ${sg.food > 1 ? `약 ${sg.food}계절치 남았다` : sg.food >= 1 ? '한 계절치 남았다' : '떨어졌다'}. 적 진영에서 병으로 약 ${fmt(Math.round(sg.sick / 50) * 50)}명이 쓰러졌다. 구원군을 보내 포위를 풀 수도 있다.`, opts);
         return true;
       }
+    }
+    return this.meet(ui);
+  },
+  // 적 병력 어림: 정찰이 닿으면 정확히, 아니면 범위로 (intel과 같은 기준)
+  guess(arr) {
+    let lo = 0, hi = 0, fog = false;
+    for (const a of arr) { const iv = this.intel(a), n = armySize(a); if (iv) { fog = true; lo += iv[0]; hi += iv[1]; } else { lo += n; hi += n; } }
+    return fog ? `약 ${fmt(lo)}~${fmt(hi)}명` : `${fmt(lo)}명`;
+  },
+  // 맞닥뜨림 카드: 우리 군대 옆 칸에 맞먹는 적 군대가 있으면, 첫 교전의 태도를 고른다 (한 해 두 장까지)
+  meet(ui) {
+    if ((this.meetT === G.turn ? this.meetN : 0) >= 2) return false;
+    for (const a of armiesOf(G.player)) {
+      if (a.fight || (a.stance && a.stance.t === G.turn) || a.meetT === G.turn || armySize(a) < 300) continue;
+      const foes = enemiesNear(a, a.loc, 1); if (!foes.length) continue;
+      const fN = foes.reduce((t, b) => t + armySize(b), 0), rr = armySize(a) / Math.max(1, fN);
+      if (fN < 300 || rr < 0.4 || rr > 2.5) continue;
+      a.meetT = G.turn; if (this.meetT !== G.turn) { this.meetT = G.turn; this.meetN = 0; } this.meetN++;
+      const c = cmdOf(a), auto = persStance([a]), f0 = foes[0], where = G.regions[f0.loc].name;
+      this.ask(ui, `${G.regions[a.loc].name}: 적이 코앞에 있다`, `${a.name} ${fmt(armySize(a))}명 앞, ${where}에 ${G.factions[f0.fid].name} 군 ${this.guess(foes)}이 진을 쳤다. 올해 맞붙을 공산이 크다. 사기 ${Math.round(a.morale)} · 보급 ${Math.round(a.supply)}. 장수 ${c ? c.name : '없음'}의 뜻은 "${auto ? STANCE[auto].name : '하던 대로'}".`, [
+        { l: '예비대까지 모두 넣는다', d: '올해 첫 교전 전투력 ×1.15, 손실 ×1.2', fn: () => { a.stance = { k: 'commit', t: G.turn }; } },
+        { l: '진지를 굳힌다', d: '올해 첫 교전 전투력 ×0.9, 손실 ×0.75', fn: () => { a.stance = { k: 'hold', t: G.turn }; } },
+        { l: '물러난다', d: '가까운 우리 땅으로 후퇴 명령을 내린다', fn: () => { issueOrder(a.id, 'retreat', null, true); } },
+        { l: '장수에게 맡긴다', d: '하던 대로 싸운다', fn: () => {} },
+      ]);
+      return true;
     }
     return false;
   },
@@ -499,6 +566,12 @@ const BattleScene = {
       // 모루와 망치: 보병이 정면을 붙잡고, 기병이 날개를 돌아 적의 등 뒤를 친다
       const cav = us.filter(u => u.k === 'cav'), inf = us.filter(u => u.k === 'inf');
       if (!cav.length) return;
+      if (rep.plan) {   // 규칙이 있으면 여기서는 노림수(점선)만, 결과는 outcome()이 그린다
+        const ax = cav[0].x0, tx = fx + sgn * 24;
+        for (const top of [true, false]) this.el('path', { d: `M${ax},${top ? 14 : 114}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${top ? 30 : 98}`, class: 'bs-hammer intent' }, this.fx);
+        const ix = inf.length ? inf.reduce((s, u) => s + u.x, 0) / inf.length : 200;
+        label(ix, 62, '모루'); label(tx, 50, '망치?'); return;
+      }
       cav.forEach((u, i) => { const top = u.y0 < 64; u.x = fx + sgn * (26 + (i % 3) * 6); u.y = top ? 22 + (i % 2) * 8 : 106 - (i % 2) * 8; u.rot = sgn * (top ? 40 : -40); this.put(u); });
       const ax = cav[0].x0, tx = fx + sgn * 24;
       for (const top of [true, false]) { const y0 = top ? 14 : 114, y1 = top ? 30 : 98; this.el('path', { d: `M${ax},${y0}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${y1}`, class: 'bs-hammer' }, this.fx); }
@@ -516,6 +589,39 @@ const BattleScene = {
     } else if (name === '궁수 사격') { this.arrows(side, 14); label(side === 'a' ? 60 : 340, 20, '화살비'); }
     else if (name === '지연 후퇴') { us.forEach(u => { u.x -= sgn * 18; this.put(u); }); label(side === 'a' ? 80 : 320, 20, '물러나며 싸움'); }
     else if (name === '정면 돌격') { us.filter(u => u.k !== 'arc').forEach(u => { u.x += sgn * 8; this.put(u); }); label(side === 'a' ? 150 : 250, 20, '돌격'); }
+  },
+  // 전술이 먹혔는지(tactics.js 판정)를 장면에 그린다
+  outcome(side, rep, res) {
+    const sgn = side === 'a' ? 1 : -1, foe = side === 'a' ? 'd' : 'a';
+    const us = this.units[side].filter(u => !u.dead && !u.fled), them = this.units[foe].filter(u => !u.dead && !u.fled);
+    if (!us.length) return;
+    const fx = them.length ? them.reduce((s, u) => s + u.x, 0) / them.length : 200;
+    const good = typeof TAC_GOOD !== 'undefined' && TAC_GOOD[res];
+    const label = (x, y, txt) => { const t = this.el('text', { x, y, class: 'bs-tlabel ' + (good ? 'good' : 'bad') }, this.fx); t.textContent = txt; };
+    const cav = us.filter(u => u.k === 'cav'), inf = us.filter(u => u.k === 'inf'), arc = us.filter(u => u.k === 'arc');
+    const shake = arr => arr.forEach(u => { u.rot = (Math.random() - 0.5) * 50; u.x -= sgn * (4 + Math.random() * 6); this.put(u); });
+    if (res === 'hit' && cav.length && rep.plan[side].k === 'flank') {
+      cav.forEach((u, i) => { const top = u.y0 < 64; u.x = fx + sgn * (26 + (i % 3) * 6); u.y = top ? 22 + (i % 2) * 8 : 106 - (i % 2) * 8; u.rot = sgn * (top ? 40 : -40); this.put(u); });
+      const ax = cav[0].x0, tx = fx + sgn * 24;
+      for (const top of [true, false]) this.el('path', { d: `M${ax},${top ? 14 : 114}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${top ? 30 : 98}`, class: 'bs-hammer' }, this.fx);
+      shake(them); label(fx, 50, '망치가 등을 쳤다'); this.dust(fx + sgn * 20, 0, 5);
+    } else if (res === 'screen') {
+      const fc = them.filter(u => u.k === 'cav');
+      cav.forEach((u, i) => { const top = u.y0 < 64; u.x = 200 - sgn * 10 + (i % 3) * 4; u.y = top ? 14 + (i % 2) * 6 : 114 - (i % 2) * 6; this.put(u); });
+      fc.forEach((u, i) => { const top = u.y0 < 64; u.x = 200 + sgn * 6 - (i % 3) * 4; u.y = top ? 16 : 112; this.put(u); });
+      label(200, 34, '기병끼리 엉킴'); this.dust(200, 0, 3);
+    } else if (res === 'closed') { label(cav.length ? cav[0].x : 200, 30, '날개가 막힘'); }
+    else if (res === 'anvil') { shake(inf); label(inf.length ? inf[0].x : 200, 62, '모루가 밀림'); }
+    else if (res === 'hit') { label(fx, 20, '옆구리를 쳤다'); shake(them); }
+    else if (res === 'found') { shake(us.filter((u, i) => i % 3 === 0)); label(fx, 20, '매복이 들킴'); }
+    else if (res === 'hold') { label(inf.length ? inf[0].x : 200, 18, '방패벽이 버팀'); }
+    else if (res === 'wrapped') { them.filter(u => u.k === 'cav').forEach((u, i) => { u.x = (inf[0] ? inf[0].x : 200) - sgn * 20; u.y = i % 2 ? 10 : 118; this.put(u); }); label(200, 18, '둘러싸임'); }
+    else if (res === 'rain') { this.arrows(side, 18); label(side === 'a' ? 70 : 330, 20, '쏟아지는 화살'); }
+    else if (res === 'cut') { shake(arc); label(arc.length ? arc[0].x : 200, 20, '궁수 줄이 뚫림'); }
+    else if (res === 'shock') { shake(them); label(fx, 20, '대열이 찢김'); this.dust(fx, 0, 4); }
+    else if (res === 'stuck') { us.forEach(u => { u.x -= sgn * 6; this.put(u); }); label(side === 'a' ? 150 : 250, 20, '돌격이 꺾임'); }
+    else if (res === 'deep') { label(side === 'a' ? 80 : 320, 20, '끌려다니는 적'); shake(them); }
+    else if (res === 'pinned') { label(side === 'a' ? 80 : 320, 20, '등을 진 싸움'); }
   },
   put(u) { u.g.style.transform = `translate(${u.x.toFixed(1)}px,${u.y.toFixed(1)}px) rotate(${u.rot.toFixed(0)}deg)`; },
   // 살아남은 몫에 맞춰 덩이를 쓰러뜨린다
@@ -552,6 +658,7 @@ const BattleScene = {
     if (st.k === 'meet' && rep.surprise) this.dust(rep.surprise === 'att' ? 150 : 250, 0, 4);
     if (st.k === 'ranged') { this.arrows('a', 10); this.arrows('d', 10); this.kill('a', p.lossA || 0); this.kill('d', p.lossD || 0); }
     if (st.k === 'tac') { this.tactic('a', rep, 'tac'); this.tactic('d', rep, 'tac'); this.tacDone = false; }
+    if (st.k === 'tacfx') this.outcome(p.side, rep, p.res);
     if (st.k === 'melee') {
       const r = p.A / Math.max(1, p.D), shift = clamp((r - 1) * 35, -45, 45);
       this.front(shift, 5); this.dust(200 + shift, 0, 8);

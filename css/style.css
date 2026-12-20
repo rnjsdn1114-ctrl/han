@@ -739,3 +739,6 @@ body.coach #btnEnd:not(:disabled):not(.playing) { animation: endGlow 1.2s steps(
 @keyframes todoPulse { 0% { opacity: 1; } 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { body.coach #btnEnd, .techst b.warn-text { animation: none !important; } }
 body.still #btnEnd, body.still .techst b.warn-text { animation: none !important; }
+.bs-tlabel.good { fill: #c8ffb0; }
+.bs-tlabel.bad { fill: #ffb0a0; }
+.bs-hammer.intent { opacity: .45; }
