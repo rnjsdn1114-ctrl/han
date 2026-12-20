@@ -98,14 +98,12 @@ const AI = {
       if (!cmdOf(a) && armySize(a) >= 150 && (idleChars(f.id).length || f.stock.wealth > 40)) appointGeneral(f.id, a.id);
       const c = cmdOf(a); if (c && c.loyalty < 35 && f.stock.wealth > 40) rewardCmd(f.id, a.id);
     }
-    const rate = { military: 0.06, econ: 0.035, diplo: 0.04 }[f.personality] * (wars ? 1.6 : 1);
+    // 목표 병력 = 총인구 × 정치 단계 동원율 × 성향 (전쟁 중 ×1.6). 모집은 플레이어와 같은 recruit()로 여러 직할 취락에서
+    const rate = levyRate(f) * { military: 0.8, econ: 0.5, diplo: 0.55 }[f.personality] * (wars ? 1.6 : 1);
     const target = totalPop(f) * rate;
     if (f.troops >= target || f.stock.food < 25 || f.last.netWealth < 0) return;
-    const regs = owned(f.id).sort((a, b) => b.pop - a.pop);
-    const r = regs[0];
     const u = hasTech(f, 'drill') && f.stock.iron > 10 && rnd() < 0.3 ? 'cav' : hasTech(f, 'weapons') && rnd() < 0.4 ? 'arc' : 'inf';
-    const arm = armiesOf(f.id).find(a => a.loc === r.id);
-    recruit(f.id, r.id, u, Math.min(300, Math.round(target - f.troops)), arm && arm.id);
+    recruitAcross(f.id, u, Math.round(target - f.troops), { afford: (c, m) => canAfford(f, c, m) });
   },
   diplomacy(f) {
     const ns = neighborsOf(f.id);

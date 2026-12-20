@@ -31,5 +31,5 @@ In particular, do not read or load `results/` JSON simulation outputs or inspect
 - `ui_warmap.js` 지도 위의 전쟁: 계절 진군로·전선·보급선·포위망·적의 노림수·전쟁의 흔적 ('전쟁' 지도 보기)
 - `techview.js` 기술 방식 보기 · `autoview.js` 위임 탭 · `viz.js` 계통도 공용 · `viz_tech.js` 기술 계통도 · `viz_civ.js` 문명 계통도 · `viz_map.js` 지도 장치·화면 잇기(UI 메서드를 감쌈, 맨 뒤) · `annalsview.js` 연대기 보기
 
-테스트: `node tools/test_annals.js`, `test_geo.js`, `test_north.js`, `test_techciv.js`, `test_links.js`, `test_warlord.js`, `test_siege.js` (모두 1분 안쪽).
+테스트: `node tools/test_annals.js`, `test_geo.js`, `test_north.js`, `test_techciv.js`, `test_links.js`, `test_warlord.js`, `test_siege.js`, `test_levy.js` (모두 1분 안쪽).
 새 js 파일을 넣으면 index.html에 추가하고, 화면 전용이면 `ui_`·`viz_`·`pixelmap_` 접두어를 붙이거나 tools의 제외 목록에 넣는다.

@@ -64,16 +64,13 @@ function autoTurn(f) {
     if (res && res.ok) notes.push(`🏗 ${r.name}: ${BUILDINGS[k].name}`);
   }
   // 3. 상비 병력 목표: 인구의 몇 %를 늘 군대로 둔다
-  if (A.troopPct > 0 && f.capital && G.regions[f.capital] && G.regions[f.capital].owner === f.id) {
+  // 손으로 취락마다 모집하는 것과 같은 효율: 여러 직할 취락에서 같은 한도로 (game_army.js recruitAcross)
+  if (A.troopPct > 0) {
     const target = totalPop(f) * A.troopPct / 100, need = Math.round(target - (f.troops || 0));
     if (need >= 30 && f.stock.food >= 25 && (f.last.netWealth || 0) > 0) {
       const u = UNITS[A.unit] && (!UNITS[A.unit].tech || hasTech(f, UNITS[A.unit].tech)) ? A.unit : 'inf';
-      const n = Math.min(300, need), U = UNITS[u];
-      if (affordKeep(f, U.cost, n / 100, A.reserve)) {
-        const arm = armiesAt(f.capital, f.id).filter(a => !a.dest).sort((a, b) => armySize(b) - armySize(a))[0];
-        const res = recruit(f.id, f.capital, u, n, arm && arm.id);
-        if (res.ok) notes.push(`⚔ ${res.msg}`);
-      }
+      const res = recruitAcross(f.id, u, need, { minChunk: 30, afford: (c, m) => affordKeep(f, c, m, A.reserve) });
+      if (res.n) notes.push(`⚔ ${res.n}명 모집 (${res.msgs.length}곳)`);
     }
   }
   // 4. 지휘관: 큰 군대에 임명, 충성이 낮으면 하사품
