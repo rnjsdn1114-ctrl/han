@@ -383,6 +383,10 @@ Object.assign(UI, {
     const f = G.factions[G.player];
     const wars = warsOf(f.id).length;
     const moving = armiesOf(f.id).filter(a => a.dest).length;
-    $('#status').innerHTML = `<div>${wars ? `<b class="neg">전쟁 ${wars}건</b>` : '평화'}</div><div>군대 ${armiesOf(f.id).length}개${moving ? ` · 이동 ${moving}` : ''}</div><div>${f.famine ? '<span class="neg">기근!</span>' : ''}${f.exile ? `<span class="neg">유랑 ${f.exile}년</span>` : ''}</div>`;
+    // 지금 할 수 있는 행동: 비어 있는 결정을 버튼으로 먼저 보여 준다 (화면 전용, 판정은 기존 값만 읽음)
+    const todo = [];
+    if (!f.research.cur) todo.push(`<button class="todo" onclick="UI.goTab('tech')" title="기술 탭에서 연구할 기술을 고르세요">⚠ 연구 고르기</button>`);
+    if (f.famine) todo.push(`<button class="todo bad" onclick="UI.goTab('economy')" title="경제 탭에서 식량 흐름을 확인하세요">⚠ 기근 대처</button>`);
+    $('#status').innerHTML = `<div class="st-row ${wars ? 'war' : 'peace'}">${wars ? `⚔ <b>전쟁 ${wars}건</b>` : '☮ 평화'}</div><div class="st-row" onclick="UI.goTab('military')" title="군사 탭 열기">⚑ 군대 ${armiesOf(f.id).length}개${moving ? ` · 이동 ${moving}` : ''}</div>${f.exile ? `<div class="st-row neg">유랑 ${f.exile}년</div>` : ''}${todo.join('')}`;
   },
 });
