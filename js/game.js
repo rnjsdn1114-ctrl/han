@@ -257,7 +257,7 @@ function regionProd(r, f) {
   const irr = 1 + 0.15 * bl(r, 'irrigation') * (BUILDINGS.irrigation.eff[r.terrain] || 1);
   const foodM = 1 + F('food') + ((r.terrain === 'river' || r.terrain === 'plain') ? F('foodRiver') : 0);
   const food = (w * r.agri * landFoodMul(r) * CLIMATES[natureOf(r).climate].food * waterFoodMul(r) * irr * foodM * (1 + 0.04 * (r.vil ? r.vil.length : 0)) + (T.fish ? w * T.fish * (1 + 0.5 * bl(r, 'port')) : 0) + (T.forage ? w * T.forage * clamp(landOf(r).forest / LAND_T[r.terrain].forest, 0.3, 1.2) : 0)) * m;
-  const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road') + 0.5 * bl(r, 'port');
+  const comm = r.commerce + 0.6 * bl(r, 'market') * (BUILDINGS.market.eff[r.terrain] || 1) + 0.3 * bl(r, 'road') + 0.5 * bl(r, 'port') + (typeof trTrade === 'function' ? trTrade(r) : 0);
   const tax = f ? STAGES[f.stage].tax * (f.taxCut >= G.year ? 0.75 : 1) * Math.max(0.5, 1 + F('tax')) : 1;
   const wealth = (r.pop / 1000 * (1 + comm) * COMM_T[r.terrain] * (1 + 0.25 * hubOf(r.id)) + 2 * bl(r, 'workshop')) * (1 + F('wealth')) * m * tax * (f ? distTaxMul(r, f) : 1); // 도읍에서 멀면 덜 걷힌다 (dynasty.js)
   const wood = r.pop / 1000 * 2 * landWoodMul(r) * (1 + F('prod')) * m;

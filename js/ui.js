@@ -124,6 +124,7 @@ const UI = {
   },
   act(res) { if (!res) return; if (res.msg) this.toast(res.msg, res.ok ? 'good' : 'bad'); if (res.army) this.selArmy = res.army; this.render(); },
   build(k) { this.act(build(G.player, this.sel, k)); },
+  buildRoad(a, b, how) { this.act(buildRoad(G.player, a, b, how)); },
   recruit(u, n) { this.act(recruit(G.player, this.sel, u, n, this.selArmy)); },
   stopArmy(id) { this.act(stopOrder(id)); },
   latitude(id, k) { this.act(setLatitude(id, k)); },

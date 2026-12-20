@@ -17,6 +17,7 @@ function endTurn() {
   polityWorld();                             // 5b3. 맹주와 따르는 취락이 소국을 이룬다 (polity.js)
   fs.forEach(dynastyYear);                   // 5c. 결속·우두머리의 나이와 계승 (dynasty.js)
   fs.forEach(gentryYear);                    // 5d. 호족: 자리 다툼과 분열 (dynasty.js)
+  fs.forEach(transportYear);                 // 5d1. 교통망: 길 공사·오솔길·AI 길 놓기 (transport.js)
   fs.forEach(techCivYear);                   // 5d2. 기술과 나라: 경험·정착·모습·공명 (techciv.js)
   fs.forEach(techKeepYear);                  // 5e. 기술의 유지 조건과 퇴화 (techkeep.js)
   northYear(fs);                             // 5f. 본국의 정세·낙랑군·요동·북방 세력 (north.js)
@@ -134,7 +135,7 @@ function phaseGrowth(f) {
   for (const r of owned(f.id)) {
     r.culture = Math.min(10, r.culture + 0.02 + 0.015 * bl(r, 'market') + 0.02 * bl(r, 'settlement') + 0.02 * bl(r, 'altar'));
     r.commerce = Math.min(3, r.commerce + 0.004);
-    r.integ = r.id === f.capital ? 100 : clamp(r.integ + (3 + 2 * bl(r, 'road') + (r.occ > 0 ? -1 : 0)) * (1 + fx(f, 'integ')) * (f.stab < 35 ? 0.4 : 1) * (f.commandery ? cmdIntegMul(f, r) : 1), 0, typeof integCeil === 'function' ? integCeil(r) : 100); // 호족이 센 칸은 끝까지 통합되지 않는다 (aftermath.js)
+    r.integ = r.id === f.capital ? 100 : clamp(r.integ + (3 + 2 * bl(r, 'road') + (r.occ > 0 ? -1 : 0)) * (1 + fx(f, 'integ')) * (f.stab < 35 ? 0.4 : 1) * (f.commandery ? cmdIntegMul(f, r) : 1) * (typeof trIntegMul === 'function' ? trIntegMul(f, r) : 1), 0, Math.min(typeof integCeil === 'function' ? integCeil(r) : 100, typeof trCeil === 'function' ? trCeil(r) : 100)); // 호족이 센 칸은 끝까지 통합되지 않는다 (aftermath.js)
   }
   // 연구 완료
   if (f.research.cur) {
