@@ -269,7 +269,7 @@ function lawBlock(f, k, o) {
   if (c.laws[k] === o) return '시행 중';
   if (c.pending) return `${LAWS[c.pending.k].name} 개정이 진행 중`;
   if (c.lawSince[k] && G.year - c.lawSince[k] < LAW_COOLDOWN) return `${LAW_COOLDOWN - (G.year - c.lawSince[k])}년 뒤에 다시 바꿀 수 있음`;
-  if (O.req) { const w = O.req(f); if (w) return w; }
+  if (O.req) { const w = O.req(f); if (w && !(typeof linkLawAlt === 'function' && linkLawAlt(f, k, o))) return w; } // 문화가 대신 여는 문 (links.js)
   if (f.influence < lawCost(f)) return `영향력 ${lawCost(f)} 필요`;
   return null;
 }
@@ -354,7 +354,7 @@ function civYear(f) {
     local: 0.05 + 0.08 * regs.filter(r => r.integ < 60).length / n + 0.01 * Math.min(6, subs.length) + (c.pol.indirect ? 0.03 : 0) - c.central / 1000,
     official: (hasTech(f, 'authority') ? 0.006 : 0) + (hasTech(f, 'writing') ? 0.008 : 0) + (hasTech(f, 'records') ? 0.012 : 0) + (hasTech(f, 'admin') ? 0.01 : 0) + (c.laws.code !== 'custom' ? 0.01 : 0) + (c.pol.direct ? 0.01 : 0) + (f.commandery ? 0.04 : 0),
   };
-  varSoc(f, T); techCivSoc(f, T); northSoc(f, T);
+  varSoc(f, T); techCivSoc(f, T); northSoc(f, T); if (typeof linkSoc === 'function') linkSoc(f, T); // 문화→사회 (links.js)
   let tot = 0; for (const k of SOC_KEYS) { T[k] = Math.max(0.002, T[k]); tot += T[k]; }
   for (const k of SOC_KEYS) c.soc[k] += (T[k] / tot - c.soc[k]) * 0.08;
   c.socTarget = Object.fromEntries(SOC_KEYS.map(k => [k, T[k] / tot]));
@@ -370,7 +370,7 @@ function civYear(f) {
   for (const k in c.laws) addA(LAWS[k].opts[c.laws[k]].att);
   if (c.pending) addA(LAWS[c.pending.k].opts[c.pending.o].att, 0.5);
   for (const k in c.pol) addA(POLICY2[k].att);
-  addA(varAtt(f)); addA(techCivAtt(f)); addA(societyAtt(f)); // 사회의 요구를 기다리거나 받아들여진 집단 (society.js)
+  addA(varAtt(f)); addA(techCivAtt(f)); addA(societyAtt(f)); if (typeof linkAtt === 'function') addA(linkAtt(f)); // 사회의 요구를 기다리거나 받아들여진 집단 (society.js)
   addA({ farmer: f.famine ? -20 : 0, bonded: -10 - 40 * c.soc.bonded, clan: c.forced && G.year - c.forced.y < 10 ? -10 : 0, local: -c.central / 8 + 5, noble: c.legit / 10 - 5, merchant: Math.min(10, (f.last.trade || 0) / 4) - 3, official: c.central / 10 - 3 });
   if (c.faith.foreign > 0.15 && !c.trad.syncretism) addA({ clan: -6, noble: -3 });
   for (const k of SOC_KEYS) att[k] = clamp(Math.round(att[k]), -50, 50);
@@ -404,7 +404,7 @@ function civYear(f) {
   for (const k in c.laws) lg += LAWS[k].opts[c.laws[k]].legit || 0;
   for (const k in c.pol) lg += (POLICY2[k].legit || 0) * c.eff;
   for (const k in c.trad) lg += TRADITIONS[k].legit || 0;
-  lg += varSum(f, 'legit') + techCivSum(f, 'legit') + northSum(f, 'legit');
+  lg += varSum(f, 'legit') + techCivSum(f, 'legit') + northSum(f, 'legit') + (typeof linkLegit === 'function' ? linkLegit(f) : 0);
   for (const m of c.mem) { lg += m.legit * m.w; if (!m.keep) m.w *= 0.97; }
   if (c.char === 'rit') lg += 6;
   if (hasTech(f, 'calendar')) lg += 4;
@@ -440,7 +440,7 @@ function civYear(f) {
   if (c.pending) {
     const p = c.pending, O = LAWS[p.k].opts[p.o];
     const opp = Object.entries(O.att || {}).filter(([g, v]) => v < 0).reduce((s, [g, v]) => s + c.soc[g] * SOC[g].w * -v, 0);
-    p.prog += Math.max(4, lawSpeed(f) - opp * 2);
+    p.prog += Math.max(4, lawSpeed(f) - opp * 2) * (typeof linkLawSpeedMul === 'function' ? linkLawSpeedMul(f, p.k, p.o) : 1); // 반대 전통 (links.js)
     if (p.prog >= 100) {
       c.laws[p.k] = p.o; c.lawSince[p.k] = G.year; c.pending = null;
       remember(f, 'law', `제도 확립: ${LAWS[p.k].name} — ${O.name}`, O.desc + (O.hist ? ' ' + O.hist : ''), { legit: O.legit ? 2 : 0, cause: lawCause(f, p.k, p.o) });

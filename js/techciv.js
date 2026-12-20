@@ -59,7 +59,7 @@ function socWeight(c) { return SOC_KEYS.reduce((s, k) => s + c.soc[k] * SOC[k].w
 function techAffinity(f, t) {
   if (!f.civ || !owned(f.id).length) return { m: 1, s: 0, why: [] };
   const c = civOf(f), R = tcRegs(f);
-  const parts = (TECH_AFFINITY[t.br] ? TECH_AFFINITY[t.br](f, c, R) : []).concat(TECH_AFFINITY_X[t.id] ? TECH_AFFINITY_X[t.id](f, c, R) : []);
+  const parts = (TECH_AFFINITY[t.br] ? TECH_AFFINITY[t.br](f, c, R) : []).concat(TECH_AFFINITY_X[t.id] ? TECH_AFFINITY_X[t.id](f, c, R) : []).concat(typeof linkAff === 'function' ? linkAff(f, t) : []); // 정치→기술 (links.js)
   const s = parts.reduce((a, p) => a + p[1], 0);
   return { m: clamp(1 - TC.affK * s, TC.affMin, TC.affMax), s, why: parts.filter(p => Math.abs(p[1]) >= 0.02).map(p => ({ t: p[0], v: p[1] })) };
 }
