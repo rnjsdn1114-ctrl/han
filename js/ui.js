@@ -137,6 +137,14 @@ const UI = {
     this.toast(`${O.icon} ${O.name}: 지도에서 ${O.need === 'army' ? '적 군대가 있는 지역' : '목표 지역'}을 클릭하세요.${type === 'defend' || type === 'intercept' ? ' (같은 버튼을 한 번 더 누르면 현재 위치)' : ''} 우클릭·Esc로 취소`, 'info');
     this.render();
   },
+  siegePlan(rid, k) {
+    const sg = siegeAt(rid); if (!sg) return;
+    const atk = sg.aFid === G.player, key = atk ? 'plan' : 'dplan';
+    if (!atk && sg.dFid !== G.player) return;
+    sg[key] = k || null; sg[key + 'T'] = G.turn;
+    const say = { wait: '올해는 굶긴다', storm: '다음 계절 총공격', lift: '포위를 푼다', sally: '다음 계절 성문을 열고 출격한다', yield: '성문을 연다', '': '장수에게 맡긴다' }[k || ''];
+    this.toast(`🏯 ${G.regions[rid].name}: ${say}`, 'info'); this.render();
+  },
   clearOrd(id) { this.act(stopOrder(id)); },
   haltAll() { this.pendingOrder = null; this.act(haltAll(G.player)); },
   split(id) { this.act(splitArmy(id)); },
