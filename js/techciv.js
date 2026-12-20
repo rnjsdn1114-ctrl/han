@@ -175,11 +175,13 @@ const TECH_FORMS = {
   org: {
     // 재미 조정: 세 모습이 '숫자 차이'가 아니라 '노는 방식'이 다르게 했다. 부족 징병은 싸지만 씨족장(호족)이 자기 군사를 쥐고 큰다.
     // 상비 직업군은 비싸지만 농사짓는 손을 빼지 않고, 왕의 칼이 호족을 누른다. 급료가 밀리면 술렁인다. [가설]
-    tribal: { name: '부족 징병', desc: '씨족마다 장정을 내고 씨족장이 이끈다. 싸지만 씨족장(호족)이 자기 군사를 쥐고 빨리 큰다', fit: (f, c) => (c.soc.clan - 0.2) * 4, fx: { levy: 0.02, upkeep: -0.1 }, att: { clan: 3 }, hj: 0.25 },
+    // 밸런스 다듬기: 적합도가 모두 상비 직업군으로 쏠리던 것(재화 150 이상 가산은 AI가 늘 받음)을 고쳤다.
+    //  부족 징병 = 씨족 사회·중앙 약함·싸움꾼 / 상비 직업군 = 3단계 이상의 나라 + 관리·싸움·교역 / 둔전병 = 나라의 힘 + 농사 갈래 + 넓은 변경
+    tribal: { name: '부족 징병', desc: '씨족마다 장정을 내고 씨족장이 이끈다. 싸지만 씨족장(호족)이 자기 군사를 쥐고 빨리 큰다', fit: (f, c) => (c.soc.clan - 0.15) * 5 + (c.central < 30 ? 0.4 : 0) + (c.char === 'mil' && c.central < 40 ? 0.4 : 0), fx: { levy: 0.02, upkeep: -0.1 }, att: { clan: 3 }, hj: 0.25 },
     standing: { name: '상비 직업군', desc: '왕이 먹이고 부리는 전사 집단을 둔다. 동원해도 농사에 덜 축나고 호족이 더디게 크지만, 급료(재화)가 밀리면 결속이 흔들린다',
-      fit: (f, c) => c.soc.official * 40 + c.central / 40 + (c.char === 'mil' ? 0.8 : 0) + Math.min(0.8, (c.wins || 0) * 0.2) + (f.stock.wealth >= 150 ? 0.4 : 0),
+      fit: (f, c) => c.central / 50 + c.soc.official * 15 + (c.char === 'mil' ? 0.8 : c.char === 'trd' ? 0.4 : 0) + Math.min(0.6, (c.wins || 0) * 0.08) - (f.stage < 3 ? 0.8 : 0),
       fx: { morale: 10, atk: 0.06, upkeep: 0.1 }, att: { farmer: 4, noble: -3 }, central: 3, hj: -0.3, levyFood: 0.5, pay: true },
-    tuntian: { name: '둔전병', desc: '병사가 변경의 땅을 갈며 지킨다 [가설]', fit: (f, c) => (c.char === 'agr' ? 1 : 0) + (c.path.agr - c.path.mil) / 30, fx: { food: 0.04, levy: 0.01 }, att: { farmer: -2 }, path: { agr: 0.2 } },
+    tuntian: { name: '둔전병', desc: '병사가 변경의 땅을 갈며 지킨다 [가설]', fit: (f, c) => c.central / 60 + (c.char === 'agr' ? 1 : 0) + (c.path.agr - c.path.mil) / 30 + Math.min(0.8, Math.max(0, owned(f.id).length - 4) * 0.15), fx: { food: 0.04, levy: 0.01 }, att: { farmer: -2 }, path: { agr: 0.2 } },
   },
   market: {
     royal: { name: '왕실 관리 시장', desc: '시장을 관청이 열고 닫으며 세금을 거둔다', fit: (f, c) => c.central / 40, fx: { tax: 0.04, wealth: 0.03 }, att: { merchant: -4, official: 3 }, central: 2 },
