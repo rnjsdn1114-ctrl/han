@@ -742,3 +742,25 @@ body.still #btnEnd, body.still .techst b.warn-text { animation: none !important;
 .bs-tlabel.good { fill: #c8ffb0; }
 .bs-tlabel.bad { fill: #ffb0a0; }
 .bs-hammer.intent { opacity: .45; }
+
+/* 이번 해의 판단 (agenda.js): 하단 상태창의 위험·기회·할 일 세 칸 — 16비트 픽셀식(각진 모서리·단색 면·딱딱한 그림자) */
+#status { width: 330px; padding: 5px 8px; gap: 3px; justify-content: flex-start; }
+#status .st-top { display: flex; gap: 10px; align-items: center; font-size: 12px; min-height: 18px; }
+#status .st-top .st-row { font-size: 12px; white-space: nowrap; }
+.ag { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 2px solid; border-radius: 0; padding: 1px 5px 1px 0; font-size: 12px; color: var(--ink); box-shadow: 2px 2px 0 #000; cursor: pointer; min-height: 24px; }
+.ag:hover:not(.none) { filter: brightness(1.25); } .ag:active:not(.none) { box-shadow: none; transform: translate(2px, 2px); }
+.ag:focus-visible { outline: 2px dashed var(--gold); outline-offset: 1px; }
+.ag.none { cursor: default; opacity: .6; box-shadow: none; }
+.ag-l { flex: none; width: 40px; align-self: stretch; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 11px; color: #120d07; }
+.ag-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.ag-n { flex: none; font-size: 10.5px; padding: 0 3px; background: #0b0806; color: var(--muted); }
+.ag.risk { background: #2e1610; border-color: #c4553c; } .ag.risk .ag-l { background: #c4553c; } .ag.risk .ag-t { color: #ffb0a0; }
+.ag.chance { background: #162612; border-color: #6fae4a; } .ag.chance .ag-l { background: #6fae4a; } .ag.chance .ag-t { color: #c8ffb0; }
+.ag.act { background: #2e2210; border-color: #d9a531; } .ag.act .ag-l { background: #d9a531; } .ag.act .ag-t { color: #f2cf6a; }
+.ag-all { margin-left: auto; background: #3a2e20; border: 2px solid #5c4a33; border-radius: 0; box-shadow: 2px 2px 0 #000; color: var(--ink); font-size: 11px; padding: 0 6px; cursor: pointer; }
+.ag-all:hover { border-color: var(--gold); color: var(--gold); }
+/* 모두 보기 창 */
+.ag-h { margin: 12px 0 4px; } .ag-h.risk { color: #ffb0a0; } .ag-h.chance { color: #c8ffb0; } .ag-h.act { color: #f2cf6a; }
+.ag.ag-row { flex-wrap: wrap; padding: 4px 8px; margin-bottom: 4px; min-height: 0; }
+.ag-row .ag-t { flex: 1 1 60%; white-space: normal; } .ag-row .ag-go { flex: none; font-size: 11px; color: var(--muted); }
+.ag-row .ag-w { flex: 1 1 100%; font-size: 11.5px; color: #d8c8a6; font-weight: 400; }

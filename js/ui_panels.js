@@ -404,10 +404,23 @@ Object.assign(UI, {
     const f = G.factions[G.player];
     const wars = warsOf(f.id).length;
     const moving = armiesOf(f.id).filter(a => a.dest).length;
-    // 지금 할 수 있는 행동: 비어 있는 결정을 버튼으로 먼저 보여 준다 (화면 전용, 판정은 기존 값만 읽음)
-    const todo = [];
-    if (!f.research.cur) todo.push(`<button class="todo" onclick="UI.goTab('tech')" title="기술 탭에서 연구할 기술을 고르세요">⚠ 연구 고르기</button>`);
-    if (f.famine) todo.push(`<button class="todo bad" onclick="UI.goTab('economy')" title="경제 탭에서 식량 흐름을 확인하세요">⚠ 기근 대처</button>`);
-    $('#status').innerHTML = `<div class="st-row ${wars ? 'war' : 'peace'}">${wars ? `⚔ <b>전쟁 ${wars}건</b>` : '☮ 평화'}</div><div class="st-row" onclick="UI.goTab('military')" title="군사 탭 열기">⚑ 군대 ${armiesOf(f.id).length}개${moving ? ` · 이동 ${moving}` : ''}</div>${f.exile ? `<div class="st-row neg">유랑 ${f.exile}년</div>` : ''}${todo.join('')}`;
+    // 이번 해의 판단 (agenda.js, 읽기 전용): 가장 위험한 문제 · 가장 유리한 기회 · 이번 해 핵심 행동을 한 칸씩
+    const A = typeof AGENDA !== 'undefined' ? AGENDA.of(f) : { risks: [], chances: [], acts: [] };
+    const card = (cls, lab, x, n, none) => x
+      ? `<button class="ag ${cls}" onclick="${x.go}" title="${esc(x.t)} — ${esc(x.why)}\n누르면: ${x.tab}"><span class="ag-l">${lab}</span><span class="ag-t">${x.icon} ${esc(x.t)}</span>${n > 1 ? `<span class="ag-n">+${n - 1}</span>` : ''}</button>`
+      : `<div class="ag ${cls} none"><span class="ag-l">${lab}</span><span class="ag-t">${none}</span></div>`;
+    const more = A.risks.length + A.chances.length + A.acts.length > 3 ? `<button class="ag-all" onclick="UI.agendaDialog()" title="위험·기회·할 일을 모두 보기">모두 보기</button>` : '';
+    $('#status').innerHTML = `<div class="st-top"><span class="st-row ${wars ? 'war' : 'peace'}">${wars ? `⚔ <b>전쟁 ${wars}</b>` : '☮ 평화'}</span><span class="st-row" onclick="UI.goTab('military')" title="군사 탭 열기">⚑ 군대 ${armiesOf(f.id).length}${moving ? `·이동 ${moving}` : ''}</span>${f.exile ? `<span class="st-row neg">유랑 ${f.exile}년</span>` : ''}${more}</div>`
+      + card('risk', '위험', A.risks[0], A.risks.length, '큰 걱정 없음')
+      + card('chance', '기회', A.chances[0], A.chances.length, '뚜렷한 기회 없음')
+      + card('act', '할 일', A.acts[0], A.acts.length, '정할 것 없음 — 턴 종료');
+  },
+  // 이번 해의 판단 전부: 세 갈래 목록, 누르면 해당 화면으로
+  agendaDialog() {
+    const f = G.factions[G.player], A = AGENDA.of(f);
+    const list = (cls, lab, xs, none) => `<h4 class="ag-h ${cls}">${lab}</h4>` + (xs.length ? xs.map(x => `<button class="ag ag-row ${cls}" onclick="UI.close();${x.go}"><span class="ag-t">${x.icon} <b>${esc(x.t)}</b></span><span class="ag-w">${esc(x.why)}</span><span class="ag-go">${x.tab} ▸</span></button>`).join('') : `<p class="small muted">${none}</p>`);
+    this.modal(`<h2>${yearStr(G.year)} · 이번 해의 판단</h2><p class="small muted">흩어진 화면의 경고와 기회를 급한 순서로 모았다. 누르면 그 화면으로 간다.</p>
+      ${list('risk', '⚠ 위험', A.risks, '큰 걱정 없음')}${list('chance', '✦ 기회', A.chances, '뚜렷한 기회 없음')}${list('act', '▶ 이번 해 할 일', A.acts, '정할 것 없음 — 턴을 넘겨도 된다')}
+      <div class="row"><button class="btn ghost" onclick="UI.close()">닫기</button></div>`);
   },
 });
