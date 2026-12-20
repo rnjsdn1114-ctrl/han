@@ -29,6 +29,9 @@ const PIX = (() => {
     return v;
   }
   // 바탕은 채도를 조금 낮춘 흙빛으로: 집·논밭·국경 같은 도트 사물이 또렷이 떠 보이게
+  // 들판(밝은 누런 풀빛)과 숲 바닥(짙은 초록, 3단) — 계절별: 봄·여름·가을·겨울
+  const PLAIN = [[176, 178, 106], [150, 168, 92], [186, 160, 96], [168, 160, 136]];
+  const FOREST_FLOOR = [[[22, 44, 26], [32, 60, 34], [44, 76, 40]], [[14, 34, 20], [22, 46, 28], [32, 60, 34]], [[58, 40, 22], [84, 56, 28], [112, 74, 34]], [[40, 40, 38], [52, 52, 48], [64, 64, 58]]];
   const desat = v => { const [r, g, b] = unpack(v), l = r * 0.3 + g * 0.55 + b * 0.15; return pack([r, g, b].map(c => Math.round(c + (l - c) * 0.16 + (c < 128 ? -3 : 0)))); };
   const lvl = (v, x, y, n = 4) => Math.min(n - 1, Math.floor(v * n + (dith(x, y) - 0.5)));
   function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.84 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
@@ -70,7 +73,7 @@ const PIX = (() => {
       if (isRiver(i)) { const cold = season === 3 && south[i] < 0.45; const ed = !isRiver(i - 1) || !isRiver(i - W);   // 북서쪽 기슭에 그늘
         buf[i] = cold ? PAL.ice[hash(x, y, 46) < 0.15 ? 2 : (x + y) & 1] : ed ? PAL.river[0] : (x + 2 * y) % 9 === 0 && hash(x, y, 46) < 0.6 ? P('#6f9ea2') : PAL.river[(x + y) & 1 ? 1 : 2]; continue; }
       if (stream[i]) { buf[i] = season === 3 && south[i] < 0.5 ? PAL.ice[1] : PAL.river[1]; continue; }
-      const e = elev[i], sh = S.shade[i], mtn = sstep(0.55, 0.72, e + (fbm(x / 9, y / 9, 47) - 0.5) * 0.1);
+      const e = elev[i], sh = S.shade[i], mtn = sstep(0.5, 0.68, e + (fbm(x / 9, y / 9, 47) - 0.5) * 0.1);
       let r;
       if (e > snowLine(i, season) + (fbm(x / 7, y / 7, 48) - 0.5) * 0.12) r = PAL.snow;
       else if (mtn > 0.5) r = e > 0.86 + (fbm(x / 10, y / 10, 49) - 0.5) * 0.16 ? PAL.rock : PAL.rockG[season];
@@ -85,6 +88,18 @@ const PIX = (() => {
         if (rl < -0.012) v = blendP(v, SHADOW, Math.min(0.28, -rl * 5));
         else if (rl > 0.03 && e > 0.4 && sh > 0.5 && hash(x, y, 58) < 0.55) v = blendP(v, r === PAL.snow ? [250, 250, 245] : [222, 206, 160], Math.min(0.35, (rl - 0.03) * 6));
         else if (rl > 0.045 && e > 0.5 && sh < 0.45) v = blendP(v, [30, 28, 34], 0.3);   // 그늘진 바위 등성이
+        // 높이에 따른 땅빛: 낮은 들은 밝고 누렇게, 숲은 짙은 초록 덩어리로, 높은 곳은 서늘하게 — 들·숲·산이 한눈에 갈리게
+        if (r !== PAL.snow && r !== PAL.rock && r !== PAL.marsh[season]) {
+          const f = S.forest[i], low = clamp01((0.3 - e) / 0.3), fz = f + (fbm(x / 11, y / 11, 63) - 0.5) * 0.35;
+          if (fz > 0.5 && season !== 3) v = blendP(v, FOREST_FLOOR[season][Math.max(0, lvl(sh, x, y, 3))], Math.min(0.72, (fz - 0.5) * 2.2));
+          else if (low > 0 && mtn < 0.2) v = blendP(v, PLAIN[season], 0.34 * low);
+          if (mtn > 0.2) v = blendP(v, SHADOW, 0.1 * mtn);
+        }
+        // 단 경계 벼랑: 북서쪽이 높으면 그늘진 벼랑, 남동쪽이 높으면 해 받는 테
+        { const b = S.band[i]; if (b > 0 && x > 0 && y > 0 && x < W - 1 && y < H - 1) {
+          if (S.band[i - W] > b || S.band[i - 1] > b || S.band[i - W - 1] > b) v = blendP(v, [18, 20, 28], 0.42 + 0.04 * b);
+          else if (y > 1 && (S.band[i - 2 * W] > b || S.band[i - 2 * W - 1] > b)) v = blendP(v, [18, 20, 28], 0.22 + 0.02 * b);
+          else if (S.band[i + W] > b || S.band[i + 1] > b) v = blendP(v, r === PAL.snow ? [255, 255, 250] : [236, 222, 170], 0.22); } }
         // 숲 가장자리: 관목·풀결 점
         if (r !== PAL.snow && S.forest[i] > 0.22 && S.forest[i] < 0.5 && season !== 3 && hash(x, y, 59) < 0.07) v = (season === 2 ? PAL.autumn[3] : PAL.leaf[1])[hash(x, y, 60) < 0.5 ? 1 : 2];
         // 물가는 강보다 살짝 높아 보이게: 강 바로 옆 땅에 그늘진 둑
@@ -240,7 +255,7 @@ const PIX = (() => {
   }
   const TREE_C = ['..a..', '.aab.', '.abb.', 'aabbc', '.abc.', 'aabbc', '..t..'], TREE_W = ['.a.a.', 'a.b.a', '.bab.', '..b..', '..t..'], TREE_D = ['.aab.', 'aaabc', 'abbbc', '.bcc.', '..t..'];
   function mountainSprite(m, season) {
-    const w = m.w, h = Math.round(w * (0.55 + 0.25 * m.s)), x0 = m.x, y0 = m.y, cap = m.e > snowLine(m.y * W + m.x, season) - 0.05, bare = m.e > 0.95 || cap;
+    const w = m.w, h = Math.round(w * (0.7 + 0.3 * m.s)), x0 = m.x, y0 = m.y, cap = m.e > snowLine(m.y * W + m.x, season) - 0.05, bare = m.e > 0.95 || cap;
     const L = PAL.rock, G2 = PAL.rockG[season];
     for (let r = 0; r < h; r++) {
       const t = r / h, half = Math.round((w / 2) * (0.08 + 0.92 * t) + (hash(x0, y0 + r, 70) - 0.5) * 1.6), mid = Math.round((hash(x0, y0 + r, 71) - 0.5) * 2 * t);
@@ -250,6 +265,8 @@ const PIX = (() => {
         const rocky = bare ? t < 0.45 + (hash(x, y, 72) - 0.5) * 0.2 : t < 0.12; let v = snow ? PAL.snow[lit ? 3 : 1] : (rocky ? L : G2)[lit ? (c < mid - half * 0.5 ? 3 : 2) : (c > half - 1 ? 0 : 1)];
         if (!snow && !rocky && hash(x, y, 73) < 0.18) v = PAL.pine[lit ? 2 : 0];
         if (c === half || (c === -half && r > 0)) v = snow ? PAL.snow[0] : rocky ? L[0] : PAL.pine[0];
+        // 봉우리는 해 받는 면과 그늘 면을 분명히 갈라 솟아 보이게
+        v = lit ? blendP(v, SUN, 0.16) : blendP(v, SHADOW, 0.3);
         buf[y * W + x] = lightTint(v, S.shade[y * W + x], 0);
       }
     }

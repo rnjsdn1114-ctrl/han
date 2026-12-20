@@ -86,6 +86,34 @@ const PIXBASE = (() => {
   }
   const { segDist, lineDist } = TN;
 
+  // 해안선 살리기 (그림 지도 전용, 규칙의 땅 모양은 그대로): 다각형 해안은 매끈해서 몰입이 깨진다.
+  // 서해·남해는 리아스식(손가락 같은 반도·깊은 만·다도해), 동해는 비교적 곧은 해안으로 땅 마스크를 흔든다.
+  function roughCoast(land, foreign, seeds) {
+    const L = i => land[i] > 127, sd = distField(L), cd = distField(i => !L(i));
+    const out = new Uint8Array(land);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, sg = L(i) ? cd[i] : -sd[i]; if (sg > 80 || sg < -160 || foreign[i] > 127) continue;
+      const lx = x / W, ly = y / H;
+      // 리아스 정도: 반도 서해안·남해안이 가장 높고, 동해안·만주 북쪽은 낮다
+      const ria = Math.max(sstep(0.6, 0.42, lx) * sstep(0.5, 0.62, ly), sstep(0.8, 0.86, ly) * sstep(0.74, 0.62, lx), 0.35 * sstep(0.62, 0.42, lx) * sstep(0.56, 0.42, ly));
+      const A = 4 + 52 * ria;
+      // 굽은 좌표로 비틀어 만과 곶이 한 방향으로 늘어서지 않게
+      const wx = x + 60 * (fbm(x / 90, y / 90, 90) - 0.5), wy = y + 60 * (fbm(x / 90, y / 90, 91) - 0.5);
+      const n = 0.5 * (ridged(wx / 40, wy / 40, 92) - 0.5) + 0.3 * (fbm(wx / 15, wy / 15, 93) - 0.5) + 0.2 * (fbm(x / 5, y / 5, 94) - 0.5);
+      let v = sg + A * n * 2.6;
+      // 다도해: 바다 쪽 멀리까지 작은 섬들 (남해·서해에 많이)
+      if (sg < 0 && ria > 0.2) { const isl = fbm(x / 10, y / 10, 95) * 0.7 + fbm(x / 45, y / 45, 96) * 0.5; if (isl > 0.79 + (-sg) / (480 * ria)) v = 1; }
+      out[i] = v > 0 ? 255 : 0;
+    }
+    // 취락 자리는 물에 잠기지 않게 원래 땅을 둘레째 지킨다
+    for (const s of seeds) { if (!s) continue; const cx = Math.round(s[0] / T), cy = Math.round(s[1] / T);
+      for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) { if (dx * dx + dy * dy > 196) continue; const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue; const j = y * W + x; if (land[j] > 127) out[j] = 255; } }
+    // 외딴 한 점짜리 뭍·물은 지운다 (도트가 지저분해 보이지 않게)
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x, me = out[i] > 127; let same = 0;
+      for (const j of [i - 1, i + 1, i - W, i + W]) if ((out[j] > 127) === me) same++;
+      land[i] = same === 0 ? (me ? 0 : 255) : out[i]; }
+  }
+
   function build() {
     const t0 = performance.now();
     const ids = REGIONS.map(d => d.id), seeds = ids.map(id => GEO.center[id]), terr = REGIONS.map(d => d.terrain);
@@ -95,6 +123,7 @@ const PIXBASE = (() => {
     // 하천: 상류는 가늘고 하류로 갈수록 넓다. 게임과 같은 잡음 곡선을 쓴다
     const riverPolys = RIVER_POLYS;
     const riverA = maskOf(g => { g.lineCap = 'round'; g.lineJoin = 'round'; for (const rp of riverPolys) { g.lineWidth = rp.w; g.beginPath(); rp.pts.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); } });
+    roughCoast(land, foreign, seeds);
     const isLand = i => land[i] > 127, isRiver = i => riverA[i] > 110;
     const seaDist = distField(i => isLand(i)), coastDist = distField(i => !isLand(i));
     // 굵은 격자: 지형 성분은 규칙 쪽 고도장(TERRAIN_FIELD, terrain.js)을 그대로 읽는다. 격자 간격(2단위)이 텍셀 4개와 같다
@@ -150,7 +179,11 @@ const PIXBASE = (() => {
     { const tmp = new Float32Array(N), R = 7, E0 = i => elev[i] < 0 ? 0 : elev[i];
       for (let y = 0; y < H; y++) { let acc = 0; for (let x = -R; x < W + R; x++) { const xa = x + R, xr = x - R - 1; if (xa >= 0 && xa < W) acc += E0(y * W + xa); if (xr >= 0 && xr < W) acc -= E0(y * W + xr); if (x >= 0 && x < W) tmp[y * W + x] = acc / (2 * R + 1); } }
       for (let x = 0; x < W; x++) { let acc = 0; for (let y = -R; y < H + R; y++) { const ya = y + R, yr = y - R - 1; if (ya >= 0 && ya < H) acc += tmp[ya * W + x]; if (yr >= 0 && yr < H) acc -= tmp[yr * W + x]; if (y >= 0 && y < H) { const i = y * W + x; relief[i] = elev[i] < 0 ? 0 : elev[i] - acc / (2 * R + 1); } } } }
-    S = { relief, land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
+    // 고도 층: 16비트 지도처럼 높이를 몇 단으로 끊어, 단이 바뀌는 곳에 벼랑 선(그늘·햇빛)을 그린다
+    const band = new Int8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, e = elev[i]; if (e < 0) { band[i] = -1; continue; }
+      const eb = e + (fbm(x / 13, y / 13, 62) - 0.5) * 0.05; band[i] = eb < 0.22 ? 0 : Math.min(9, 1 + Math.floor((eb - 0.22) / 0.085)); }
+    S = { band, relief, land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
     // 산 봉우리 자리 (지역 극대값) · 나무 자리 (지터 격자)
     const mts = [];
     for (let y = 4; y < H - 4; y += 6) for (let x = 4; x < W - 4; x += 6) {
