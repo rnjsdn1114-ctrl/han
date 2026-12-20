@@ -1,0 +1,26 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # 의존성 없음: tools/test_*.js를 모두 돌린다 (하나라도 실패하면 빨간불)
+      - name: Run tools/test_*.js
+        run: |
+          fail=0
+          for t in tools/test_*.js; do
+            echo "::group::$t"
+            if node "$t"; then echo "OK $t"; else echo "::error::$t failed"; fail=1; fi
+            echo "::endgroup::"
+          done
+          exit $fail
