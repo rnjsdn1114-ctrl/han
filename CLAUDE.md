@@ -24,6 +24,7 @@ In particular, do not read or load `results/` JSON simulation outputs or inspect
 - `chronicle.js` 한 해 결산 · `annals.js` 연대기 · `polity.js` 정치체 형성 · `society.js` 사회의 요구
 - `ai.js` AI·사건 · `inst.js` 기술 들여오는 길 · `techciv.js` 기술과 나라 성격 · `links.js` 네 축 고리(LINKS, docs/DESIGN_tree_links.md) · `north.js` 낙랑·만주
 - `natborder.js` 자연국경 · `aftermath.js` 전쟁 여파·신앙 · `battlefx.js` 포위·결단 카드·전투 장면 · `auto.js` 위임 규칙
+- `agenda.js` 이번 해의 판단(읽기 전용): 기존 판정을 모아 위험·기회·할 일 점수 → 하단 상태창 세 칸(ui_panels renderBottom)·모두 보기 창(UI.agendaDialog)
 
 화면 전용(테스트에서 제외):
 - `pixelmap_base.js` 그림 지도 바탕(잡음·팔레트·스프라이트·정적 층) · `pixelmap.js` 그림 지도 칠하기·전쟁의 흔적·바깥 연결 · `ui.js` UI 객체 상태·시작·클릭·명령·턴 재생 · `ui_dialogs.js` 전투 결과·안정도·국가 선포 창
@@ -31,5 +32,5 @@ In particular, do not read or load `results/` JSON simulation outputs or inspect
 - `ui_warmap.js` 지도 위의 전쟁: 계절 진군로·전선·보급선·포위망·적의 노림수·전쟁의 흔적 ('전쟁' 지도 보기)
 - `techview.js` 기술 방식 보기 · `autoview.js` 위임 탭 · `viz.js` 계통도 공용 · `viz_tech.js` 기술 계통도 · `viz_civ.js` 문명 계통도 · `viz_map.js` 지도 장치·화면 잇기(UI 메서드를 감쌈, 맨 뒤) · `annalsview.js` 연대기 보기
 
-테스트: `node tools/test_annals.js`, `test_geo.js`, `test_north.js`, `test_techciv.js`, `test_links.js`, `test_warlord.js`, `test_siege.js` (모두 1분 안쪽).
+테스트: `node tools/test_annals.js`, `test_geo.js`, `test_north.js`, `test_techciv.js`, `test_links.js`, `test_warlord.js`, `test_siege.js`, `test_agenda.js` (모두 1분 안쪽).
 새 js 파일을 넣으면 index.html에 추가하고, 화면 전용이면 `ui_`·`viz_`·`pixelmap_` 접두어를 붙이거나 tools의 제외 목록에 넣는다.
