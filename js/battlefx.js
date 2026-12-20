@@ -149,6 +149,8 @@ function battleStory(rep) {
       continue;
     }
     if (p.k === 'tac') { push('tac', `${eunn(A.general || '공격군')} ${A.tactic}, ${eunn(D.general || '방어군')} ${D.tactic}${rep.tacWin ? ` — ${rep.tacWin === 'att' ? '공격군' : '방어군'}의 수가 맞아떨어졌다` : '으로 맞섰다'}.`, p); continue; }
+    if (p.k === 'plan') { const f = rep.plan && rep.plan.field; if (f) push('plan', `싸움터는 ${BTZ(f.front)}. ${D.armies && D.armies.length ? '방어군' : '수비대'}은 ${BTZ(f.main)}${f.high ? '의 높은 곳' : ''}에 자리 잡았다${f.wet ? '. 맞붙는 곳은 진창과 물이었다' : f.narrow ? '. 길목이 좁았다' : ''}.`, p); continue; }
+    if (p.k === 'tacfx') { push('tacfx', `${p.side === 'a' ? eunn(A.general || '공격군') : eunn(D.general || '방어군')} 노린 ${p.l}: ${p.note.replace(/^(공격군|방어군): /, '')}.`, p); continue; }
     if (p.k === 'front') { push('front', `땅이 좁아 한 번에 다 맞붙지 못하고, 남은 병력은 뒤에서 교대할 차례를 기다렸다.`, p); continue; }
     if (p.k === 'ranged') { push('ranged', `${DAYW[day] || day + 1 + '일째'}, 화살비가 오갔다. 공격군 ${bfPct(p.lossA)}, 방어군 ${bfPct(p.lossD)}가 쓰러졌다.`, p); day++; continue; }
     if (p.k === 'melee') {
@@ -177,6 +179,7 @@ function battleStory(rep) {
 }
 const bfPct = x => Math.round((x || 0) * 100) + '%';
 // 연대기에 남길 한 줄: 이야기의 절정
+const BTZ = k => (typeof TZN !== 'undefined' && TZN[k]) || '들';
 function battleTale(rep) {
   if (rep.withdrew) return '한쪽이 싸움을 접고 물러났다.';
   const L = rep.attWin ? rep.def : rep.att;
@@ -499,6 +502,12 @@ const BattleScene = {
       // 모루와 망치: 보병이 정면을 붙잡고, 기병이 날개를 돌아 적의 등 뒤를 친다
       const cav = us.filter(u => u.k === 'cav'), inf = us.filter(u => u.k === 'inf');
       if (!cav.length) return;
+      if (rep.plan) {   // 규칙이 있으면 여기서는 노림수(점선)만, 결과는 outcome()이 그린다
+        const ax = cav[0].x0, tx = fx + sgn * 24;
+        for (const top of [true, false]) this.el('path', { d: `M${ax},${top ? 14 : 114}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${top ? 30 : 98}`, class: 'bs-hammer intent' }, this.fx);
+        const ix = inf.length ? inf.reduce((s, u) => s + u.x, 0) / inf.length : 200;
+        label(ix, 62, '모루'); label(tx, 50, '망치?'); return;
+      }
       cav.forEach((u, i) => { const top = u.y0 < 64; u.x = fx + sgn * (26 + (i % 3) * 6); u.y = top ? 22 + (i % 2) * 8 : 106 - (i % 2) * 8; u.rot = sgn * (top ? 40 : -40); this.put(u); });
       const ax = cav[0].x0, tx = fx + sgn * 24;
       for (const top of [true, false]) { const y0 = top ? 14 : 114, y1 = top ? 30 : 98; this.el('path', { d: `M${ax},${y0}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${y1}`, class: 'bs-hammer' }, this.fx); }
@@ -516,6 +525,39 @@ const BattleScene = {
     } else if (name === '궁수 사격') { this.arrows(side, 14); label(side === 'a' ? 60 : 340, 20, '화살비'); }
     else if (name === '지연 후퇴') { us.forEach(u => { u.x -= sgn * 18; this.put(u); }); label(side === 'a' ? 80 : 320, 20, '물러나며 싸움'); }
     else if (name === '정면 돌격') { us.filter(u => u.k !== 'arc').forEach(u => { u.x += sgn * 8; this.put(u); }); label(side === 'a' ? 150 : 250, 20, '돌격'); }
+  },
+  // 전술이 먹혔는지(tactics.js 판정)를 장면에 그린다
+  outcome(side, rep, res) {
+    const sgn = side === 'a' ? 1 : -1, foe = side === 'a' ? 'd' : 'a';
+    const us = this.units[side].filter(u => !u.dead && !u.fled), them = this.units[foe].filter(u => !u.dead && !u.fled);
+    if (!us.length) return;
+    const fx = them.length ? them.reduce((s, u) => s + u.x, 0) / them.length : 200;
+    const good = typeof TAC_GOOD !== 'undefined' && TAC_GOOD[res];
+    const label = (x, y, txt) => { const t = this.el('text', { x, y, class: 'bs-tlabel ' + (good ? 'good' : 'bad') }, this.fx); t.textContent = txt; };
+    const cav = us.filter(u => u.k === 'cav'), inf = us.filter(u => u.k === 'inf'), arc = us.filter(u => u.k === 'arc');
+    const shake = arr => arr.forEach(u => { u.rot = (Math.random() - 0.5) * 50; u.x -= sgn * (4 + Math.random() * 6); this.put(u); });
+    if (res === 'hit' && cav.length && rep.plan[side].k === 'flank') {
+      cav.forEach((u, i) => { const top = u.y0 < 64; u.x = fx + sgn * (26 + (i % 3) * 6); u.y = top ? 22 + (i % 2) * 8 : 106 - (i % 2) * 8; u.rot = sgn * (top ? 40 : -40); this.put(u); });
+      const ax = cav[0].x0, tx = fx + sgn * 24;
+      for (const top of [true, false]) this.el('path', { d: `M${ax},${top ? 14 : 114}Q${(ax + tx) / 2},${top ? -6 : 134} ${tx},${top ? 30 : 98}`, class: 'bs-hammer' }, this.fx);
+      shake(them); label(fx, 50, '망치가 등을 쳤다'); this.dust(fx + sgn * 20, 0, 5);
+    } else if (res === 'screen') {
+      const fc = them.filter(u => u.k === 'cav');
+      cav.forEach((u, i) => { const top = u.y0 < 64; u.x = 200 - sgn * 10 + (i % 3) * 4; u.y = top ? 14 + (i % 2) * 6 : 114 - (i % 2) * 6; this.put(u); });
+      fc.forEach((u, i) => { const top = u.y0 < 64; u.x = 200 + sgn * 6 - (i % 3) * 4; u.y = top ? 16 : 112; this.put(u); });
+      label(200, 34, '기병끼리 엉킴'); this.dust(200, 0, 3);
+    } else if (res === 'closed') { label(cav.length ? cav[0].x : 200, 30, '날개가 막힘'); }
+    else if (res === 'anvil') { shake(inf); label(inf.length ? inf[0].x : 200, 62, '모루가 밀림'); }
+    else if (res === 'hit') { label(fx, 20, '옆구리를 쳤다'); shake(them); }
+    else if (res === 'found') { shake(us.filter((u, i) => i % 3 === 0)); label(fx, 20, '매복이 들킴'); }
+    else if (res === 'hold') { label(inf.length ? inf[0].x : 200, 18, '방패벽이 버팀'); }
+    else if (res === 'wrapped') { them.filter(u => u.k === 'cav').forEach((u, i) => { u.x = (inf[0] ? inf[0].x : 200) - sgn * 20; u.y = i % 2 ? 10 : 118; this.put(u); }); label(200, 18, '둘러싸임'); }
+    else if (res === 'rain') { this.arrows(side, 18); label(side === 'a' ? 70 : 330, 20, '쏟아지는 화살'); }
+    else if (res === 'cut') { shake(arc); label(arc.length ? arc[0].x : 200, 20, '궁수 줄이 뚫림'); }
+    else if (res === 'shock') { shake(them); label(fx, 20, '대열이 찢김'); this.dust(fx, 0, 4); }
+    else if (res === 'stuck') { us.forEach(u => { u.x -= sgn * 6; this.put(u); }); label(side === 'a' ? 150 : 250, 20, '돌격이 꺾임'); }
+    else if (res === 'deep') { label(side === 'a' ? 80 : 320, 20, '끌려다니는 적'); shake(them); }
+    else if (res === 'pinned') { label(side === 'a' ? 80 : 320, 20, '등을 진 싸움'); }
   },
   put(u) { u.g.style.transform = `translate(${u.x.toFixed(1)}px,${u.y.toFixed(1)}px) rotate(${u.rot.toFixed(0)}deg)`; },
   // 살아남은 몫에 맞춰 덩이를 쓰러뜨린다
@@ -552,6 +594,7 @@ const BattleScene = {
     if (st.k === 'meet' && rep.surprise) this.dust(rep.surprise === 'att' ? 150 : 250, 0, 4);
     if (st.k === 'ranged') { this.arrows('a', 10); this.arrows('d', 10); this.kill('a', p.lossA || 0); this.kill('d', p.lossD || 0); }
     if (st.k === 'tac') { this.tactic('a', rep, 'tac'); this.tactic('d', rep, 'tac'); this.tacDone = false; }
+    if (st.k === 'tacfx') this.outcome(p.side, rep, p.res);
     if (st.k === 'melee') {
       const r = p.A / Math.max(1, p.D), shift = clamp((r - 1) * 35, -45, 45);
       this.front(shift, 5); this.dust(200 + shift, 0, 8);

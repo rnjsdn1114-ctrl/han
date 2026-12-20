@@ -10,7 +10,8 @@ Object.assign(UI, {
         <div class="kv"><span>병력</span><b>${fmt(start)}명</b></div>
         <div class="small muted">${unitsText(s.start)}${g ? ` · 수비대 ${fmt(g)}` : ''}</div>
         <div class="kv"><span>지휘관</span><b>${s.cmd ? `${esc(s.cmd.name)} <small>무${s.cmd.mu}·전${s.cmd.tac}·기${s.cmd.mob} · ${s.cmd.pers}</small>` : (isAtt || s.armies.length ? '<span class="neg">없음 (×0.85)</span>' : '수비대')}</b></div>
-        <div class="kv"><span>전술</span><b class="${rep.tacWin === (isAtt ? 'att' : 'def') ? 'pos' : ''}">${esc(s.tactic || '-')}${rep.tacWin === (isAtt ? 'att' : 'def') ? ' ✔ 상성 우세 ×1.2' : ''}</b></div>
+        <div class="kv"><span>전술</span><b class="${rep.tacWin === (isAtt ? 'att' : 'def') ? 'pos' : ''}">${esc(s.tactic || '-')}${rep.tacWin === (isAtt ? 'att' : 'def') ? ` ✔ 상성 우세 ×${rep.plan ? TAC_READ : TAC_WIN}` : ''}</b></div>
+        ${rep.plan && rep.plan[isAtt ? 'a' : 'd'].say ? `<div class="small ${TAC_GOOD[rep.plan[isAtt ? 'a' : 'd'].res] ? 'pos' : 'neg'}">${TAC_GOOD[rep.plan[isAtt ? 'a' : 'd'].res] ? '✔' : '✘'} ${esc(rep.plan[isAtt ? 'a' : 'd'].say)}</div>` : ''}
         <div class="mods">${s.mods.map(m => `<div><span>${esc(m.l)}</span><b class="${m.v >= 1 ? 'pos' : 'neg'}">×${m.v.toFixed(2)}</b></div>`).join('')}</div>
         <div class="kv"><span>사기</span><b>${s.morale[0]} → ${s.morale[1]}</b></div>
         <div class="kv"><span>생존</span><b>${fmt(end)}명</b></div></div>`;

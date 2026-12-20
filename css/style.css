@@ -665,3 +665,6 @@ svg.still .bfx * { animation: none !important; }
 .bt .cost .lack { color: #f08a7a; font-weight: 600; }
 .bh { margin: 8px 0 4px; } .bh small { font-weight: normal; margin-left: 4px; }
 .mapq { font-size: 9px; }
+.bs-tlabel.good { fill: #c8ffb0; }
+.bs-tlabel.bad { fill: #ffb0a0; }
+.bs-hammer.intent { opacity: .45; }
