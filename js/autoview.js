@@ -48,7 +48,7 @@ Object.assign(UI, {
       <details class="civ" open><summary>⚔ 군사 상비 명령</summary>
         <div class="kv"><span>상비 병력 목표 (인구 대비 %, 0이면 끔)</span><b>${num('troopPct', 0, 15, 0.5)}</b></div>
         <div class="kv"><span>보충 병종</span><b><select onchange="UI.autoSet('unit', this.value)">${units.map(u => opt(A.unit, u, UNITS[u].name)).join('')}</select></b></div>
-        <p class="small muted">현재 병력 ${fmt(f.troops || 0)}명 / 목표 ${fmt(totalPop(f) * A.troopPct / 100)}명. 모자라면 수도의 멈춰 있는 군대에 해마다 최대 300명씩 보충합니다(동원 한도·식량·재화 수지가 허락할 때).</p>
+        <p class="small muted">현재 병력 ${fmt(f.troops || 0)}명 / 목표 ${fmt(totalPop(f) * A.troopPct / 100)}명. 모자라면 손으로 모집할 때와 같이 여러 직할 취락에서 취락별 동원 한도까지 보충합니다(나라 전체 한도·식량·재화 수지가 허락할 때).</p>
         ${chk('generals', '150명 이상 군대에 지휘관 자동 임명')}<br>${chk('reward', '충성 35 미만 지휘관에게 하사품')}
       </details>
       <details class="civ" open><summary>🤝 외교적 통합</summary>

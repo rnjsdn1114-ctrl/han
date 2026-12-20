@@ -82,14 +82,43 @@ function setDest(aid, dest, now) {
   const r = G.regions[dest], hostile = !r.wild && ctlOf(r) !== a.fid && !(ctlOf(r) && rel(a.fid, ctlOf(r)).alliance);
   return { ok: true, msg: `${a.name} → ${r.name} ${hostile ? '공격' : '이동'} (${etaText(a, p.path)})`, hostile };
 }
-function levyCap(f, r) { return Math.floor(r.pop * (STAGES[f.stage].levy + fx(f, 'levy'))); }
+// 동원 기준은 플레이어·AI·위임(auto.js)이 모두 같다: 취락별 연간 한도 + 나라 전체 상한.
+function levyRate(f) { return STAGES[f.stage].levy + fx(f, 'levy'); }
+function levyCap(f, r) { return Math.floor(r.pop * levyRate(f)); }
 function levyLeft(f, r) { return Math.max(0, levyCap(f, r) - (r.levyYear === G.year ? r.levied : 0)); }
+// 나라 전체 무리한 동원 제한: 병력이 총인구 × 동원율 × 2를 넘지 않는다 (한 해 한도의 두 해치)
+const NATION_LEVY_MUL = 2;
+function nationLevyLeft(f) {
+  const troops = armiesOf(f.id).reduce((s, a) => s + armySize(a), 0);
+  return Math.max(0, Math.floor(totalPop(f) * levyRate(f) * NATION_LEVY_MUL) - troops);
+}
+// 여러 직할 취락을 돌며 n명까지 모집한다 (손으로 취락마다 누르는 것과 같은 결과).
+// 이미 군대가 있는 취락을 먼저, 그다음 남은 한도가 큰 순. 반환: 실제 모집 인원
+function recruitAcross(fid, u, n, opt = {}) {
+  const f = G.factions[fid], minChunk = opt.minChunk || 50;
+  const hasArmy = r => armiesAt(r.id, fid).some(a => !a.dest && !a.levyOf);
+  const regs = owned(fid).filter(r => levyLeft(f, r) >= minChunk)
+    .sort((a, b) => (hasArmy(b) - hasArmy(a)) || (levyLeft(f, b) - levyLeft(f, a)));
+  let got = 0; const msgs = [];
+  for (const r of regs) {
+    const want = Math.min(n - got, levyLeft(f, r), nationLevyLeft(f));
+    if (want < minChunk) break;
+    if (opt.afford && !opt.afford(UNITS[u].cost, want / 100)) break;
+    const arm = armiesAt(r.id, fid).filter(a => !a.dest && !a.levyOf).sort((x, y) => armySize(y) - armySize(x))[0];
+    const res = recruit(fid, r.id, u, want, arm && arm.id);
+    if (!res.ok) break;
+    got += want; msgs.push(res.msg);
+  }
+  return { n: got, msgs };
+}
 function recruit(fid, rid, u, n, aid) {
   const f = G.factions[fid], r = G.regions[rid], U = UNITS[u];
   if (r.owner !== fid) return { ok: false, msg: '직접 지배하는 취락에서만 모집할 수 있습니다.' };
   if (U.tech && !hasTech(f, U.tech)) return { ok: false, msg: `${U.name}: '${TECH_BY[U.tech].name}' 기술이 필요합니다.` };
   n = Math.min(n, levyLeft(f, r));
-  if (n < 10) return { ok: false, msg: `올해 이 취락의 동원 한도를 넘었습니다 (인구의 ${Math.round((STAGES[f.stage].levy + fx(f, 'levy')) * 100)}%).` };
+  if (n < 10) return { ok: false, msg: `올해 이 취락의 동원 한도를 넘었습니다 (인구의 ${Math.round(levyRate(f) * 100)}%).` };
+  n = Math.min(n, nationLevyLeft(f));
+  if (n < 10) return { ok: false, msg: `나라 전체 동원 한도에 닿았습니다 (병력 ≤ 총인구의 ${Math.round(levyRate(f) * NATION_LEVY_MUL * 100)}%).` };
   if (!canAfford(f, U.cost, n / 100)) return { ok: false, msg: '자원이 부족합니다.' };
   pay(f, U.cost, n / 100);
   if (r.levyYear !== G.year) { r.levyYear = G.year; r.levied = 0; }
