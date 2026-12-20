@@ -49,7 +49,7 @@ const PIX = (() => {
   const HOUSE = {
     o: P('#241b13'), R: P('#dcba70'), r: P('#b48e50'), s: P('#76583a'), e: P('#2c2219'), w: P('#7a6248'), W: P('#93795a'), d: P('#2a2119'), p: P('#5a4030'),
     t: P('#5f686e'), T: P('#454c52'), k: P('#30363b'), b: P('#8b877c'), B: P('#6e6a61'), c: P('#8a5a40'), C: P('#5a6270'), m: P('#7d7a72'),
-    f: P('#d8701f'), F: P('#f0b040'), g: P('#8e8a83'), G: P('#b3afa7'), n: P('#c9a65a'), y: P('#3a2c20'), Y: P('#5f4630'),
+    f: P('#d8701f'), F: P('#f0b040'), a: P('#3a322b'), g: P('#8e8a83'), G: P('#b3afa7'), n: P('#c9a65a'), y: P('#3a2c20'), Y: P('#5f4630'),
   };
 
   // ---------- 스프라이트 ----------
@@ -64,6 +64,9 @@ const PIX = (() => {
     stall: ['ccccc', 'cCcCc', '.p.p.'], stall2: ['CCCCC', 'CcCcC', '.p.p.'],
     kiln: ['.g.', 'ggg', 'gmg', 'mdm'], furnace: ['.mm.', 'mFfm', 'mfFm', 'mmmm'],
     boat: ['.....p', 'yyyyyY', '.yYYy.'],
+    // 전쟁의 흔적: 무너진 집(돌·꺾인 서까래), 불탄 집(검은 기둥과 재)
+    rubble: ['.e...', '.re.m', 'gmeBg'], rubble2: ['..r..', '.e.em', 'mBgmg'],
+    burnt: ['.e.e..', 'ee.ee.', 'aaaaaa'],
   };
 
   // ---------- 정적 층 ----------
@@ -146,7 +149,12 @@ const PIX = (() => {
       if (ok && path.length > 12) for (const p of path) if (isLand(p) && !isRiver(p)) stream[p] = 1;
     }
     // 바다 쪽 하천 끝: 강 마스크는 육지 안에서만 쓴다
-    S = { land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
+    // 기복: 주변 평균보다 높으면 능선(+), 낮으면 골짜기(-). 능선 밝은 선·골짜기 그늘에 쓴다
+    const relief = new Float32Array(N);
+    { const tmp = new Float32Array(N), R = 7, E0 = i => elev[i] < 0 ? 0 : elev[i];
+      for (let y = 0; y < H; y++) { let acc = 0; for (let x = -R; x < W + R; x++) { const xa = x + R, xr = x - R - 1; if (xa >= 0 && xa < W) acc += E0(y * W + xa); if (xr >= 0 && xr < W) acc -= E0(y * W + xr); if (x >= 0 && x < W) tmp[y * W + x] = acc / (2 * R + 1); } }
+      for (let x = 0; x < W; x++) { let acc = 0; for (let y = -R; y < H + R; y++) { const ya = y + R, yr = y - R - 1; if (ya >= 0 && ya < H) acc += tmp[ya * W + x]; if (yr >= 0 && yr < H) acc -= tmp[yr * W + x]; if (y >= 0 && y < H) { const i = y * W + x; relief[i] = elev[i] < 0 ? 0 : elev[i] - acc / (2 * R + 1); } } } }
+    S = { relief, land, foreign, riverA, seaDist, coastDist, elev, shade, forest, marsh, south, rivD, rid, stream, ids, seeds, isLand, isRiver, riverPolys };
     // 산 봉우리 자리 (지역 극대값) · 나무 자리 (지터 격자)
     const mts = [];
     for (let y = 4; y < H - 4; y += 6) for (let x = 4; x < W - 4; x += 6) {
@@ -200,6 +208,8 @@ const PIX = (() => {
     if (e > 0.45) v = blendP(v, [70, 84, 96], Math.min(0.16, (e - 0.45) * 0.4));
     return v;
   }
+  // 바탕은 채도를 조금 낮춘 흙빛으로: 집·논밭·국경 같은 도트 사물이 또렷이 떠 보이게
+  const desat = v => { const [r, g, b] = unpack(v), l = r * 0.3 + g * 0.55 + b * 0.15; return pack([r, g, b].map(c => Math.round(c + (l - c) * 0.16 + (c < 128 ? -3 : 0)))); };
   const lvl = (v, x, y, n = 4) => Math.min(n - 1, Math.floor(v * n + (dith(x, y) - 0.5)));
   function snowLine(i, season) { const s = S.south[i]; return season === 3 ? 0.3 + 0.45 * s : season === 0 ? 0.84 + 0.3 * s : season === 2 ? 0.95 + 0.2 * s : 1.3; }
 
@@ -229,11 +239,16 @@ const PIX = (() => {
         const nz = fbm(x / 14, y / 7, 43); if (k > 2 && k < 7 && nz > 0.66 && ((x + y) & 1)) k--;
         if (d >= 2 && d < 3.5 && hash(x, y, 44) < 0.35) { buf[i] = PAL.foam; continue; }
         buf[i] = PAL.sea[k]; if (k <= 4 && hash(x >> 1, y, 45) < 0.004) buf[i] = PAL.sea[k + 2];
+        if (d0 < 26) buf[i] = blendP(buf[i], [92, 150, 138], 0.3 * Math.pow(1 - d0 / 26, 1.5) * (0.8 + 0.4 * dith(x, y)));                       // 얕은 물: 옅은 청록
+        else if (k >= 3 && k <= 5 && y % 5 === 0 && (x + ((y / 5) | 0) * 7) % 13 < 2 && fbm(x / 18, y / 18, 47) > 0.5) buf[i] = PAL.sea[k + 1];   // 잔물결
+        // 갯벌: 서해·남해의 낮은 바닷가 (만조선 바깥 얕은 곳에 진흙빛)
+        if (d0 < 7 && x < W * 0.5 && !foreign[i] && fbm(x / 10, y / 10, 48) > 0.55 - 0.03 * (7 - d0) && season !== 3) { const m = 1 - d0 / 7; if (dith(x, y) < m * 1.4) buf[i] = blendP(buf[i], hash(x, y, 49) < 0.2 ? [96, 112, 104] : [112, 100, 78], 0.55 + 0.3 * m); }
         // 물가 그늘: 북서쪽 빛을 받은 땅이 남동쪽 물에 드리우는 그림자 (뭍이 물 위로 솟아 보이게)
         if (d0 < 6 && x > 2 && y > 2 && (isLand(i - W - 1) || isLand(i - 2 * W - 2) || isLand(i - 3 * W - 2))) buf[i] = blendP(buf[i], [8, 16, 24], 0.32);
         continue;
       }
-      if (isRiver(i)) { const cold = season === 3 && south[i] < 0.45; buf[i] = (cold ? PAL.ice : PAL.river)[hash(x, y, 46) < 0.15 ? 2 : (x + y) & 1 ? 1 : 0]; continue; }
+      if (isRiver(i)) { const cold = season === 3 && south[i] < 0.45; const ed = !isRiver(i - 1) || !isRiver(i - W);   // 북서쪽 기슭에 그늘
+        buf[i] = cold ? PAL.ice[hash(x, y, 46) < 0.15 ? 2 : (x + y) & 1] : ed ? PAL.river[0] : (x + 2 * y) % 9 === 0 && hash(x, y, 46) < 0.6 ? P('#6f9ea2') : PAL.river[(x + y) & 1 ? 1 : 2]; continue; }
       if (stream[i]) { buf[i] = season === 3 && south[i] < 0.5 ? PAL.ice[1] : PAL.river[1]; continue; }
       const e = elev[i], sh = S.shade[i], mtn = sstep(0.55, 0.72, e + (fbm(x / 9, y / 9, 47) - 0.5) * 0.1);
       let r;
@@ -244,7 +259,17 @@ const PIX = (() => {
       else r = fbm(x / 26, y / 26, 52) > 0.55 ? PAL.meadow[season] : PAL.grass[season];
       // 남쪽 겨울: 눈이 드문드문
       if (season === 3 && r !== PAL.snow && r !== PAL.rock) { const cover = clamp01(1.25 - 1.35 * south[i] + e * 0.6); if (fbm(x / 9, y / 9, 53) * 0.6 + dith(x, y) * 0.4 < cover) { buf[i] = PAL.snow[lvl(sh, x, y)]; continue; } }
-      { const v2 = sh * 1.1 - 0.05 + (fbm(x / 16, y / 16, 54) - 0.5) * 0.3 + (hash(x, y, 57) - 0.5) * 0.08; buf[i] = lightTint(r[Math.min(3, Math.max(0, Math.floor(v2 * 4 + (dith(x, y) - 0.5) * 0.45)))], sh, e); }
+      { const rl = S.relief[i], v2 = sh * 1.25 - 0.12 + rl * 2.2 + (fbm(x / 16, y / 16, 54) - 0.5) * 0.26 + (hash(x, y, 57) - 0.5) * 0.08;
+        let v = lightTint(r[Math.min(3, Math.max(0, Math.floor(v2 * 4 + (dith(x, y) - 0.5) * 0.45)))], sh, e);
+        // 골짜기·낮은 들은 살짝 그늘지고, 산 능선은 해 받는 쪽에 밝은 등줄기
+        if (rl < -0.012) v = blendP(v, SHADOW, Math.min(0.28, -rl * 5));
+        else if (rl > 0.03 && e > 0.4 && sh > 0.5 && hash(x, y, 58) < 0.55) v = blendP(v, r === PAL.snow ? [250, 250, 245] : [222, 206, 160], Math.min(0.35, (rl - 0.03) * 6));
+        else if (rl > 0.045 && e > 0.5 && sh < 0.45) v = blendP(v, [30, 28, 34], 0.3);   // 그늘진 바위 등성이
+        // 숲 가장자리: 관목·풀결 점
+        if (r !== PAL.snow && S.forest[i] > 0.22 && S.forest[i] < 0.5 && season !== 3 && hash(x, y, 59) < 0.07) v = (season === 2 ? PAL.autumn[3] : PAL.leaf[1])[hash(x, y, 60) < 0.5 ? 1 : 2];
+        // 물가는 강보다 살짝 높아 보이게: 강 바로 옆 땅에 그늘진 둑
+        if (S.rivD[i] < 1.6 && !isRiver(i)) v = blendP(v, [40, 34, 24], 0.3);
+        buf[i] = desat(v); }
       if (r === PAL.marsh[season]) { const w = fbm(x / 4, y / 3, 55); if (w > 0.62) buf[i] = season === 3 ? PAL.ice[0] : PAL.river[w > 0.7 ? 1 : 0]; else if (hash(x, y, 56) < 0.06 && season !== 3) buf[i] = PAL.dry[2][1]; }
     }
   }
@@ -278,6 +303,9 @@ const PIX = (() => {
       const R = (paddy ? PAL.paddy : PAL.dry)[wk === 'drought' && season < 3 ? 2 : season];
       const bund = y % 5 === 0 || (x + off) % 7 === 0;
       let v = R[h < 0.33 ? 0 : h < 0.66 ? 1 : 2];
+      const h2 = hash(px, py, 66);
+      if (season < 3 && !paddy && h2 < 0.14) v = blendP(PAL.dry[0][1], [120, 98, 66], 0.3);           // 쉬는 밭: 갈아엎은 흙
+      else if (season === 1 && h2 > 0.86) v = blendP(v, [196, 176, 92], 0.3);                          // 일찍 익는 뙈기
       if (bund) v = season === 3 && S.south[i] < 0.6 ? PAL.snow[2] : blendP(R[0], season === 2 ? [110, 96, 56] : [78, 100, 52], 0.5);   // 두렁: 풀이 난 둑
       else if (wk === 'drought' && season < 3 && hash(x, y, 65) < 0.18) v = PAL.dry[0][0];                 // 가뭄: 갈라진 흙
       else if (!paddy && season < 2 && (y & 1)) v = R[0];
@@ -350,6 +378,8 @@ const PIX = (() => {
       // 밥 짓는 연기: 굶주리는 해에는 오르지 않는다. 겨울엔 더 많은 집에서
       const s = SPR[kind], hungry = f && f.famine, sm = !hungry && kind !== 'tile' && hash(idx, 11, r.id.length) < (season === 3 ? 0.45 : 0.22);
       add(kind, x - (s[0].length >> 1), y - s.length + 1, sm ? { smoke: 3, sw: s[0].length } : null); }
+    // 무너진 취락: 잃은 인구만큼 무너진 집터가 남는다 (인구를 되찾으면 사라짐)
+    { const lost = ruinLost(r); if (lost > 0.05) for (let j = 0, m = Math.max(1, Math.min(6, Math.round(lost * 8))); j < m; j++) { const [x, y] = take(); add(j & 1 ? 'rubble2' : 'rubble', x - 2, y - 2); } }
     if (bl(r, 'altar')) { const a = -0.9 + hash(1, 2, 3); add('sotdae', Math.round(cx + Math.cos(a) * (outer + 5)), Math.round(cy + Math.sin(a) * (outer + 5)) - 8); }
     // 방어 시설: 목책(1단계) → 토성(2단계 이상)
     const wl = bl(r, 'walls');
@@ -409,6 +439,38 @@ const PIX = (() => {
   // ---------- 칸의 표시 서명: 그림을 바꾸는 값이 달라졌을 때만 다시 칠한다 ----------
   const BLD = ['market', 'granary', 'workshop', 'smelter', 'altar', 'walls', 'port', 'irrigation', 'road'];
   function roadOK(r, q) { if (!q || q.wild || r.wild) return false; const ca = ctlOf(r), cb = ctlOf(q); return !!(ca && ca === cb) || !!(bl(r, 'road') || bl(q, 'road')); }
+  // ---------- 전쟁의 흔적 (도트) ----------
+  // 규칙이 남긴 기록(G.scars의 불탄 마을·망친 들, r.ruin)만 읽는다. 해가 갈수록 옅어지고 풀이 덮는다
+  const scarYears = () => (typeof WARMAP !== 'undefined' ? WARMAP.scarYears : 8);
+  const scarFade = e => clamp01(1 - (G.year - e.yr) / (scarYears() + 1));
+  function scarsOf(id) {
+    const out = [], Y = scarYears(); if (!G.scars) return out;
+    for (const e of G.scars) if (e.rid === id && (e.k === 'burn' || e.k === 'field') && G.year - e.yr <= Y && G.year >= e.yr) out.push(e);
+    return out;
+  }
+  const ruinLost = r => r.ruin && !r.wild && r.ruin.pop0 > 0 ? clamp01(1 - r.pop / r.ruin.pop0) : 0;
+  function scarSig(r) { return scarsOf(r.id).map(e => e.k[0] + (G.year - e.yr) + (e.px != null ? Math.round(e.px * 4) : '')).join(',') + (ruinLost(r) > 0.05 ? 'R' + Math.round(ruinLost(r) * 6) : ''); }
+  // 망친 들: 이 칸의 논밭을 검게 탄 그루터기와 짓밟힌 줄로
+  const ASH = [[34, 27, 21], [58, 44, 31], [86, 68, 46]];
+  function paintFieldScars(fieldSet, ks) {
+    const f = {}; for (const k of ks) { let m = 0; for (const e of scarsOf(S.ids[k])) if (e.k === 'field') m = Math.max(m, scarFade(e)); if (m) f[k] = m; }
+    for (const [i, , k] of fieldSet) { const t = f[k]; if (!t) continue; const x = i % W, y = (i / W) | 0; if (!inClip(x, y)) continue;
+      const h = hash(x, y, 141); if (h > 0.25 + 0.7 * t) continue;
+      const c = (x + y) % 4 === 0 ? ASH[0] : ASH[h < 0.4 ? 1 : 2]; buf[i] = blendP(buf[i], c, 0.35 + 0.5 * t); }
+  }
+  // 불탄 마을: 잿더미 얼룩 + 검은 기둥. 그해에는 불씨, 두 해까지는 연기
+  function paintBurns(ks, list) {
+    for (const k of ks) { const r = G.regions[S.ids[k]];
+      for (const e of scarsOf(r.id)) { if (e.k !== 'burn') continue; const t = scarFade(e), age = G.year - e.yr;
+        const c = GEO.center[r.id], cx = Math.round((e.px != null ? e.px : c[0] + 5) / T), cy = Math.round((e.py != null ? e.py : c[1] + 4) / T), rx = 6, ry = 4;
+        for (let y = cy - ry; y <= cy + ry; y++) for (let x = cx - rx; x <= cx + rx; x++) { if (!inClip(x, y)) continue; const i = y * W + x; if (!S.isLand(i) || S.isRiver(i)) continue;
+          const d = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2); if (d > 1) continue;
+          if ((d < 0.55 || dith(x, y) < (1 - d) * 2.2) && hash(x, y, 142) < 0.35 + 0.65 * t) buf[i] = blendP(buf[i], ASH[hash(x, y, 143) < 0.5 ? 0 : 1], 0.45 + 0.45 * t); }
+        if (t > 0.3) list.push({ spr: 'burnt', x: cx - 3, y: cy - 2, z: cy, ember: age < 1 });
+        if (age < 1) for (let j = 0; j < 4; j++) { const ex = cx - 3 + Math.floor(hash(j, cx, 144) * 7), ey = cy - 1 + Math.floor(hash(j, cy, 145) * 3); put(ex, ey, j & 1 ? HOUSE.f : HOUSE.F); }
+        if (age < 2) list.push({ smokeCol: 1, x: cx, y: cy - 3, z: cy + 0.5, n: age < 1 ? 7 : 4 });
+      } }
+  }
   function sigOf(k, mode, fr) {
     const r = G.regions[S.ids[k]]; if (!r) return '-';
     const life = mode !== 'nature', c = ctlOf(r), f = r.owner ? G.factions[r.owner] : null;
@@ -418,7 +480,7 @@ const PIX = (() => {
       s += '|' + (r.wild ? 'w' : '') + houseCount(mainPop(r)) + '/' + tierOf(r) + '/' + (advOf(f) ? 1 : 0) + (f && f.famine ? 'F' : '') + (f && f.capital === r.id ? 'c' + (f.isState ? 1 : 0) : '') +
         '|' + BLD.map(b => bl(r, b) || 0).join('') + '|' + fieldCount(r, k) + '|' + (wk === 'flood' || wk === 'drought' ? wk : '') +
         '|' + (r.vil || []).map(v => Math.round(v.x * 4) + ',' + Math.round(v.y * 4) + ':' + vilHuts(r, v)).join(';') +
-        '|' + GEO.adj[r.id].filter(nb => roadOK(r, G.regions[nb]) || roadOK(G.regions[nb] || {}, r)).sort().join(',');
+        '|' + GEO.adj[r.id].filter(nb => roadOK(r, G.regions[nb]) || roadOK(G.regions[nb] || {}, r)).sort().join(',') + '|' + scarSig(r);
     }
     if (mode === 'political') s += '|' + (c ? c + G.factions[c].color + (r.owner ? '' : 's') : '') + '|' + GEO.adj[r.id].map(nb => { const q = G.regions[nb]; return q ? ctlOf(q) || '' : ''; }).join(',') + (f && f.capital === r.id ? '*' : '');
     return s;
@@ -451,7 +513,9 @@ const PIX = (() => {
       for (const k of ks) { const r = G.regions[S.ids[k]], irr = bl(r, 'irrigation') > 0, c = cores[k];
         for (const i of fieldsFor(r, k, c ? (c.outer + 4.5) * T : 0)) { if (occ[i]) continue; fieldSet.push([i, irr, k]); occ[i] = 1; } }
       paintFields(season, fieldSet, k2w);
+      paintFieldScars(fieldSet, ks);
       paintWater(k2w, season);
+      paintBurns(ks, list);
       // 길: 같은 세력의 이웃 취락 사이. 도로 시설이 있으면 큰길
       const done = new Set();
       for (const k of ks) { const r = G.regions[S.ids[k]]; if (r.wild) continue;
@@ -469,8 +533,10 @@ const PIX = (() => {
       if (o2.mt) mountainSprite(o2.mt, season);
       else if (o2.tree) treeSprite(o2.tree, season);
       else if (o2.ring) drawRing(o2, season);
+      else if (o2.smokeCol) { for (let j = 0; j < o2.n; j++) { const sx = o2.x + Math.round(Math.sin(j * 0.9) * (j / 3)), sy = o2.y - j * 2; put(sx, sy, SMOKE[Math.min(2, j >> 1)]); if (j > 2) put(sx + 1, sy, SMOKE[2]); } }
       else if (o2.pier) { pline([o2.pier[0] + (o2.pier[2] - o2.pier[0]) * 0.6, o2.pier[1] + (o2.pier[3] - o2.pier[1]) * 0.6], [o2.pier[2] + 2, o2.pier[3] + 1], (x, y) => { put(x, y, PAL.bridge[1]); put(x, y + 1, PAL.bridge[0]); }); }
       else if (o2.spr === 'flag') { for (let k = 0; k < 7; k++) put(o2.x, o2.y + k, HOUSE.y); const fc = pack(o2.color), fd = pack(mixc(o2.color, [0, 0, 0], 0.35)); for (let k = 0; k < 4; k++) { put(o2.x + 1 + k, o2.y, fc); put(o2.x + 1 + k, o2.y + 1, k === 3 ? fd : fc); put(o2.x + 1 + k, o2.y + 2, fd); } }
+      else if (o2.spr === 'burnt') { blit(SPR.burnt, o2.x, o2.y, ch => ch === 'e' ? (o2.ember && hash(o2.x, o2.y, 146) < 0.5 ? HOUSE.f : HOUSE.e) : HOUSE[ch]); }
       else { const tone = hash(o2.x, o2.y, 90); if (o2.spr !== 'sotdae') { shadow(SPR[o2.spr], o2.x, o2.y); outline(SPR[o2.spr], o2.x, o2.y); } blit(SPR[o2.spr], o2.x, o2.y, (ch, r) => { const v = SPR_COLOR(season, ch, r); return (ch === 'R' || ch === 'r' || ch === 's') && v === HOUSE[ch] ? (tone < 0.3 ? blendP(v, [70, 60, 40], 0.25) : tone > 0.75 ? blendP(v, [210, 190, 140], 0.18) : v) : v; });
         if (o2.smoke === 3) { const cx = o2.x + o2.sw - 2; put(cx, o2.y - 1, SMOKE[0]); put(cx + 1, o2.y - 3, SMOKE[1]); put(cx, o2.y - 5, SMOKE[2]); }
         else if (o2.smoke) for (let k = 0; k < 4; k++) put(o2.x + 1 + (k & 1), o2.y - 2 - k * 2, o2.smoke === 2 && k === 0 ? HOUSE.F : HOUSE[k < 2 ? 'g' : 'G']); }
@@ -500,7 +566,14 @@ const PIX = (() => {
 
   // ---------- 바깥에서 쓰는 부분 ----------
   // 화면에 붙은 캔버스 하나와, 마지막으로 칠한 상태(계절·모드·칸 서명)를 기억한다
-  let cv = null, g2 = null, img = null, last = null;
+  let cv = null, g2 = null, img = null, last = null, diffs = [];
+  // 범례용: 스프라이트 하나를 작은 캔버스로 (실제 지도와 같은 색)
+  function icon(name, z = 3) {
+    const rows = SPR[name], h = rows.length, w = Math.max(...rows.map(r => r.length)), c = document.createElement('canvas'); c.width = w * z; c.height = h * z;
+    const g = c.getContext('2d');
+    for (let y = 0; y < h; y++) for (let x = 0; x < rows[y].length; x++) { const ch = rows[y][x]; if (ch === '.') continue; const v = HOUSE[ch]; if (v == null) continue; const [R, G2, B] = unpack(v); g.fillStyle = `rgb(${R},${G2},${B})`; g.fillRect(x * z, y * z, z, z); }
+    return c.toDataURL();
+  }
   function attach(parent) {
     cv = document.createElement('canvas'); cv.id = 'pixmap'; cv.width = W; cv.height = H; cv.setAttribute('aria-hidden', 'true');
     parent.insertBefore(cv, parent.firstChild); g2 = cv.getContext('2d');
@@ -512,9 +585,19 @@ const PIX = (() => {
     if (!S) build();
     const t0 = performance.now();
     const fr = forestFrac(), sig = S.ids.map((id, k) => sigOf(k, mode, fr[k]));
+    // 무엇이 바뀌었나: 집·논밭·숲·성벽·집터를 지난번 그림과 견준다 (지도에 잠깐 띄우는 변화 표시용)
+    const sum = S.ids.map((id, k) => { const r = G.regions[id]; if (!r || r.wild) return null; return [houseCount(mainPop(r)), fieldCount(r, k), tierOf(r), bl(r, 'walls') || 0, Math.round(fr[k] * 40), Math.round(ruinLost(r) * 6)]; });
+    diffs = [];
+    if (last && last.sum && mode !== 'nature') for (let k = 0; k < sum.length; k++) { const a = last.sum[k], b = sum[k]; if (!a || !b) continue;
+      const p = [], d = (j, name, up) => { const v = b[j] - a[j]; if (v) p.push({ t: `${name} ${v > 0 ? '+' : '−'}${Math.abs(v)}`, up: up ? v > 0 : v < 0 }); };
+      d(0, '집', 1); d(1, '논밭', 1); if (b[2] !== a[2]) p.push({ t: b[2] > a[2] ? '마을이 커짐' : '마을이 줄어듦', up: b[2] > a[2] });
+      if (b[3] !== a[3]) p.push({ t: b[3] > a[3] ? (b[3] >= 2 ? '토성' : '목책') : '성벽 무너짐', up: b[3] > a[3] });
+      if (b[4] < a[4]) p.push({ t: '숲 개간', up: true }); else if (b[4] > a[4]) p.push({ t: '숲이 돌아옴', up: true });
+      if (b[5] > a[5]) p.push({ t: '집터 무너짐', up: false }); else if (b[5] < a[5]) p.push({ t: '다시 지음', up: true });
+      if (p.length) diffs.push({ id: S.ids[k], parts: p }); }
     let dirty;
     if (!last || last.season !== season || last.mode !== mode || o.full) dirty = null;
-    else { dirty = []; for (let k = 0; k < sig.length; k++) if (sig[k] !== last.sig[k]) dirty.push(k); if (!dirty.length) { S.updMs = 0; return 0; } if (dirty.length > 30) dirty = null; }
+    else { dirty = []; for (let k = 0; k < sig.length; k++) if (sig[k] !== last.sig[k]) dirty.push(k); if (!dirty.length) { S.updMs = 0; last.sum = sum; return 0; } if (dirty.length > 30) dirty = null; }
     if (!buf || buf.length !== N) buf = new Uint32Array(N);
     if (!img) img = new ImageData(new Uint8ClampedArray(buf.buffer), W, H);
     if (!dirty) { paintRect([0, 0, W, H], season, mode, fr); if (g2) g2.putImageData(img, 0, 0); }
@@ -524,7 +607,7 @@ const PIX = (() => {
       for (let merged = true; merged;) { merged = false; for (let a = 0; a < rects.length && !merged; a++) for (let b = a + 1; b < rects.length; b++) { const A = rects[a], B = rects[b]; if (A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3]) { rects[a] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; rects.splice(b, 1); merged = true; break; } } }
       for (const r of rects) { paintRect(r, season, mode, fr); if (g2) g2.putImageData(img, 0, 0, r[0], r[1], r[2] - r[0], r[3] - r[1]); }
     }
-    last = { season, mode, sig, port: S.ids.map(id => { const r = G.regions[id]; return !!(r && bl(r, 'port')); }) };
+    last = { season, mode, sig, sum, port: S.ids.map(id => { const r = G.regions[id]; return !!(r && bl(r, 'port')); }) };
     S.updMs = performance.now() - t0;
     return dirty ? dirty.length : -1;
   }
@@ -539,5 +622,5 @@ const PIX = (() => {
   // 한 장으로 그려 돌려준다 (시험·저장용)
   function render(o) { const keepLast = last, keepG = g2; g2 = null; last = null; update(o); last = keepLast; g2 = keepG;
     const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.slice().buffer), W, H), 0, 0); if (cv && keepLast) { last = null; } return c; }
-  return { T, W, H, build, update, place, attach, reset, render, warm, ready: s => !!groundCache[s], get S() { return S; }, get canvas() { return cv; }, houseCount, tierOf, SPR, HOUSE, PAL, FIELD_SHOW };
+  return { icon, get diff() { return diffs; }, T, W, H, build, update, place, attach, reset, render, warm, ready: s => !!groundCache[s], get S() { return S; }, get canvas() { return cv; }, houseCount, tierOf, SPR, HOUSE, PAL, FIELD_SHOW };
 })();

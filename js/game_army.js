@@ -138,7 +138,7 @@ function recordBattle(rep) {
   civBattle(rep); annalBattle(rep);
   const mine = rep.att.fid === G.player || rep.def.fid === G.player;
   const t = `⚔ ${rep.region} 전투: ${rep.att.name} ${fmt(uTot(rep.att.start))}명 vs ${rep.def.name} ${fmt(uTot(rep.def.start) + rep.def.garrison[0])}명 → ${rep.attWin ? '공격측 승리' : '방어측 승리'}${rep.occupied ? ' · 점령' : ''} (손실 ${fmt(rep.lossA)} / ${fmt(rep.lossD)})`;
-  if (mine) { log(t, (rep.attWin === (rep.att.fid === G.player)) ? 'good' : 'bad', null, 'battle', rep.id); G.reportQueue.push(rep.id); }
+  if (mine) { log(t, (rep.attWin === (rep.att.fid === G.player)) ? 'good' : 'bad', null, 'battle', rep.id); if (bigBattle(rep)) G.reportQueue.push(rep.id); }
   else if (rep.occupied) log(t, 'info', null, 'battle', rep.id);
 }
 function occupy(r, fid, quiet) {

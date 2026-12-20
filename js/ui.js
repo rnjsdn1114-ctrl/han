@@ -34,6 +34,7 @@ const UI = {
     $('#motion').onclick = () => this.setMotion(!this.motion());
     if (typeof PIX !== 'undefined') PIX.attach($('#center'));
     $('#pixel').onclick = () => this.setPixel(!this.pixOn());
+    { const b = $('#pixHelp'); if (b) b.onclick = () => this.pixGuide(); }
     $('#pixSeason').onchange = e => { this.pixSea = e.target.value === 'auto' ? null : +e.target.value; this.renderMap(); };
     $('#zoomHome').onclick = () => { const f = G && G.factions[G.player]; if (f && f.capital) MapView.focus(f.capital, 300); };
     document.addEventListener('keydown', e => {
@@ -206,10 +207,11 @@ const UI = {
       for (const a of Object.values(G.armies)) if (sn.locs[a.id]) a.loc = sn.locs[a.id];
       this.renderArmies();
       for (const a of Object.values(G.armies)) if (real[a.id]) a.loc = real[a.id];
-      BattleFX.drawSeason(sn.s);   // 그 계절의 싸움·패주·포위 (battlefx.js)
+      BattleFX.drawSeason(sn.s, sn.marches);   // 그 계절의 진군로·싸움·패주·포위 (battlefx.js, ui_warmap.js)
       const nfx = BattleFX.count(sn.s);
       ban.innerHTML = `<small>${yearStr(year)}</small> ${NAMES[sn.s]}${sn.raids.length ? ` <span class="raid">🔥 가을걷이 피해 ${sn.raids.length}곳</span>` : ''}${BattleFX.banner(sn.s)}`; ban.classList.add('on');
-      i++; timer = setTimeout(step, nfx === 2 ? 1400 : nfx ? 650 : sn.s === 2 && sn.raids.length ? 520 : 340);
+      i++; const mw = typeof WarMap !== 'undefined' ? WarMap.seasonMs : 0;   // 우리 전쟁의 진군이 있으면 화살표가 끝까지 가도록 기다린다
+      timer = setTimeout(step, Math.max(mw, nfx === 2 ? 1400 : nfx ? 650 : sn.s === 2 && sn.raids.length ? 520 : 340));
     };
     step();
   },
