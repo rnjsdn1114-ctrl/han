@@ -44,7 +44,7 @@ const UI = {
     });
     const tabs = [['domestic', '내정'], ['civ', '국가'], ['build', '건설'], ['economy', '경제'], ['military', '군사'], ['diplomacy', '외교'], ['tech', '기술'], ['auto', '위임']];
     $('#tabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
-    $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.render(); });
+    $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.setTab(b.dataset.t); });
     document.querySelectorAll('#logTabs button[data-f]').forEach(b => b.onclick = () => { this.logFilter = b.dataset.f; this.renderBottom(); });
     this.setup();
     if (hasOldSave() && !hasSave()) setTimeout(() => this.toast('칸 경계가 바뀌어(자연경계) 이전 버전 저장은 불러올 수 없습니다. 새 게임을 시작하세요.', 'bad'), 300);
@@ -78,12 +78,15 @@ const UI = {
     if (this.sel) MapView.focus(this.sel, 300);
     if (msg) this.toast(msg, 'good');
   },
+  // 군대 선택은 군사 탭에서만 유지한다: 다른 탭(건설 등)에서 지역을 누르면 군대가 움직이지 않도록
+  setTab(t) { if (t !== 'military') this.clearArmySel(); this.tab = t; this.render(); },
+  clearArmySel() { this.selArmy = null; this.pendingOrder = null; },
   cont() { if (loadGame()) this.enterPlay('불러왔습니다.'); },
 
   // ---------- 상호작용 ----------
   click(id) {
-    const a = this.selArmy && G.armies[this.selArmy];
-    const po = this.pendingOrder;
+    let a = this.selArmy && G.armies[this.selArmy];
+    const po = this.mode === 'play' && this.tab !== 'military' ? (this.pendingOrder = null) : this.pendingOrder;
     if (this.mode === 'play' && po && G.armies[po.aid]) {
       this.pendingOrder = null;
       let target = id;
@@ -97,6 +100,8 @@ const UI = {
       this.sel = id; MapView.focusId = id;
       this.render(); MapView.apply(); return;
     }
+    if (this.mode === 'play' && a && this.tab !== 'military') { this.clearArmySel(); a = null; }
+    if (this.mode === 'play' && a && a.fid === G.player && id === a.loc) { if (a.dest || a.courier) { clearOrder(a.id); a.courier = null; const r = setDest(a.id, a.loc); this.toast(r.msg, 'good'); } this.clearArmySel(); this.sel = id; MapView.focusId = id; this.render(); MapView.apply(); return; }
     if (this.mode === 'play' && a && a.fid === G.player && id !== a.loc) {
       if (!courierDelay(a)) clearOrder(a.id);
       const res = setDest(a.id, id);
@@ -110,6 +115,8 @@ const UI = {
   },
   selectArmy(id) {
     const a = G.armies[id]; if (!a) return;
+    const mine = this.mode === 'play' && this.tab === 'military' && this.selArmy && G.armies[this.selArmy];
+    if (mine && a.fid !== G.player && !this.pendingOrder) return this.click(a.loc);
     if (this.mode === 'play' && a.fid === G.player) { this.selArmy = this.selArmy === id ? null : id; this.tab = 'military'; }
     this.sel = a.loc; MapView.focusId = a.loc;
     this.render();
@@ -149,7 +156,7 @@ const UI = {
     if (act === 'annex') return this.confirm(`${G.factions[t].name}을(를) 병합하시겠습니까? (영향력 ${annexCost(t)})`, () => this.act(doDiplo(G.player, t, 'annex')));
     this.act(doDiplo(G.player, t, act));
   },
-  setDip(id) { this.dipTarget = id; this.tab = 'diplomacy'; this.render(); },
+  setDip(id) { this.dipTarget = id; this.setTab('diplomacy'); },
   research(id) { this.act(setResearch(G.player, id)); },
   stage() { this.act(advanceStage(G.player)); },
   policy(k) { this.act(policy(G.player, k)); },

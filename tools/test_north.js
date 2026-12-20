@@ -161,5 +161,33 @@ console.log('⑨ 고구려·부여의 성격');
   ok('고구려 계열 AI는 해안 세력(옥저)에 어염 공납을 요구한다', e.nb && e.got, e);
 }
 
+console.log('⑥ 북방 확장 · 오부의 연맹 · 사민');
+{
+  const R = fresh();
+  const a = R(`(() => { const ids = REGIONS.filter(d => d.north).map(d => d.id); return { n: ids.length, set: ids.filter(i => !G.regions[i].wild).length, adj: ['tonghua', 'meihekou', 'xianping'].map(i => GEO.adj[i].length) }; })()`);
+  ok('만주 칸이 6곳에서 17곳으로 (취락 13)', a.n === 17 && a.set === 13 && a.adj.every(x => x > 0), a);
+  const b = R(`(() => { const g = Object.values(G.factions).find(f => f.capital === 'huanren'); g.stage = 2;
+    const before = gogCheck(g)[0].v, req0 = northStateReq(g).settlements;
+    for (const id of ['tonghua', 'meihekou']) { const r = G.regions[id]; if (r.owner && r.owner !== g.id) { r.owner = null; } r.subOf = g.id; r.subSince = G.year; }
+    gogFiveYear(g); const y = g.gogFive;
+    for (const id of ['jian']) { const r = G.regions[id]; r.owner = null; r.subOf = g.id; }
+    gogFiveYear(g);
+    G.regions.xianping.owner = null; G.regions.xianping.subOf = g.id;
+    const raw = basisRaw(g), r2 = Object.assign({}, raw); northBasis(g, r2);
+    return { before, y0: y, y: g.gogFive, req: northStateReq(g), req0, dChiefs: +(r2.chiefs - raw.chiefs).toFixed(2), H: historicStatus(g, HISTORIC_STATES.find(h => h.name === '고구려')).n }; })()`);
+  ok('다섯 골짜기 중 3곳으로는 연맹이 맺어지지 않는다', b.y0 == null, b);
+  ok('4곳이면 오부의 연맹: 국가 조건이 가벼워진다 (9→6, 3만→1.5만)', b.y != null && b.req.settlements === 6 && b.req.pop === 15000 && b.req0 === 9, b);
+  ok('연맹은 맹주·결합 바탕을 올린다', b.dChiefs > 0, b);
+  ok('고구려 이름을 북방 칸만으로 채울 수 있다 (5곳)', b.H >= 5, b);
+  const c = R(`(() => { const f = G.factions[G.player] || Object.values(G.factions).find(x => x.capital === 'miryang'); f.stage = 2; Object.assign(f.stock, { food: 500, wealth: 500, labor: 500, wood: 500 });
+    const src = owned(f.id)[0]; src.pop = Math.round(popCap(src) * 0.85);
+    let t = owned(f.id).find(r => r.id !== src.id && r.vil.length < villageCap(r) && crowding(r) < 0.9);
+    if (!t) { t = GEO.adj[src.id].map(n => G.regions[n]).find(r => !r.wild && !r.owner); claim(f.id, t.id, 50); t.vil = []; t.pop = 800; }
+    const blk = integBlock(f.id, t.id, 'resettle'), v0 = t.vil.length, p0 = src.pop + t.pop; const res = integrate(f.id, t.id, 'resettle'); Object.assign(f.stock, { food: 500, wealth: 500, labor: 500 }); f.labor = 500;
+    return { blk, ok: res.ok, v: t.vil.length - v0, keep: src.pop + t.pop === p0, again: integBlock(f.id, t.id, 'resettle'), other: integBlock(f.id, GEO.adj[src.id].find(n => !G.regions[n].owner), 'resettle') }; })()`);
+  ok('사민: 붐비는 취락에서 사람을 옮겨 새 마을을 세운다 (인구 보존)', !c.blk && c.ok && c.v === 1 && c.keep, c);
+  ok('사민은 3년에 한 번, 직할 칸에만', /년/.test(c.again || '') && /직접/.test(c.other || ''), c);
+}
+
 console.log(`\n${pass} 통과 · ${fail} 실패`);
 process.exit(fail ? 1 : 0);

@@ -18,7 +18,7 @@ const NORTH = {
   sealHan: 35, sealP: 0.2,                                         // 인수 하사
   liaoHan: 40, liaoGar: 25,                                        // 요동: 정세가 높으면 차지하기 매우 어렵다
 };
-const GOG_CORE = ['huanren', 'jian'];      // 졸본·국내
+const GOG_CORE = ['huanren', 'jian', 'tonghua'];      // 졸본·국내·비류
 const BUYEO_CORE = ['jilin'];              // 부여
 const isGog = f => !!(f && f.alive && f.capital && GOG_CORE.includes(f.capital) && !f.commandery);
 const isBuyeo = f => !!(f && f.alive && f.capital && BUYEO_CORE.includes(f.capital) && !f.commandery);
@@ -172,6 +172,39 @@ function gogYear(f) {
   }
 }
 
+// ---------- 오부의 연맹: 한강(백제) 길과 별개로 북방 골짜기에서 고구려가 서는 길 ----------
+// 고구려는 혼강·압록 골짜기의 다섯 집단(부)이 연맹해 섰다 [기록: 삼국지 위서 동이전의 다섯 부]. 부를 어느 골짜기에 비정할지는 학설마다 다르다 [가설: 아래 짝은 놀이용].
+// 다섯 골짜기 중 GOG.need곳을 직할·복속으로 거느리면 '오부의 연맹'이 맺어진다:
+//  ① 맹주와 유력 집단의 결합·공동 방어 바탕이 오르고(연맹의 길), ② 국가 선포 조건이 북방 규모로 가벼워지며, ③ 고구려라는 이름을 북방 칸만으로 얻을 수 있다.
+const GOG_FIVE = { huanren: '계루부', tonghua: '소노부', jian: '절노부', xinbin: '관노부', meihekou: '순노부' };
+const GOG = { need: 4, stage: 2, chiefs: 0.2, defense: 0.1, pull: 25, settlements: 6, pop: 15000 };   // [가설]
+const gogFiveOf = f => Object.keys(GOG_FIVE).filter(id => G.regions[id] && ctlOf(G.regions[id]) === f.id);
+function gogFiveYear(f) {
+  if (f.gogFive || f.isState || f.stage < GOG.stage) return;
+  const have = gogFiveOf(f); if (have.length < GOG.need) return;
+  f.gogFive = G.year; f.chiefsJoined = (f.chiefsJoined || 0) + 2;
+  const c = civOf(f); c.legit = Math.min(95, c.legit + 5);
+  if (typeof cohOf === 'function') f.coh = clamp(cohOf(f) + 6, 0, 100);
+  remember(f, 'gogFive', '다섯 부가 하나로 묶이다', `${have.map(id => GOG_FIVE[id]).join('·')}의 대가들이 ${f.name}의 우두머리를 맹주로 받들었다. 다섯 골짜기가 한 나라의 몸이 된다. [기록: 고구려의 다섯 부] [가설: 골짜기 비정]`, { legit: 4, keep: true });
+  annal('north', { f: f.id, r: f.capital, t: `${f.name}을(를) 맹주로 혼강 골짜기의 다섯 부가 연맹을 맺었다 (${have.map(id => GOG_FIVE[id]).join('·')}).`, w: 3 });
+  log(`🏔 오부의 연맹! ${f.name}을(를) 맹주로 다섯 골짜기가 묶였다. 맹주·공동 방어의 바탕이 오르고, 북방 규모로 나라를 세울 수 있다 (통합 취락 ${GOG.settlements}·인구 ${fmt(GOG.pop)}).`, f.isPlayer ? 'great' : 'info', f.id);
+}
+// 형성의 바탕에 더한다 (polity.js basisOf)
+function northBasis(f, b) {
+  if (!f.gogFive || f.isState) return;
+  b.chiefs = Math.min(1, b.chiefs + GOG.chiefs); b.defense = Math.min(1, b.defense + GOG.defense);
+}
+// 국가 선포 조건 (game.js stateChecks): 오부의 연맹을 맺은 세력은 북방 규모로
+function northStateReq(f) { return f.gogFive ? Object.assign({}, STATE_REQ, { settlements: Math.min(STATE_REQ.settlements, GOG.settlements), pop: Math.min(STATE_REQ.pop, GOG.pop) }) : STATE_REQ; }
+// 국가 형성 화면에 보이는 진행 줄 (막지 않는다)
+function gogCheck(f) {
+  if (!isGog(f) || f.isState) return [];
+  const n = gogFiveOf(f).length;
+  return [{ t: `오부의 연맹 — 다섯 골짜기(졸본·비류·국내·신빈·휘발하) 중 ${GOG.need}곳 (맺으면 통합 ${GOG.settlements}·인구 ${fmt(GOG.pop)}로 가벼워짐)`, ok: true, v: f.gogFive ? `${yearStr(f.gogFive)} 맺음` : `${n}/5`, info: true }];
+}
+// AI: 고구려 계열은 다섯 골짜기의 독립 취락부터 끌어들인다 (ai.js integrate 정렬)
+function gogPull(f, r) { return isGog(f) && !f.gogFive && GOG_FIVE[r.id] ? GOG.pull : 0; }
+
 // ---------- 한 해 (endTurn 5d3) ----------
 function northYear(fs) {
   hanYear();
@@ -180,7 +213,7 @@ function northYear(fs) {
     if (!f.alive) continue;
     northFxCalc(f);
     if (f.commandery) commanderyYear(f);
-    if (isGog(f)) gogYear(f);
+    if (isGog(f)) { gogYear(f); gogFiveYear(f); }
   }
 }
 
