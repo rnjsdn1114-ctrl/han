@@ -4,7 +4,7 @@
 // 수치는 모두 [가설]이며 tools/sim.js 로 조정한다. 새 필드(f.coh, f.ruler)는 처음 필요할 때 만든다(옛 저장 호환).
 
 // 단계별 규칙 스위치: 시뮬레이션에서 하나씩 끄고 켜서 각 규칙의 효과를 따로 잰다 (node tools/sim.js --set cohesion=0)
-const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true, natborder: true }; // natborder: 자연국경 규칙(natborder.js) // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
+const BAL = { events: true, cohesion: true, gentry: true, techs: true, economy: true, polity: true, society: true, capacity: true, frontier: true, natborder: true, settle: true }; // settle: 안정화(2026-12-20) — 정당성 체감·높은 데서 더 크게 흔들리는 변란 // natborder: 자연국경 규칙(natborder.js) // 3차: 형성의 길(polity.js)·사회의 요구(society.js)·수용 능력(techkeep.js)·개척의 조건(game.js)
 const COH = {
   start: 72, commandery: 45,
   revert: 0.05,                // 해마다 50 쪽으로 돌아가는 비율
@@ -57,13 +57,20 @@ function authorityScore(f, altar) {
 //  ③ 오랜 태평의 해이: 시련 없이 20년이 넘으면 기강이 풀리고, 깊어지면 변란이 터진다. 큰 무덤·새 우두머리는 잠시 늦출 뿐이다.
 // 밸런스 다듬기(태평의 박자): 해이는 시련 없이 20년부터 5년마다 1씩, 최대 10. 큰 무덤(6년)·승전(3년)·다툼 끝의 계승(10년)은 셈을 덜 뿐 지우지 못한다.
 // 셈을 지우는 것은 시련(적의 침입·안정도 50 아래·변란)뿐이다. 순탄한 계승과 남의 땅을 치는 전쟁은 해이를 막지 못한다. 해이가 깊으면 해마다 변란(정변·민란)이 일어날 수 있다. [가설]
-const FUN = { softAt: 6, softK: 0.5, oldAt: 60, oldPer: 3, oldMax: 6, noHeir: 1.5, slackAt: 20, slackPer: 5, slackMax: 10, renewGrace: 10, crisisAt: 50, riotFrom: 2, riotP: 0.03, riotHit: 10 };
+const FUN = { softAt: 6, softK: 0.5, oldAt: 60, oldPer: 3, oldMax: 6, noHeir: 1.5, slackAt: 20, slackPer: 5, slackMax: 10, renewGrace: 10, crisisAt: 50, riotFrom: 2, riotP: 0.03, riotHit: 10, riotHigh: 0.5, riotHighAt: 60, legitAt: 70, legitK: 0.5, riotBoostAt: 70, riotBoostPer: 20, cohCrisisAt: 25, cohCrisisK: 0.02 };
 // 큰 무덤·평범한 계승: 기강을 잠시 다잡는다 (쌓인 태평의 셈에서 n년을 덜어 낸다)
 function renewSome(f, n = FUN.renewGrace, slackOnly = true) {
   const y = (f.renewY == null ? G.year : f.renewY) + n;
   if (!slackOnly) f.renewY = Math.min(G.year, y);
   else if (calmYears(f) > FUN.slackAt) f.renewY = Math.min(G.year - FUN.slackAt, y);   // 이미 풀린 기강만 다잡는다 (미리 쌓아 둘 수 없다)
 }
+// 안정화(2026-12-20): 법·전통·제례의 정당성은 70까지는 그대로, 그 위는 절반만 쌓인다 (오래된 권위는 당연해져 덜 빛난다) [가설]
+function softLegit(v) { return BAL.settle && v > FUN.legitAt ? FUN.legitAt + (v - FUN.legitAt) * FUN.legitK : v; }
+// 안정화: 잘나갈 때 방심한다. 안정도 70 위로 20마다 변란 확률 +100% [가설]
+function riotBoost(f) { return BAL.settle ? 1 + Math.max(0, f.stab - FUN.riotBoostAt) / FUN.riotBoostPer : 1; }
+// 안정화: 결속이 바닥난 나라는 제도와 정당성이 아무리 두꺼워도 계승 때 갈라선다 (이븐 할둔의 왕조 말기). 결속 25 아래 1마다 +0.02 [가설]
+// 예전에는 큰 나라가 결속 7로도 정당성 90·후계자 책봉으로 계승 위기 0을 받아, 패권이 300년 내내 바뀌지 않았다
+function cohCrisis(f) { return BAL.settle && BAL.cohesion ? Math.max(0, FUN.cohCrisisAt - cohOf(f)) * FUN.cohCrisisK : 0; }
 function softStab(v) { return v > FUN.softAt ? FUN.softAt + (v - FUN.softAt) * FUN.softK : v; }
 function ageWorry(f) {
   if (!BAL.cohesion || !f.ruler) return 0;
@@ -81,7 +88,8 @@ function slackWhy(f) { const n = calmYears(f); return n < FUN.slackAt ? `시련 
 
 // 변란: 오랜 태평에 기강이 풀려 정변·민란이 터진다. 한바탕 흔들린 뒤 기강을 새로 세운다 (예고: 해이 항목 / 대응: 큰 무덤·제사·전쟁 / 다음 장: 낮은 안정도)
 function slackRiot(f, sl) {
-  const hit = FUN.riotHit + sl;
+  // 안정화: 높이 굳은 조정일수록 크게 무너진다 (안정도 60 위로 1마다 +0.5). 예전에는 80대 나라가 변란을 맞아도 70 아래로 내려가지 않았다
+  const hit = Math.round(FUN.riotHit + sl + (BAL.settle ? Math.max(0, f.stab - FUN.riotHighAt) * FUN.riotHigh : 0));
   addMod(f, '기강 해이의 변란', -hit, 5);
   f.elite = clamp(f.elite - 8, 0, 100); f.coh = clamp(cohOf(f) - 4, 0, 100); f.renewY = G.year;
   const kind = rnd() < 0.5 ? '조정에서 정변이 일어났다' : '풀린 기강 속에 민란이 일었다';
@@ -112,7 +120,7 @@ function dynastyYear(f) {
   f.cohWhy = why;
   // 시련은 기강을 되살린다 / 깊은 해이는 변란을 부른다 (태평의 박자)
   if (f.stab < FUN.crisisAt) f.renewY = G.year;
-  else { const sl = slackOf(f); if (sl >= FUN.riotFrom && rnd() < sl * FUN.riotP) slackRiot(f, sl); }
+  else { const sl = slackOf(f); if (sl >= FUN.riotFrom && rnd() < sl * FUN.riotP * riotBoost(f)) slackRiot(f, sl); }
   // 우두머리
   const R = rulerOf(f);
   R.age++;
@@ -125,7 +133,7 @@ function dynastyYear(f) {
 function succession(f) {
   const old = rulerOf(f), hl = heirLegit(f), inst = institutions(f), c = f.civ || {}, att = c.att || {};
   const elite = ((att.noble || 0) + (att.local || 0)) / 2;
-  const S = clamp((70 - hl) / 45 * (1 - inst * 0.06) + (elite < -10 ? 0.2 : 0), 0, 1);   // 계승 위기의 정도 0~1
+  const S = clamp((70 - hl) / 45 * (1 - inst * 0.06) + (elite < -10 ? 0.2 : 0) + cohCrisis(f), 0, 1);   // 계승 위기의 정도 0~1
   f.ruler = newRuler(f, hl); if (S > 0.3) renewSome(f, FUN.renewGrace, false);   // 다툼 끝에 선 우두머리는 기강을 잠시 다잡는다 (순탄한 계승은 해이를 그대로 물려받는다)
   f.coh = clamp(cohOf(f) - COH.succession, 0, 100);
   f.crisis = { y: G.year, s: +S.toFixed(2), old: old.name };

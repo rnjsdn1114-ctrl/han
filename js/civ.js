@@ -408,7 +408,7 @@ function civYear(f) {
   for (const m of c.mem) { lg += m.legit * m.w; if (!m.keep) m.w *= 0.97; }
   if (c.char === 'rit') lg += 6;
   if (hasTech(f, 'calendar')) lg += 4;
-  c.legit += (clamp(lg, 0, 95) - c.legit) * 0.12;
+  c.legit += (clamp(typeof softLegit === 'function' ? softLegit(lg) : lg, 0, 95) - c.legit) * 0.12;
   // 9. 발전 경로 (누적, 해마다 5%씩 잊힌다)
   const py = G.year === 1 ? -1 : G.year - 1, wins = (G.battles || []).filter(b => b.year === py && (b.attWin ? b.att.fid : b.def.fid) === f.id).length;
   const inc = {
